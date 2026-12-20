@@ -22,7 +22,14 @@ const STOOD_IN = ['apt-get', 'chown', 'cp', 'dmidecode', 'ip', 'mkdir', 'mount',
 const PASSED_THROUGH = ['awk', 'cat', 'env', 'grep', 'head', 'mkfifo', 'mktemp', 'rm', 'sed', 'tail', 'tr'];
 /** `timeout <grace> <secs> cmd…` stood in by running cmd (a stand-in itself). */
 const TIMEOUT = 'shift 2; exec "$@"';
-const realPath = (name) => execFileSync('/bin/sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).trim();
+/**
+ * The real tool, looked up in the system's own folders and never on the caller's
+ * PATH: a wrapper the caller's shell puts ahead of a tool looks for the next one
+ * on PATH, which inside a bench holds only the stand-in that called it.
+ */
+const SYSTEM_PATH = '/usr/bin:/bin';
+const realPath = (name) => execFileSync('/bin/sh', ['-c', `command -v ${name}`],
+  { encoding: 'utf8', env: { PATH: SYSTEM_PATH } }).trim();
 
 /**
  * A stand-in environment for one test file. `standIns` overrides a command's
