@@ -40,19 +40,38 @@ export default function WorkloadBody({ figures, children }) {
   );
 }
 
-/** "On this page": a link to each group, by its title. */
+/**
+ * A plain click on an index link scrolls its group into view without a history entry,
+ * so Back leaves the page in one press; a click that asks for a new tab or window is
+ * the browser's own.
+ */
+function scrollToGroup(event, node) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  node.scrollIntoView({ block: 'start' });
+}
+
+/**
+ * "On this page": a link to each group, by its title. When the column cannot hold it
+ * under the figures card, the list scrolls on its own: `py-1` keeps a link's focus ring
+ * inside the scrolled box, and `-mb-1` gives that room back below the list.
+ */
 function PageIndex({ entries }) {
   if (entries.length === 0) return null;
   return (
-    <nav aria-label="On this page" className="px-4">
+    <nav aria-label="On this page" className="flex min-h-0 flex-col px-4">
       <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">On this page</h2>
-      <ul className="mt-2.5 space-y-2 border-l border-surface-border pl-3">
-        {entries.map((entry) => (
-          <li key={entry.anchor}>
-            <ButtonLink href={`#${entry.anchor}`} variant="link">{entry.title}</ButtonLink>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-1.5 -mb-1 min-h-0 overflow-y-auto py-1">
+        <ul className="space-y-2 border-l border-surface-border pl-3">
+          {entries.map((entry) => (
+            <li key={entry.anchor}>
+              <ButtonLink href={`#${entry.anchor}`} variant="link" onClick={(e) => scrollToGroup(e, entry.node)}>
+                {entry.title}
+              </ButtonLink>
+            </li>
+          ))}
+        </ul>
+      </div>
     </nav>
   );
 }
