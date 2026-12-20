@@ -199,7 +199,7 @@ fi
 # headers and AppleDouble `._*` entries; GNU tar stores neither by default.
 # ustar keeps every entry a plain header: no pax or GNU long-name records.
 TAR_FLAGS=(--no-xattrs --no-acls)
-if tar --version 2>/dev/null | grep -q bsdtar; then
+if grep -q bsdtar <<<"$(tar --version 2>/dev/null)"; then
   TAR_FLAGS+=(--no-mac-metadata --no-fflags --format ustar)
 else
   TAR_FLAGS+=(--no-selinux --format=ustar)
