@@ -2,7 +2,7 @@ import { liveData } from '../../store/streamStore.js';
 import { useVmStatsStore } from '../../store/vmStore.js';
 import { formatDecimal, formatUptimeMs } from '../../utils/formatters.js';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
-import FiguresRow, { PERCENT_SLOT } from '../shared/FiguresRow.jsx';
+import { PERCENT_SLOT } from '../shared/FiguresRow.jsx';
 
 const PAUSED = new Set(['paused', 'pmsuspended']);
 const STOPPED = new Set(['shutoff', 'nostate']);
@@ -49,27 +49,28 @@ function phoneRate(up, down) {
 }
 
 /**
- * The VM's figures, by its state: paused or stopped, the row says so; running, its
- * stats stream's figures as far as the stream has them (none before its first frame);
+ * The VM's figures, shown in `Form` (the row or the card, docs/specs/UI.md, Workload
+ * pages), by its state: paused or stopped, they say so; running, its stats stream's
+ * figures as far as the stream has them (none before its first frame);
  * another state, its figures while the stream has them, else the state's word:
  * address and host name (from the guest agent, when it answers: left out until it
  * does) and uptime, then CPU and the disk and network rates: each way under its arrow,
  * and on a phone, whose one line holds no more, both ways summed into one number. A
  * stats read that failed shows its error in their place until the next good frame.
  */
-export default function VmFigures({ state }) {
+export default function VmFigures({ state, Form }) {
   const stats = useVmStatsStore(liveData);
   const error = useVmStatsStore((s) => s.error);
   if (error) return <ErrorBanner error={error} prefix="Figures unavailable" />;
-  if (PAUSED.has(state)) return <FiguresRow stoppedText="Paused" />;
-  if (STOPPED.has(state)) return <FiguresRow stoppedText="Stopped" />;
-  if (!stats?.active) return state === 'running' ? <FiguresRow /> : <FiguresRow stoppedText={`State: ${state ?? 'unknown'}`} />;
+  if (PAUSED.has(state)) return <Form stoppedText="Paused" />;
+  if (STOPPED.has(state)) return <Form stoppedText="Stopped" />;
+  if (!stats?.active) return state === 'running' ? <Form /> : <Form stoppedText={`State: ${state ?? 'unknown'}`} />;
   const cpu = stats.cpu?.percent ?? null;
   const uptime = formatUptimeMs(stats.uptime);
   return (
-    <FiguresRow
+    <Form
       identity={[
-        { label: 'Address', value: stats.guestIp, mono: true },
+        { label: 'Address', value: stats.guestIp, mono: true, copy: true },
         { label: 'Host name', value: stats.guestHostname },
         { label: 'Uptime', value: uptime === '—' ? null : uptime, prefix: 'up', keep: true },
       ]}
@@ -80,13 +81,14 @@ export default function VmFigures({ state }) {
           value: <Rate up={stats.disk?.readMBs} down={stats.disk?.writeMBs} words={['read', 'write']} />,
           slot: <RateSlot />,
           phone: phoneRate(stats.disk?.readMBs, stats.disk?.writeMBs),
+          unit: 'MB/s',
         },
         {
           label: 'Net',
           value: <Rate up={stats.net?.txMBs} down={stats.net?.rxMBs} words={['sent', 'received']} />,
           slot: <RateSlot />,
           phone: phoneRate(stats.net?.txMBs, stats.net?.rxMBs),
-          unit: <span aria-hidden>MB/s</span>,
+          unit: 'MB/s',
         },
       ]}
     />

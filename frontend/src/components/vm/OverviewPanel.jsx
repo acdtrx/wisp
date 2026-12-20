@@ -37,7 +37,7 @@ import VmSystemGroup from './VmSystemGroup.jsx';
 import VmUsbGroup from './VmUsbGroup.jsx';
 import { profileText, takesFirstBootSetup } from './vmForms.js';
 import TabSpinner from '../shared/TabSpinner.jsx';
-import PageBody from '../shared/PageBody.jsx';
+import WorkloadBody from '../shared/WorkloadBody.jsx';
 import IconButton from '../shared/IconButton.jsx';
 import { ButtonLink } from '../shared/Button.jsx';
 import Tab from '../shared/Tab.jsx';
@@ -229,10 +229,7 @@ export default function OverviewPanel({ name }) {
           )}
         </RecordGate>
       ) : (
-          <PageBody narrow>
-            <div className="px-1 pb-1">
-              <VmFigures state={state} />
-            </div>
+          <WorkloadBody figures={(Form) => <VmFigures state={state} Form={Form} />}>
             <RecordGate
               record={record}
               what="VM"
@@ -259,7 +256,7 @@ export default function OverviewPanel({ name }) {
                 </>
               )}
             </RecordGate>
-          </PageBody>
+          </WorkloadBody>
       )}
 
       <ConfirmDialog

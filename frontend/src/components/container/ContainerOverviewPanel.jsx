@@ -38,7 +38,7 @@ import ContainerStartupGroup from './ContainerStartupGroup.jsx';
 import ContainerStorageGroup from './ContainerStorageGroup.jsx';
 import ScheduledRestartBadge from './ScheduledRestartBadge.jsx';
 import TabSpinner from '../shared/TabSpinner.jsx';
-import PageBody from '../shared/PageBody.jsx';
+import WorkloadBody from '../shared/WorkloadBody.jsx';
 import IconButton from '../shared/IconButton.jsx';
 import { ButtonLink } from '../shared/Button.jsx';
 import Tab from '../shared/Tab.jsx';
@@ -231,10 +231,7 @@ export default function ContainerOverviewPanel({ name }) {
           )}
         </RecordGate>
       ) : (
-          <PageBody narrow>
-            <div className="px-1 pb-1">
-              <ContainerFigures state={state} />
-            </div>
+          <WorkloadBody figures={(Form) => <ContainerFigures state={state} Form={Form} />}>
             <RecordGate
               record={record}
               what="container"
@@ -253,7 +250,7 @@ export default function ContainerOverviewPanel({ name }) {
                 </>
               )}
             </RecordGate>
-          </PageBody>
+          </WorkloadBody>
       )}
 
       <ConfirmDialog

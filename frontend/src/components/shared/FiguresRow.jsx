@@ -1,23 +1,28 @@
+import { meterFill, rowUnits } from './figures.js';
+
 /** A percent's usual range; "100.0%" grows its slot. */
 export const PERCENT_SLOT = '99.9%';
 
 /**
  * A running workload's figures, in one row (docs/specs/UI-VM.md and UI-CONTAINER.md,
- * Figures). No line break and no label's position depends on a live value.
+ * Figures); on a wide window the same items are the card (FiguresCard). No line break
+ * and no label's position depends on a live value.
  *
  * `identity`, what does not move, is one line without labels, a middle dot between its
- * items, `{ label, value, mono?, keep?, prefix? }`: `label` its accessible name, `prefix`
- * a word before the value ("up"). An item without a value is left out with its dot. The
- * items that are not `keep` come first and share one run that is cut at its end when the
- * line is full: the last of them (the name) gives way first, then the one before (the
- * address), each with its whole text as its title; a `keep` item (the uptime) is never cut.
+ * items, `{ label, value, mono?, keep?, prefix?, copy? }`: `label` its accessible name,
+ * `prefix` a word before the value ("up"), `copy` the one the card can copy (the
+ * address). An item without a value is left out with its dot. The items that are not
+ * `keep` come first and share one run that is cut at its end when the line is full: the
+ * last of them (the name) gives way first, then the one before (the address), each with
+ * its whole text as its title; a `keep` item (the uptime) is never cut.
  *
  * `live`, what moves, follows: `{ label, value, slot, unit?, percent?, phone? }`, a
  * small label before each value. The value sits at the end of a slot as wide as `slot`,
  * the widest text of its usual range, so a change of digits moves nothing and the value
- * stays by its unit and meter; a longer value grows the slot and is never cut. `unit` is
- * written small after it, and `percent` draws a meter beside it from `sm` up, never on a
- * phone. `phone`, a shorter `{ value, slot }`, takes the value's place below `sm`; the
+ * stays by its unit and meter; a longer value grows the slot and is never cut. `unit`,
+ * text, is written small after the value, once for a run of figures in that unit; a
+ * screen reader hears the unit from the value itself. `percent` draws a meter beside it
+ * from `sm` up, never on a phone. `phone`, a shorter `{ value, slot }`, takes the value's place below `sm`; the
  * form not shown is not displayed, so a screen reader hears only the one seen.
  *
  * On a desktop the two share one row that never wraps: the live figures keep their width
@@ -33,6 +38,7 @@ export default function FiguresRow({ identity = [], live = [], stoppedText }) {
   const cut = known.filter((item) => !item.keep);
   const kept = known.filter((item) => item.keep);
   const figures = live.filter((f) => f.value != null);
+  const units = rowUnits(figures);
   return (
     <div className="flex flex-col gap-2 px-0.5 sm:flex-row sm:items-baseline sm:gap-6">
       {known.length > 0 && (
@@ -66,10 +72,10 @@ export default function FiguresRow({ identity = [], live = [], stoppedText }) {
               <dd className="flex items-baseline text-[13.5px] font-semibold tabular-nums text-text-primary sm:text-sm">
                 <Slot slot={f.slot} value={f.value} className={f.phone ? 'hidden sm:inline-grid' : 'inline-grid'} />
                 {f.phone && <Slot slot={f.phone.slot} value={f.phone.value} className="inline-grid sm:hidden" />}
-                {f.unit && <span className="ml-1 text-[11px] font-medium text-text-muted">{f.unit}</span>}
+                {units[i] && <span aria-hidden className="ml-1 text-[11px] font-medium text-text-muted">{units[i]}</span>}
                 {f.percent != null && (
                   <span aria-hidden className="ml-1.5 hidden h-1.5 w-10 shrink-0 self-center overflow-hidden rounded-full bg-surface-border sm:block">
-                    <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, f.percent))}%` }} />
+                    <span className="block h-full rounded-full bg-accent" style={{ width: `${meterFill(f.percent)}%` }} />
                   </span>
                 )}
               </dd>
