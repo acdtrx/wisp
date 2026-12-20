@@ -22,8 +22,9 @@ export const PERCENT_SLOT = '99.9%';
  * stays by its unit and meter; a longer value grows the slot and is never cut. `unit`,
  * text, is written small after the value, once for a run of figures in that unit; a
  * screen reader hears the unit from the value itself. `percent` draws a meter beside it
- * from `sm` up, never on a phone. `phone`, a shorter `{ value, slot }`, takes the value's place below `sm`; the
- * form not shown is not displayed, so a screen reader hears only the one seen.
+ * from `sm` up, never on a phone. `phone`, a shorter `{ value, slot }`, takes the
+ * value's place below `sm`; the form not shown is not displayed, so a screen reader
+ * hears only the one seen.
  *
  * On a desktop the two share one row that never wraps: the live figures keep their width
  * at the right, the identity line takes what is left. On a phone they are two lines, the
