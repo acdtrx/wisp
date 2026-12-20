@@ -215,14 +215,6 @@ through the API) takes the VM's current name each time the seed is built, so an
 unrelated cloud-init save renames the guest. **Revisit trigger:** a guest found named
 other than its VM, or the next work on VM rename.
 
-**A Linux VM created with BIOS firmware has no ACPI.** `vmManagerCreate.js` gives a
-Linux domain `<features><acpi/></features>` only with UEFI, so one created with
-`firmware: "bios"` has none: an Ubuntu 26.04 cloud image booted that way stops in early
-boot and never reaches its network (found 2026-11-20 and 2026-11-21 on throwaway VMs).
-UEFI is the default and firmware cannot be changed after create, so only a create that
-asks for BIOS meets it. **Revisit trigger:** a user creating a Linux VM with BIOS
-firmware.
-
 **Choosing "A model like the host's" CPU always fails.** `updateVMConfig` writes
 `<cpu mode='host-model' migratable='on'>`, and libvirt refuses it with LIBVIRT_ERROR
 "Attribute migratable is only allowed for 'host-passthrough' / 'maximum' CPU mode". Seen

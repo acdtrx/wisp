@@ -64,7 +64,7 @@ export function getWindowsClock() {
   };
 }
 
-/** Returns fast-xml-parser-compatible features object for Linux VMs (UEFI acpi). */
+/** Returns fast-xml-parser-compatible features object for Linux VMs. */
 export function getLinuxFeatures() {
   return { acpi: {} };
 }
@@ -117,9 +117,9 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loa
   }
 
   const isWindows = spec.osType === 'Windows';
-  let features = null;
-  if (isUEFI) features = getLinuxFeatures();
-  if (isWindows) features = getWindowsFeatures();
+  /* Every VM has ACPI, whatever its firmware: a guest without it neither boots a
+   * current Linux to its network nor hears a shutdown request. */
+  const features = isWindows ? getWindowsFeatures() : getLinuxFeatures();
 
   const cpu = {
     '@_mode': cpuMode,
@@ -167,7 +167,7 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loa
     vcpu: { '@_placement': 'static', '#text': String(vcpus) },
     cpu,
     os,
-    ...(features ? { features } : {}),
+    features,
     ...(isWindows ? { clock: getWindowsClock() } : {}),
     devices,
   };
