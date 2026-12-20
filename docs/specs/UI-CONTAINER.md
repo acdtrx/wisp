@@ -12,15 +12,17 @@ act) are in `FRONTEND-RULES.md`, Data. Settled 2026-11-21.
   container Eject. "Restart to apply" shows while a saved change waits for the next
   start. While the restart policy has a restart scheduled, the header says when and
   its Stop cancels it.
-- **Figures**, in one row under the header while the container runs (settled
-  2026-11-23), as the stats stream carries them. First what does not move, as one line
-  without labels: the address, the local name, and "up" with the uptime. Then the live
+- **Figures**, while the container runs, as the stats stream carries them: the
+  address, the local name and the uptime, then CPU and memory. On a wide window they
+  are the card at the right of the groups; narrower, one row under the header
+  ([UI.md](UI.md#workload-pages), Layout). In the row (settled 2026-11-23): first what
+  does not move, as one line without labels: the address, the local name, and "up" with the uptime. Then the live
   figures, each with its label: CPU and memory, a meter beside each, memory's only when
   the container has a limit. The row never wraps, and no label moves when a figure
   changes: when the row is full the local name is cut first, then the address, the
   whole text on hover; the uptime and the live figures are never cut. A value Wisp does
-  not have is left out of the line. Stopped or paused, the row says so ("Stopped",
-  "Paused").
+  not have is left out of the line. Stopped or paused, the row or the card says so
+  ("Stopped", "Paused").
 - **Groups**, in the order below. Each is a card: a title, its values as text, and its
   actions as icons.
 - A container that is gone shows the gone page ([UI.md](UI.md), View Switching).

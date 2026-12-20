@@ -15,14 +15,18 @@ the shared components are in [UI.md](UI.md); the three shapes (view, edit, act) 
   Restart reboots the guest, which keeps the running settings: so while a saved change
   waits (or the host's QEMU was replaced) the header says "Stop and start to apply".
   Back up now needs the VM shut off.
-- **Figures**, in one row under the header while the VM runs (settled 2026-11-23), as
-  the stats stream carries them. First what does not move, as one line without labels:
+- **Figures**, while the VM runs, as the stats stream carries them: the address, the
+  host name and the uptime, then CPU and the disk and network rates, each way under its
+  arrow. On a wide window they are the card at the right of the groups; narrower, one
+  row under the header ([UI.md](UI.md#workload-pages), Layout). In the row (settled
+  2026-11-23): first what does not move, as one line without labels:
   the address, the host name, and "up" with the uptime. Then the live figures, each
   with its label: CPU with a meter beside it, and the disk and network rates, their
   unit written once. The row never wraps, and no label moves when a figure changes:
   when the row is full the host name is cut first, then the address, the whole text on
   hover; the uptime and the live figures are never cut. A value Wisp does not have is
-  left out of the line. Stopped or paused, the row says so ("Stopped", "Paused").
+  left out of the line. Stopped or paused, the row or the card says so ("Stopped",
+  "Paused").
 - **Groups**, in the order below. Each is a card: a title, its values as text, and its
   actions as icons.
 - A VM that is gone shows the gone page ([UI.md](UI.md), View Switching).

@@ -122,6 +122,25 @@ VM/container selection is derived from the URL. A page shows the workload its UR
 What the VM page ([UI-VM.md](UI-VM.md)) and the container page
 ([UI-CONTAINER.md](UI-CONTAINER.md)) share.
 
+**Layout**
+
+- The groups are one column, 768 px wide at most.
+- **On a wide window** (1280 px and up) a second column, 288 px wide, stands at the
+  right of the groups, the two centred together. It stays in place while the groups
+  scroll, and holds the figures as a card and, under it, the page's index.
+- **Narrower**, the groups' column is centred alone: the figures are one row above the
+  groups and scroll with them, and there is no index.
+- **The figures card**, titled "Right now". First what does not move, each on a line
+  under its label: the address, its copy button before it, the name, the uptime. Then
+  the live figures, each on a line: its label at the left, its value at the right edge.
+  A percent has a meter under it, as wide as the card; a rate's unit is written after
+  its label. No label and no other value moves when a figure's digits change. A value
+  Wisp does not have is left out with its line. Stopped or paused, the card says so.
+- **The index**, titled "On this page": the page's groups by their titles, in the
+  page's order. A click brings that group to the top of the page.
+- The Console and Logs tabs take the whole page, as before. The Host pages keep their
+  full width, and the New VM and New container forms the single column.
+
 **States**
 
 - A group whose data is loading shows a skeleton; one whose read failed shows the error
@@ -134,7 +153,7 @@ What the VM page ([UI-VM.md](UI-VM.md)) and the container page
 
 **Phones**
 
-The same groups in one column. The figures are two lines: the address, name and uptime, then the live figures, without meters; a VM's disk and network rates are one number each there, both directions summed. A form opens as a
+The same groups in one column, the figures above them. The figures are two lines: the address, name and uptime, then the live figures, without meters; a VM's disk and network rates are one number each there, both directions summed. A form opens as a
 sheet from the bottom. Every action stays visible: none hides behind a hover.
 
 ## Login Page
