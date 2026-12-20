@@ -1,7 +1,9 @@
 /**
- * Download latest Home Assistant OS KVM image from GitHub releases.
+ * Download the latest Home Assistant OS KVM image from GitHub releases.
  * Uses the KVM image linked from https://www.home-assistant.io/installation/linux/
- * (haos_ova-*.qcow2.xz), with fallback to haos_generic-x86-64-*.qcow2.xz.
+ * (haos_ova-*.qcow2.xz), with fallback to haos_generic-x86-64-*.qcow2.xz, from the
+ * newest release that carries one: a release can be published with part of its
+ * assets (18.5 held the Raspberry Pi and Yellow images alone).
  */
 
 import { unlink, stat } from 'node:fs/promises';
@@ -18,19 +20,22 @@ import { createStallWatchdog, stallMinutes } from '../storage/index.js';
 
 /** The release lookup is one small JSON reply (CODING-RULES §6). */
 const GITHUB_API_TIMEOUT_MS = 15_000;
-/** One release's JSON, its assets listed: well under a megabyte. */
-const GITHUB_RELEASE_MAX_BYTES = 4 * 1024 * 1024;
+/** The newest releases looked through, release candidates among them. */
+const RELEASES_READ = 10;
+/** Those releases' JSON, their assets listed: about a megabyte. */
+const GITHUB_RELEASES_MAX_BYTES = 8 * 1024 * 1024;
 /** xz runs as long as the image is big: killed only after this long without output. */
 const XZ_STALL_MS = 10 * 60_000;
 
-const GITHUB_API = 'https://api.github.com/repos/home-assistant/operating-system/releases/latest';
+const GITHUB_API = `https://api.github.com/repos/home-assistant/operating-system/releases?per_page=${RELEASES_READ}`;
 const ASSET_PATTERNS = [
   /^haos_ova-[\d.]+\.qcow2\.xz$/,           // KVM image from official docs
   /^haos_generic-x86-64-[\d.]+\.qcow2\.xz$/, // alternative naming in releases
 ];
 
 /**
- * Fetch latest release from GitHub API and return the download URL and final filename for the KVM qcow2.xz asset.
+ * The KVM qcow2.xz asset of the newest stable release that has one, from GitHub's
+ * release list (newest first): its download URL and the image's final filename.
  */
 export async function getLatestHaosAsset() {
   const headers = { Accept: 'application/vnd.github+json' };
@@ -40,15 +45,23 @@ export async function getLatestHaosAsset() {
   const res = await ssrfSafeFetch(GITHUB_API, {
     headers,
     signal: AbortSignal.timeout(GITHUB_API_TIMEOUT_MS),
-    maxBodyBytes: GITHUB_RELEASE_MAX_BYTES,
+    maxBodyBytes: GITHUB_RELEASES_MAX_BYTES,
   });
   if (!res.ok) {
     throw createAppError('GITHUB_API', `GitHub API error: ${res.status}`, String(res.status));
   }
-  const data = await res.json();
-  const asset = data.assets?.find((a) => ASSET_PATTERNS.some((re) => re.test(a.name)));
+  const releases = await res.json();
+  if (!Array.isArray(releases)) {
+    throw createAppError('GITHUB_API', 'GitHub API error: the release list is not a list');
+  }
+  let asset;
+  for (const release of releases) {
+    if (release.draft || release.prerelease) continue;
+    asset = release.assets?.find((a) => ASSET_PATTERNS.some((re) => re.test(a.name)));
+    if (asset) break;
+  }
   if (!asset) {
-    throw createAppError('NO_ASSET', 'No haos_ova or haos_generic-x86-64 qcow2.xz asset found in latest release');
+    throw createAppError('NO_ASSET', `No haos_ova or haos_generic-x86-64 qcow2.xz asset found in the last ${RELEASES_READ} releases`);
   }
   const finalName = asset.name.replace(/\.xz$/, '');
   return { url: asset.browser_download_url, name: asset.name, finalName };
