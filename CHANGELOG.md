@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-20
+
+### Bug Fixes
+- **"A model like the host's" CPU can be chosen** — creating or saving a VM with it always failed with a libvirt error.
+- **A VM created with BIOS firmware boots** — it had no ACPI, so a current Linux image never reached its network and a stop request was not heard.
+- **The Home Assistant OS download finds its image again** — it takes the newest release that carries the image, where upstream's latest was published without it.
+- **A backup's age is right in every time zone** — a backup made just now read "2h ago" in UTC+2.
+- **Deleting a workload's last backup removes its folder** — the empty folder stayed at the destination.
+- **The New VM form says when the library did not load** — its Image field kept reading "Loading the library…" under the error.
+
 ## 2026-11-28
 
 ### New Features
