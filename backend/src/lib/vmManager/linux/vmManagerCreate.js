@@ -64,6 +64,18 @@ export function getWindowsClock() {
   };
 }
 
+/**
+ * The `<cpu>` element's own attributes for a mode. `migratable` is host-passthrough's
+ * alone: libvirt refuses it on any other mode.
+ */
+export function cpuModeAttributes(cpuMode) {
+  return {
+    '@_mode': cpuMode,
+    '@_check': 'none',
+    ...(cpuMode === 'host-passthrough' ? { '@_migratable': 'on' } : {}),
+  };
+}
+
 /** Returns fast-xml-parser-compatible features object for Linux VMs. */
 export function getLinuxFeatures() {
   return { acpi: {} };
@@ -122,9 +134,7 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loa
   const features = isWindows ? getWindowsFeatures() : getLinuxFeatures();
 
   const cpu = {
-    '@_mode': cpuMode,
-    '@_check': 'none',
-    '@_migratable': 'on',
+    ...cpuModeAttributes(cpuMode),
     topology: { '@_sockets': '1', '@_dies': '1', '@_cores': String(vcpus), '@_threads': '1' },
   };
   if (nestedVirt) cpu.feature = [{ '@_policy': 'require', '@_name': 'vmx' }];

@@ -215,13 +215,6 @@ through the API) takes the VM's current name each time the seed is built, so an
 unrelated cloud-init save renames the guest. **Revisit trigger:** a guest found named
 other than its VM, or the next work on VM rename.
 
-**Choosing "A model like the host's" CPU always fails.** `updateVMConfig` writes
-`<cpu mode='host-model' migratable='on'>`, and libvirt refuses it with LIBVIRT_ERROR
-"Attribute migratable is only allowed for 'host-passthrough' / 'maximum' CPU mode". Seen
-on tini, before and after phase 5's milestone 3 (2026-11-22). Fix shape: write
-`migratable` for host-passthrough only. **Revisit trigger:** the next CPU work, or a user
-choosing that model.
-
 **A CD or USB change on a transient VM fails as a libvirt error.** The hot-plug paths
 (`vmManagerIso.js`, `vmManagerUsb.js`) pass LIVE|CONFIG for a VM that is on, and libvirt
 refuses the CONFIG half on a domain started with `virsh create`: 500 LIBVIRT_ERROR

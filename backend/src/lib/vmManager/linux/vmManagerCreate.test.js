@@ -47,7 +47,7 @@ mock.module(url('../../networking/index.js'), { exports: { getDefaultBridge: asy
 mock.module(url('./vmManagerList.js'), { exports: { refreshVMListCache: () => {} } });
 
 const { setVmManagerPaths } = await import('./vmManagerPaths.js');
-const { deleteVM } = await import('./vmManagerCreate.js');
+const { cpuModeAttributes, deleteVM } = await import('./vmManagerCreate.js');
 setVmManagerPaths({ vmsPath: '/nonexistent/wisp-test-vms' });
 
 beforeEach(() => {
@@ -74,4 +74,10 @@ test('a shut off VM is undefined without a Destroy', async () => {
   domain.states = [SHUTOFF];
   await deleteVM('v', false);
   assert.deepEqual(domain.calls.map((c) => (Array.isArray(c) ? c[0] : c)), ['Undefine']);
+});
+
+test('migratable is written for the host\'s CPU alone: libvirt refuses it on any other mode', () => {
+  assert.deepEqual(cpuModeAttributes('host-passthrough'), { '@_mode': 'host-passthrough', '@_check': 'none', '@_migratable': 'on' });
+  assert.deepEqual(cpuModeAttributes('host-model'), { '@_mode': 'host-model', '@_check': 'none' });
+  assert.deepEqual(cpuModeAttributes('qemu64'), { '@_mode': 'qemu64', '@_check': 'none' });
 });

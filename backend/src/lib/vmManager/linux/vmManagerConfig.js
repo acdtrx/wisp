@@ -16,7 +16,7 @@ import {
   parseVMFromXML, parseDomainRaw, setWispIcon, setWispPendingRestart, removeWispPref, domainDefinitionSignature,
   getWispProfile, setWispProfile, profileFromDefinition,
 } from './vmManagerXml.js';
-import { getWindowsFeatures, getWindowsClock, getLinuxFeatures, createOwnVMDir } from './vmManagerCreate.js';
+import { getWindowsFeatures, getWindowsClock, getLinuxFeatures, cpuModeAttributes, createOwnVMDir } from './vmManagerCreate.js';
 import { moveVmDirectory, rewriteDomainPaths } from './vmManagerRename.js';
 import { refreshVMListCache } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
@@ -170,9 +170,7 @@ function applyConfigChanges(dom, current, patch) {
     const topology = { '@_sockets': '1', '@_dies': '1', '@_cores': String(vcpuCount), '@_threads': '1' };
     const featureObjs = features.map((f) => ({ '@_policy': f.policy, '@_name': f.name }));
     dom.cpu = {
-      '@_mode': cpuMode,
-      '@_check': 'none',
-      '@_migratable': 'on',
+      ...cpuModeAttributes(cpuMode),
       topology,
       feature: featureObjs.length ? featureObjs : undefined,
     };
