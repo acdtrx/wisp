@@ -2,6 +2,9 @@
 
 ## 2026-12-20
 
+### New Features
+- **A workload's figures stay on screen** — on a window 1280 px and up, a VM's and a container's page shows them as a card at the right of the groups, with a copy button for the address and, under it, links to the page's groups.
+
 ### Bug Fixes
 - **"A model like the host's" CPU can be chosen** — creating or saving a VM with it always failed with a libvirt error.
 - **A VM created with BIOS firmware boots** — it had no ACPI, so a current Linux image never reached its network and a stop request was not heard.

@@ -76,10 +76,15 @@ function Glyph({ icon: Icon, size, className }) {
   );
 }
 
-/** A link that only navigates, with a text button's look (`variant`, `size`). */
-export function ButtonLink({ to, variant = 'neutral', size = 'sm', className = '', children, ...rest }) {
+/**
+ * A link that only navigates, with a text button's look (`variant`, `size`): `to` is a
+ * route of the app, `href` any other address (a place on the page, `#anchor`).
+ */
+export function ButtonLink({ to, href, variant = 'neutral', size = 'sm', className = '', children, ...rest }) {
+  const classes = `${buttonClasses({ variant, size })}${className ? ` ${className}` : ''}`;
+  if (href !== undefined) return <a href={href} className={classes} {...rest}>{children}</a>;
   return (
-    <Link to={to} className={`${buttonClasses({ variant, size })}${className ? ` ${className}` : ''}`} {...rest}>
+    <Link to={to} className={classes} {...rest}>
       {children}
     </Link>
   );
