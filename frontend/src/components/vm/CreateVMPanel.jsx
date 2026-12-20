@@ -47,6 +47,13 @@ function Choices({ label, choices, value, onChange, disabled }) {
   );
 }
 
+/** The Image field's first option: what the library's read has to say. */
+function imagePrompt(record) {
+  if (record.data != null) return 'Pick an image';
+  if (record.error && !record.reading) return 'The library did not load';
+  return 'Loading the library…';
+}
+
 /**
  * New VM (docs/specs/UI-VM.md, New VM): a name, what it runs (its profile), the image,
  * a size, a disk, and for a Linux image its user, password and SSH keys (the list's
@@ -150,7 +157,7 @@ export default function CreateVMPanel() {
               : (picked?.type === 'disk' ? 'Copied as the VM’s disk; the library’s file stays as it is.' : null)}
           >
             <select id="new-vm-image" value={effective.image} onChange={(e) => set('image', e.target.value)} disabled={creating} className="input-field">
-              <option value="">{libraryRecord.data == null ? 'Loading the library…' : 'Pick an image'}</option>
+              <option value="">{imagePrompt(libraryRecord)}</option>
               {images.map((f) => <option key={f.name} value={f.name}>{f.name}{f.size ? ` · ${formatBytes(f.size)}` : ''}</option>)}
             </select>
           </FormField>

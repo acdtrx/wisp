@@ -543,11 +543,6 @@ status bar (`viewport-fit=cover`, the safe-area paddings in `index.css`), so the
 browser's own edge effect over that area is the first thing to rule out, then the top
 bar's background and `theme-color`. **Revisit trigger:** the next frontend session.
 
-**The New VM form's Image field reads "Loading the library…" after the library's read
-failed.** Its first option tells loading from loaded by the data alone, so under the
-failed read's error and its Retry the field still says it is loading (seen on the dev
-stack, 2026-11-24). **Revisit trigger:** the next change to the New VM form.
-
 ## Backend robustness and outbound requests
 
 **Other wraps pass an inner Wisp error's message as its raw cause.** The five wraps of a
