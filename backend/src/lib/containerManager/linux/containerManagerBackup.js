@@ -29,10 +29,10 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
-  access, chmod, constants, mkdir, readFile, readdir, realpath, rename, rm, stat,
+  access, chmod, constants, mkdir, readFile, readdir, realpath, rename, rm, rmdir, stat,
 } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
@@ -472,7 +472,22 @@ export async function resolveContainerBackupDir(rootPath, name, timestamp) {
 }
 
 /**
- * Delete a container backup directory. Path must resolve under one of `allowedRoots`.
+ * Remove a container's backup folder (<root>/containers/<name>) once its last backup
+ * is gone. A folder that still holds a backup stays. A failure is logged, not thrown:
+ * the backup itself is deleted.
+ */
+async function removeContainerBackupFolderIfEmpty(dir, resolvedRoots) {
+  const isContainerFolder = resolvedRoots.some((r) => r && dirname(dir) === join(r, CONTAINERS_BACKUP_DIRNAME));
+  if (!isContainerFolder) return;
+  await rmdir(dir).catch((err) => {
+    if (err.code === 'ENOTEMPTY' || err.code === 'EEXIST') return;
+    containerState.logger?.warn?.({ err, dir }, 'Could not remove a container\'s empty backup folder');
+  });
+}
+
+/**
+ * Delete a container backup directory, and the container's backup folder with its
+ * last one. Path must resolve under one of `allowedRoots`.
  */
 export async function deleteContainerBackup(backupPath, allowedRoots) {
   if (!backupPath || !backupPath.startsWith('/')) {
@@ -507,6 +522,7 @@ export async function deleteContainerBackup(backupPath, allowedRoots) {
     throw containerError('BACKUP_INVALID', 'Refusing to delete a backup destination root');
   }
   await rm(resolvedBackup, { recursive: true, force: true });
+  await removeContainerBackupFolderIfEmpty(dirname(resolvedBackup), resolvedRoots);
 }
 
 /** Read and type-check a container backup's manifest; verify the archive is readable. */

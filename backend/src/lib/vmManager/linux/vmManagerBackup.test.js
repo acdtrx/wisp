@@ -1,7 +1,8 @@
 /*
  * Restore planning against a backup on disk and a stand-in libvirt with no domains:
  * a backup made by an older Wisp (no profile, or a manifest without the VM's name or
- * directory) is refused before anything is created.
+ * directory) is refused before anything is created. And a backup's delete, against a
+ * destination on disk.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import path from 'node:path';
 
 import { connectionState } from './vmManagerConnection.js';
 import { setVmManagerPaths } from './vmManagerPaths.js';
-import { planBackupRestore } from './vmManagerBackup.js';
+import { deleteBackup, planBackupRestore } from './vmManagerBackup.js';
 
 let root;
 
@@ -59,4 +60,19 @@ test('a backup whose manifest does not name the VM\'s directory is refused, and 
     (err) => err.code === 'BACKUP_INVALID' && /older Wisp/.test(err.message),
   );
   assert.equal(existsSync(path.join(root, 'vms', 'older-copy')), false);
+});
+
+test('deleting a VM\'s last backup removes its folder; one that still holds a backup stays', async () => {
+  const dest = path.join(root, 'dest');
+  const folder = path.join(dest, 'vms', 'v');
+  mkdirSync(path.join(folder, '2026-11-01T00-00-00'), { recursive: true });
+  mkdirSync(path.join(folder, '2026-11-02T00-00-00'), { recursive: true });
+  writeFileSync(path.join(folder, '2026-11-02T00-00-00', 'manifest.json'), '{}');
+
+  await deleteBackup(path.join(folder, '2026-11-01T00-00-00'), [dest]);
+  assert.equal(existsSync(path.join(folder, '2026-11-02T00-00-00')), true);
+
+  await deleteBackup(path.join(folder, '2026-11-02T00-00-00'), [dest]);
+  assert.equal(existsSync(folder), false);
+  assert.equal(existsSync(path.join(dest, 'vms')), true);
 });

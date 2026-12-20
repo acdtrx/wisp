@@ -7,12 +7,12 @@
  * overlay made outside Wisp, e.g. by `virsh`) is first flattened into one
  * standalone qcow2, so every backup is self-contained.
  */
-import { copyFile, mkdir, writeFile, readdir, readFile, access, constants, stat, rm, realpath, lstat, open } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile, readdir, readFile, access, constants, stat, rm, rmdir, realpath, lstat, open } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { createGzip, createGunzip } from 'node:zlib';
 import { Transform } from 'node:stream';
-import { join, basename } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
@@ -561,7 +561,22 @@ export async function resolveVmBackupDir(rootPath, vmName, timestamp) {
 }
 
 /**
- * Delete a backup directory. Path must be under one of the allowed roots.
+ * Remove a VM's backup folder (<root>/vms/<vmName>) once its last backup is gone.
+ * A folder that still holds a backup stays. A failure is logged, not thrown: the
+ * backup itself is deleted.
+ */
+async function removeVmBackupFolderIfEmpty(dir, resolvedRoots) {
+  const isVmFolder = resolvedRoots.some((root) => root && dirname(dir) === join(root, VMS_BACKUP_DIRNAME));
+  if (!isVmFolder) return;
+  await rmdir(dir).catch((err) => {
+    if (err.code === 'ENOTEMPTY' || err.code === 'EEXIST') return;
+    connectionState.logger?.warn?.({ err: err.message, dir }, '[vmManager] Could not remove a VM\'s empty backup folder');
+  });
+}
+
+/**
+ * Delete a backup directory, and the VM's backup folder with its last one. Path must
+ * be under one of the allowed roots.
  * @param {string} backupPath - Full path to the backup directory (<root>/vms/<vmName>/<timestamp>)
  * @param {string[]} allowedRoots - Allowed destination roots (same as used for listing)
  */
@@ -610,6 +625,7 @@ export async function deleteBackup(backupPath, allowedRoots) {
     throw vmError('BACKUP_INVALID', 'Cannot access backup path', err.message);
   }
   await rm(resolvedBackup, { recursive: true, force: true });
+  await removeVmBackupFolderIfEmpty(dirname(resolvedBackup), resolvedRoots);
 }
 
 /**

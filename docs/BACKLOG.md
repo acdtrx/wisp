@@ -397,23 +397,12 @@ trigger:** the next change to the restart policy's code or to a container's stat
 
 ## Backups
 
-**Deleting a container's last backup leaves its empty folder.** After `DELETE
-/api/container-backups` removed a container's only backup, `/var/lib/wisp/backups/containers/<name>/`
-stayed, empty (seen on tini, 2026-11-25, in the host-certificate verification). **Revisit
-trigger:** a listing or a retention pass that trips on an empty folder, or a user who notices
-them.
-
 **Restore in place can't repair a container whose `container.json` is missing or corrupt.**
 The restore route checks the container against `listContainers`, which skips a directory
 without a readable `container.json`, so it answers 404; and the safety backup taken before
 the swap reads that file strictly and fails. Restore as new is the only way back. Predates
 command-acks (found in its milestone 4 review, 2026-11-16). **Revisit trigger:** a user
 with a damaged `container.json` and a backup they can't restore over it.
-
-**Deleting a workload's last backup leaves its folder.** The empty
-`backups/containers/<name>/` or `backups/vms/<name>/` stays after its last timestamp
-directory is deleted (seen on tini, for VMs too on 2026-11-18). Harmless, but it piles
-up. **Revisit trigger:** backup listings or cleanup start tripping over empty folders.
 
 **VM restore as new shows no progress.** The restore job reports only its end:
 `restoreBackup` takes no progress callback, so the tray shows no percent while a large disk
