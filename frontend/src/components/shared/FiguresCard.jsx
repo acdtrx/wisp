@@ -41,19 +41,21 @@ export default function FiguresCard({ identity = [], live = [], stoppedText }) {
           {lines.live.length > 0 && (
             <dl className={`space-y-3${lines.identity.length > 0 ? ' mt-3 border-t border-surface-border pt-3' : ''}`}>
               {lines.live.map((f) => (
-                <div key={f.label}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <dt className="text-xs text-text-muted">
-                      {f.label}
-                      {f.unit && <span aria-hidden className="ml-1.5 text-[11px]">{f.unit}</span>}
-                    </dt>
-                    <dd className="whitespace-nowrap text-sm font-semibold tabular-nums text-text-primary">{f.value}</dd>
-                  </div>
-                  {f.meter != null && (
-                    <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-border">
-                      <span className="block h-full rounded-full bg-accent" style={{ width: `${f.meter}%` }} />
-                    </span>
-                  )}
+                /* The label and the value share one grid cell, the value at its right
+                 * edge with the meter under it, so dt and dd stay the pair a list needs. */
+                <div key={f.label} className="grid items-baseline">
+                  <dt className="col-start-1 row-start-1 justify-self-start text-xs text-text-muted">
+                    {f.label}
+                    {f.unit && <span aria-hidden className="ml-1.5 text-[11px]">{f.unit}</span>}
+                  </dt>
+                  <dd className="col-start-1 row-start-1 whitespace-nowrap text-right text-sm font-semibold tabular-nums text-text-primary">
+                    {f.value}
+                    {f.meter != null && (
+                      <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-border">
+                        <span className="block h-full rounded-full bg-accent" style={{ width: `${f.meter}%` }} />
+                      </span>
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
