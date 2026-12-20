@@ -1,31 +1,12 @@
 # Changelog
 
-## 2026-12-20
+## 2026-12-20 (v3.0.0)
 
 ### New Features
+- **A host on v2.8.0-beta.1 or older does not update to this release by itself: update it once by hand.** On the host, as the user Wisp runs as, with the release's tarball: `tar -xzf wisp-X.Y.Z.tar.gz`, `cd wisp`, `./scripts/install.sh /opt/wisp` (it asks for sudo's password, and, on a host with no bridge on its uplink, to create one). Settings, password, port, VMs and containers stay; a running container keeps running. A host whose network cloud-init manages is refused until its network is switched off with the one line the message gives. From then on updates run by themselves again.
 - **A workload's figures stay on screen** — on a window 1280 px and up, a VM's and a container's page shows them as a card at the right of the groups, with a copy button for the address and, under it, links to the page's groups.
-
-### Bug Fixes
-- **"A model like the host's" CPU can be chosen** — creating or saving a VM with it always failed with a libvirt error.
-- **A VM created with BIOS firmware boots** — it had no ACPI, so a current Linux image never reached its network and a stop request was not heard.
-- **The Home Assistant OS download finds its image again** — it takes the newest release that carries the image, where upstream's latest was published without it.
-- **A backup's age is right in every time zone** — a backup made just now read "2h ago" in UTC+2.
-- **Deleting a workload's last backup removes its folder** — the empty folder stayed at the destination.
-- **The New VM form says when the library did not load** — its Image field kept reading "Loading the library…" under the error.
-
-## 2026-11-28
-
-### New Features
 - **An agent token starts and stops a VM** — start, stop, restart and force stop, over the API, MCP (`start_vm`, `stop_vm`, `force_stop_vm`, `restart_vm`) and the CLI (`wisp vms start | stop [--force] | restart`); creating, editing and deleting a VM stay admin.
 - **A VM's stop ends when the VM is off** — it runs as a job on the page, the API, MCP and the CLI; a guest that ignores the request fails it after 5 min (`VM_STOP_TIMEOUT`), and Force stop stays available meanwhile.
-
-### Bug Fixes
-- **Stop is refused on a VM that is not running** — a paused one included, where the request went to a guest that could not act on it.
-- **A page's state follows the VM or container at once** — the header waited for the next stats tick, up to 5 s, and now shows "Shutting Down" too.
-
-## 2026-11-27
-
-### New Features
 - **Containers from the `wisp` CLI** — `wisp containers create` makes a container with its env, secret env, command, limits and mounts and starts it, as one job; `start`, `stop` and `restart` wait for their job, and `--no-wait` hands back the job's id for `wisp jobs wait`.
 - **Change a container from the CLI** — `wisp containers set` changes any of its settings, adds env and mounts, and saves an app's config (a Caddy's sites); `wisp containers update` pulls its image again, or moves it to another, and restarts it.
 - **Files and images from the CLI** — `wisp containers upload` sends a file to a file mount, or a zip or a whole folder (zipped as it is sent) to a folder mount; `wisp images push` uploads a `docker save` archive, from a file or a pipe, and prints the `localhost/` name to run it by.
@@ -34,17 +15,6 @@
 - **The whole host from the CLI** — `wisp overview` maps the host, every container and every VM with its state and address; `wisp vms list` and `show` read the VMs, a running one with its guest's name and address; `wisp host stats` and `hardware` print the host's live figures and its hardware.
 - **Mount sizes and the image check from the CLI** — `wisp containers usage` prints the size on disk of each mount, and `wisp images check` runs the image update check and waits for it.
 - **The overview and the host's figures over REST** — `GET /api/overview` and `GET /api/host/stats` answer what MCP's `get_deployment_overview` and `get_host_stats` return; `GET /api/vms/:name` carries when the VM started and its guest's name and address, as `get_vm` does.
-
-### Bug Fixes
-- **An upload reaches a running container** — a zip upload empties the mount's folder and fills it, and a file upload is written into the mount's own file, as the editor's save is; the container read the old content until a restart.
-- **A deploy refuses an env name given twice** — in `env` and in `secretEnv`, where it silently became a secret; an empty name is refused too.
-- **The overview gives a container's address without its mask** — `10.0.0.5`, where MCP's overview sent `10.0.0.5/24`.
-- **A guest that does not answer is asked once in 30 s** — a VM whose guest agent hung until its bound was asked again by every read.
-- **A zip upload's staging file is removed at the next start** — a crash during the upload or the extract left a file as large as the zip in the container's folder.
-
-## 2026-11-26
-
-### New Features
 - **An agent token scope** — a third API token scope between read-only and admin: it builds, runs and updates containers (create, lifecycle, settings and env, folders and files kept on the host, services, a backup, the image check) and cannot delete, give a container more reach into the host, or change a VM or the host. Over MCP it calls every tool. The token form preselects it; existing tokens keep their scope.
 - **The token form is a dialog** — a label and the three scopes, each with what it allows.
 - **Upload an image archive** — the tar `docker save` writes, from the image library's OCI view or with an agent token (`POST /api/containers/images/upload`): each image runs with no registry, under its name with `localhost/` as its registry host.
@@ -52,30 +22,11 @@
 - **The `wisp` CLI** — one binary, served by Wisp in its own version for macOS, Linux and Windows and installed with one line from Host → App Config → API tokens; it signs in with an API token, as profiles or from `WISP_URL` and `WISP_TOKEN`, and lists and shows containers, their logs, images and jobs, as text or as the API's JSON.
 - **One version on both sides** — Wisp refuses a CLI of another version, which says so, and `wisp update` replaces it with the Wisp's own.
 - **MCP's instructions name the CLI** — with the line that installs it from this Wisp.
-
-## 2026-11-25
-
-### New Features
 - **Wisp gets the host's certificate itself** — a domain and a Cloudflare API token in Host → App Config → Certificate give the host a Let's Encrypt certificate for the domain and every name directly under it, by the DNS challenge; Wisp renews it, and the Host row and the App Config tab show a dot while an attempt failed.
 - **The Caddy app serves its sites with it, on the stock `caddy` image** — its config is the sites alone, under the certificate's domain; a new certificate reaches a running Caddy without a restart.
 - **Existing Caddy containers move to Wisp's certificate** — the update takes the domain and the token of the first Caddy container (by name) into the certificate setting; each Caddy container keeps serving with its own certificate until Wisp's first delivery, then needs one restart, and can be moved to the stock image with **Use the app's image** in its Image group.
 - **The certificate renews itself** — a check at every start and once an hour renews it past two thirds of its lifetime, tries a failed attempt again an hour later, and gives an app container whose files are not the current certificate (a busy one, one restored from a backup) the one Wisp holds.
 - **Use the app's image** — an app container whose image is not its app's own gets it back in one click.
-
-### Bug Fixes
-- **An app container that needs a restart is not reloaded** — a save that changes its env, its mounts or its devices, or one on a container already flagged restart required, is stored for the restart instead of failing its reload and rolling back.
-- **The SSRF guard follows no redirect from https to http**, and none for a request that carries a credential or a body.
-
-## 2026-11-24
-
-### Bug Fixes
-- **The New VM and New container forms are as wide as a workload's page** — both were narrower, each by a different amount.
-- **A container that is not running reports no figures, not zeros** — its stats stream answers `null` for CPU, memory and uptime in any state but running, as a stopped VM's does; its detail, which MCP's `get_container` reads, answers `null` for the uptime and, without a task, the pid.
-- **A figure Wisp does not have shows a dash, not "0.0"** — a rate, a percent or a temperature in the top bar and the Host overview; on a workload's page a CPU figure the stream lacks is left out, like its memory.
-
-## 2026-11-23
-
-### New Features
 - **Wisp runs on Node.js 26** — setup installs it, on a new host and at a host's next update.
 - **Sizes read the same everywhere** — B, KB, MB, GB and TB in powers of 1024, one decimal under 100 and none from 100 up: Host storage showed KiB and GiB, the OS update's download size counted in powers of 1000, and the memory card said 15 GB where the top bar said 14.9. A drive whose size cannot be read shows a dash, not 0 B.
 - **Memory reads the same on every page** — a container's memory and limit, and a memory folder's size, read like a VM's ("128 MB / 512 MB", "2 GB"), and their fields say MB.
@@ -85,19 +36,6 @@
 - **More actions are icons** — a detected drive's Adopt, Home's Add link and Add group, and a finished job's Dismiss; each names itself on hover.
 - **A release holds only what a host runs** — the install and update tarball no longer carries the project's docs, its development scripts and checks, or its test fixtures; an update removes them from the host. The README's screenshots come with it.
 - **A workload's figures are one row** — the address, the name and "up" with the uptime as one quiet line, then the live figures with their labels: CPU and memory for a container ("7 / 256 MB", the unit once when both amounts share it), CPU and the disk and network rates for a VM; on a phone a VM's disk and network read one number each, both directions summed. A value Wisp does not have yet is left out. Only the line of address and name is ever cut, the name first, with the whole text on hover; a changing figure moves nothing. Paused, the row says "Paused", for a VM and a container alike.
-
-### Bug Fixes
-- **A failure Wisp used to drop silently is logged** — a cleanup that left a folder behind, an unreadable backup folder, a rollback step that failed, a config the mDNS publisher could not read; the journal now says so.
-- **One path holds one host mount** — adding a mount, or moving one, onto another mount's path is refused (409 `MOUNT_DUPLICATE`), and a settings file that holds two mounts on one path stops Wisp's start, naming both.
-- **The password, a backup's manifest and a container run's record are written atomically** — a crash mid-write no longer leaves a truncated file.
-- **A network link whose speed is unknown shows a dash** on the Host overview, not "-1 Mbps".
-- **A paused container's page no longer shows zero figures**, and a VM's page no longer reads "State: running" while its first figures load.
-- **`config/runtime.env.example` names every setting an operator may set** — the containerd socket, the extra WebSocket origins and the update repository were missing.
-
-## 2026-11-22
-
-### New Features
-- **A host on v2.8.0-beta.1 or older does not update to this release by itself: update it once by hand.** On the host, as the user Wisp runs as, with the release's tarball: `tar -xzf wisp-X.Y.Z.tar.gz`, `cd wisp`, `./scripts/install.sh /opt/wisp` (it asks for sudo's password, and, on a host with no bridge on its uplink, to create one). Settings, password, port, VMs and containers stay; a running container keeps running. A host whose network cloud-init manages is refused until its network is switched off with the one line the message gives. From then on updates run by themselves again.
 - **Pages show the state; edits happen in small forms** — every page shows its settings as text, in groups. A group's Edit opens a form that holds the values as they were when it opened and saves only what changed; a switch or a button on a page acts at once. No page has a Save of its own, and the last save wins. On a phone every form and dialog is a sheet from the bottom.
 - **The VM page in groups** — Size, Disks and media, Network, First boot setup, USB devices, Start-up and System. Its figures sit at the top instead of a bar at the bottom; Pause or Resume, Force stop, Rename, Change icon, Back up now and Delete are in a More menu. A saved change that waits reads "Stop and start to apply", also when QEMU was updated since the VM started.
 - **A VM's technical settings are in Expert settings**, from the System group, and all of them need the VM shut off: boot order and menu, video, console protocol, guest agent, memory balloon and the random number device could be changed on a running VM before.
@@ -141,8 +79,35 @@
 - **`wispctl` keeps `password` and `svc start|stop|restart|logs`**: `wispctl local …` and `wispctl svc uninstall` are gone.
 - **An update is the new release's own install, with a way back**: the updater stops Wisp, keeps a copy of the install folder, and runs the new tree's install (copy, setup, start); when any of it fails it puts the copy back and runs the old release's install, which also removes what the new one added.
 - **An install and an update keep the same files**: `config/` holds the host's own files, which neither deletes or overwrites; everything else in the install folder is the release's, and what it no longer ships is removed.
+- **Every open tab stays current** — a change made in one tab shows in every other tab with no reload. This covers settings, sections and the home page, VM and container edits, host mounts, network bridges, the image library, images, API tokens and the Wisp update check.
+- **A renamed container is followed everywhere** — containers get a permanent id (migration 0008), so a tab open on a container renamed in another tab moves to the new name.
+- **API: commands answer with an ack** — a route that changes state answers 204, `201 { id }` or `202 { jobId, title }`, and the new state arrives on the `/api/events` stream's new `changes` topic. **Updating:** an API client that read the new state from a command's response must now `GET` it.
 
 ### Bug Fixes
+- **"A model like the host's" CPU can be chosen** — creating or saving a VM with it always failed with a libvirt error.
+- **A VM created with BIOS firmware boots** — it had no ACPI, so a current Linux image never reached its network and a stop request was not heard.
+- **The Home Assistant OS download finds its image again** — it takes the newest release that carries the image, where upstream's latest was published without it.
+- **A backup's age is right in every time zone** — a backup made just now read "2h ago" in UTC+2.
+- **Deleting a workload's last backup removes its folder** — the empty folder stayed at the destination.
+- **The New VM form says when the library did not load** — its Image field kept reading "Loading the library…" under the error.
+- **Stop is refused on a VM that is not running** — a paused one included, where the request went to a guest that could not act on it.
+- **A page's state follows the VM or container at once** — the header waited for the next stats tick, up to 5 s, and now shows "Shutting Down" too.
+- **An upload reaches a running container** — a zip upload empties the mount's folder and fills it, and a file upload is written into the mount's own file, as the editor's save is; the container read the old content until a restart.
+- **A deploy refuses an env name given twice** — in `env` and in `secretEnv`, where it silently became a secret; an empty name is refused too.
+- **The overview gives a container's address without its mask** — `10.0.0.5`, where MCP's overview sent `10.0.0.5/24`.
+- **A guest that does not answer is asked once in 30 s** — a VM whose guest agent hung until its bound was asked again by every read.
+- **A zip upload's staging file is removed at the next start** — a crash during the upload or the extract left a file as large as the zip in the container's folder.
+- **An app container that needs a restart is not reloaded** — a save that changes its env, its mounts or its devices, or one on a container already flagged restart required, is stored for the restart instead of failing its reload and rolling back.
+- **The SSRF guard follows no redirect from https to http**, and none for a request that carries a credential or a body.
+- **The New VM and New container forms are as wide as a workload's page** — both were narrower, each by a different amount.
+- **A container that is not running reports no figures, not zeros** — its stats stream answers `null` for CPU, memory and uptime in any state but running, as a stopped VM's does; its detail, which MCP's `get_container` reads, answers `null` for the uptime and, without a task, the pid.
+- **A figure Wisp does not have shows a dash, not "0.0"** — a rate, a percent or a temperature in the top bar and the Host overview; on a workload's page a CPU figure the stream lacks is left out, like its memory.
+- **A failure Wisp used to drop silently is logged** — a cleanup that left a folder behind, an unreadable backup folder, a rollback step that failed, a config the mDNS publisher could not read; the journal now says so.
+- **One path holds one host mount** — adding a mount, or moving one, onto another mount's path is refused (409 `MOUNT_DUPLICATE`), and a settings file that holds two mounts on one path stops Wisp's start, naming both.
+- **The password, a backup's manifest and a container run's record are written atomically** — a crash mid-write no longer leaves a truncated file.
+- **A network link whose speed is unknown shows a dash** on the Host overview, not "-1 Mbps".
+- **A paused container's page no longer shows zero figures**, and a VM's page no longer reads "State: running" while its first figures load.
+- **`config/runtime.env.example` names every setting an operator may set** — the containerd socket, the extra WebSocket origins and the update repository were missing.
 - **A failed RAM read says so on Host Overview** (`memory: null` with `memoryError` in the hardware inventory), where it showed no modules.
 - **A sudo refusal on Ubuntu 26.04 (sudo-rs) reads as a refusal** naming setup, not as the helper's failure.
 - **A sections or homepage save no longer fails** because of a failure that follows the save.
@@ -197,15 +162,6 @@
 - **A network share that does not answer no longer freezes Wisp** — the Host page's filesystem usage lists local storage only, so it never reads a share (a share's state stays on the Mounts card); a running container's own mounts are no longer listed there either.
 - **Container `.local` names come back after the system bus restarts** — Wisp reopens its mDNS connection by itself and publishes the names again, without a restart.
 - **Failed host reads are logged** — a SMART, RAM, sensor, USB or other host read that fails is in the journal instead of silently left out.
-
-## 2026-11-17
-
-### New Features
-- **Every open tab stays current** — a change made in one tab shows in every other tab with no reload. This covers settings, sections and the home page, VM and container edits, host mounts, network bridges, the image library, images, API tokens and the Wisp update check.
-- **A renamed container is followed everywhere** — containers get a permanent id (migration 0008), so a tab open on a container renamed in another tab moves to the new name.
-- **API: commands answer with an ack** — a route that changes state answers 204, `201 { id }` or `202 { jobId, title }`, and the new state arrives on the `/api/events` stream's new `changes` topic. **Updating:** an API client that read the new state from a command's response must now `GET` it.
-
-### Bug Fixes
 - **Buttons stay busy until the change is in** — a control that sent a command stays busy until the new state reaches the page, or for at most 30 seconds.
 - **Load errors stay visible** — a failed reload shows its error until dismissed, and an older reload that answers late can no longer overwrite a newer one.
 - **Container names are checked** — an empty or space-padded name is refused (422), and a save that changes nothing is not sent.
