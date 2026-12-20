@@ -5,11 +5,12 @@ import { cardLines } from './figures.js';
 /**
  * A running workload's figures as a card, "Right now", for the column beside the groups
  * on a wide window (docs/specs/UI.md, Workload pages): the same items as FiguresRow's,
- * the lines `cardLines` gives. What does not move first, each value on a line under its
- * label; then the live figures, each its label (and unit) at the left and its value at
- * the right edge, a percent with a meter under it as wide as the card. Every value ends
- * at the right edge and has a line of its own, so a change of digits moves no label and
- * no other value. Not running, the card is `stoppedText`.
+ * the lines `cardLines` gives. What does not move first, then the live figures: each a
+ * line, its label (and unit) at the left and its value at the right edge, a percent with
+ * a meter under it as wide as the card. Every value ends at the right edge and has a
+ * line of its own, so a change of digits moves no label and no other value; a name too
+ * long for its line is cut, its whole text on hover. Not running, the card is
+ * `stoppedText`.
  */
 export default function FiguresCard({ identity = [], live = [], stoppedText }) {
   const lines = cardLines({ identity, live });
@@ -20,14 +21,15 @@ export default function FiguresCard({ identity = [], live = [], stoppedText }) {
       ) : (
         <>
           {lines.identity.length > 0 && (
-            <dl className="space-y-2">
+            <dl className="space-y-1">
               {lines.identity.map((item) => (
-                <div key={item.label}>
-                  <dt className="text-xs text-text-muted">{item.label}</dt>
-                  <dd className="flex min-h-7 items-center justify-end gap-1">
+                <div key={item.label} className="flex min-h-7 items-center gap-3">
+                  <dt className="shrink-0 text-xs text-text-muted">{item.label}</dt>
+                  <dd className="flex min-w-0 flex-1 items-center justify-end gap-1">
                     {item.copy && <CopyButton text={item.value} label={`Copy the ${item.label.toLowerCase()}`} />}
                     <span
-                      className={`min-w-0 text-right tabular-nums wrap-anywhere ${item.mono
+                      title={item.value}
+                      className={`min-w-0 truncate tabular-nums ${item.mono
                         ? 'font-mono text-[13px] font-semibold text-text-primary'
                         : 'text-[13.5px] text-text-secondary'}`}
                     >

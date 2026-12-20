@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-20
+
+### Bug Fixes
+- **The figures card reads one line a figure** — the address, the name and the uptime sat on a second line under their labels; a name too long for its line is cut, its whole text on hover.
+
 ## 2026-12-20 (v3.0.0)
 
 ### New Features

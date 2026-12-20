@@ -130,9 +130,10 @@ What the VM page ([UI-VM.md](UI-VM.md)) and the container page
   scroll, and holds the figures as a card and, under it, the page's index.
 - **Narrower**, the groups' column is centred alone: the figures are one row above the
   groups and scroll with them, and there is no index.
-- **The figures card**, titled "Right now". First what does not move, each on a line
-  under its label: the address, its copy button before it, the name, the uptime. Then
-  the live figures, each on a line: its label at the left, its value at the right edge.
+- **The figures card**, titled "Right now". Every figure is a line: its label at the
+  left, its value at the right edge. First what does not move: the address, its copy
+  button before it, the name, the uptime; a name too long for its line is cut, its
+  whole text on hover. Then the live figures.
   A percent has a meter under it, as wide as the card; a rate's unit is written after
   its label. No label and no other value moves when a figure's digits change. A value
   Wisp does not have is left out with its line. Stopped or paused, the card says so.
