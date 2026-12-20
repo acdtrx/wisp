@@ -39,11 +39,11 @@ const VM_STOPPED_STATES = ['shutoff', 'nostate'];
 const NO_WORKLOADS = [];
 const NO_BACKUPS = [];
 
-/** Backup dir timestamps are ISO with `:` swapped to `-` (2026-05-08T06-30-00). */
+/** Backup dir timestamps are UTC, ISO with `:` swapped to `-` (2026-05-08T06-30-00). */
 function backupTsToIso(ts) {
   if (typeof ts !== 'string') return null;
   const m = ts.match(/^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})$/);
-  return m ? `${m[1]}:${m[2]}:${m[3]}` : null;
+  return m ? `${m[1]}:${m[2]}:${m[3]}Z` : null;
 }
 
 /* A backup row may carry no `origin` (one on a backup mount that was unmounted

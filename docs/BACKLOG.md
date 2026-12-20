@@ -410,14 +410,6 @@ the swap reads that file strictly and fails. Restore as new is the only way back
 command-acks (found in its milestone 4 review, 2026-11-16). **Revisit trigger:** a user
 with a damaged `container.json` and a backup they can't restore over it.
 
-**The backups panel shows a backup's age in the browser's time zone.** A backup's
-timestamp is its folder name, in UTC (`2026-07-14T03-00-05`); `backupTsToIso` in
-`frontend/src/components/backups/BackupsPanel.jsx` turns it into an ISO string with no
-`Z`, which the browser reads as local time, so in UTC+2 a backup made just now shows "2h
-ago" in its row while the header's last attempt says "just now" (seen on tini,
-2026-11-20, phase 4's milestone 1 check). **Revisit trigger:** a user reading a wrong
-age, or the next work on the backups panel.
-
 **Deleting a workload's last backup leaves its folder.** The empty
 `backups/containers/<name>/` or `backups/vms/<name>/` stays after its last timestamp
 directory is deleted (seen on tini, for VMs too on 2026-11-18). Harmless, but it piles
