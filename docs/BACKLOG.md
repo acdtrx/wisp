@@ -495,6 +495,14 @@ help text is needed on a phone or tablet.
 check now rejects them (422 `PATH_NOT_ALLOWED`), but the picker still offers them.
 **Revisit trigger:** a symlinked library entry is picked and refused.
 
+**A page's top and bottom gutter never grows at `lg`.** `PageBody` writes
+`lg:py-5${scrolls ? …}`: Tailwind reads `lg:py-5` glued to the `${` as no class, so the
+build has no `lg:py-5` rule and every page keeps `py-4` (16 px) at every width. Seen in
+the built CSS of main and of the workload-page-rail branch (2026-12-20); the Vite dev
+server can show it right after the class was once written on its own elsewhere. A space
+before the `${` fixes it, and moves every page's content down 4 px from 1024 px up.
+**Revisit trigger:** the next change to `PageBody.jsx` or to the pages' gutters.
+
 **Pages come in two widths.** A VM's and a container's page, and the New VM and New
 container forms, hold their content to a centred column (`PageBody`'s `narrow`, 768 px);
 Host Overview, Host Mgmt, Software, App Config and Backups run the full width. So the
