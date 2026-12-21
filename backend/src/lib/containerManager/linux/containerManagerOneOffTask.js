@@ -22,7 +22,7 @@ import {
   setupNetwork, teardownNetwork, resolveContainerResolvConf, primaryIPv4FromCni,
 } from './containerManagerNetwork.js';
 import { getTaskState, normalizeTaskStatus } from './containerManagerLifecycle.js';
-import { getContainerStats } from './containerManagerStats.js';
+import { forgetContainerStats, getContainerStats } from './containerManagerStats.js';
 import { RUNTIME_NAME } from './containerManagerCreate.js';
 import { getContainerNetnsPath, getContainersPath } from './containerPaths.js';
 
@@ -281,6 +281,8 @@ async function settleKilledTask(id) {
  * once all have run.
  */
 export async function removeOneOffTask(id, { bridge }) {
+  // The next task on this id is another run's: its first figure is a first one.
+  forgetContainerStats(id);
   const failures = [];
   const keep = (err) => { if (err) failures.push(err); };
   const task = await getTaskState(id).catch(() => null /* unknown: the task delete below says whether one is there */);

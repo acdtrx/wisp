@@ -29,7 +29,7 @@ mock.module(url('./containerManagerLifecycle.js'), {
 });
 mock.module(url('./procUptime.js'), { exports: { processUptimeMsFromProc: async () => containerd.procUptime } });
 
-const { getContainerStats } = await import('./containerManagerStats.js');
+const { forgetContainerStats, getContainerStats } = await import('./containerManagerStats.js');
 
 beforeEach(() => {
   Object.assign(containerd, { task: null, metrics: null, procUptime: null, metricsCalls: 0 });
@@ -67,4 +67,34 @@ test('a running container whose start time is not known has no uptime', async ()
   containerState.containerStartTimes.set('c', Date.now() - 5_000);
   const { uptime } = await getContainerStats('c');
   assert.ok(uptime >= 5_000 && uptime < 10_000, `uptime ${uptime}`);
+});
+
+test('a task on the same id with another process is a first sample: never against the old one', async () => {
+  containerd.task = { status: 'RUNNING', pid: 4242 };
+  containerd.metrics = { cpu: { usageUsec: 90_000_000 }, memory: { usage: 0 } };
+  await getContainerStats('run-a');
+  await new Promise((r) => setTimeout(r, 5));
+  // The next run on this id: a new process whose CPU time starts again near zero.
+  containerd.task = { status: 'RUNNING', pid: 5151 };
+  containerd.metrics = { cpu: { usageUsec: 1_000 }, memory: { usage: 0 } };
+  assert.equal((await getContainerStats('run-a')).cpuPercent, 0);
+});
+
+test('a forgotten task starts with a first sample', async () => {
+  containerd.task = { status: 'RUNNING', pid: 4242 };
+  containerd.metrics = { cpu: { usageUsec: 90_000_000 }, memory: { usage: 0 } };
+  await getContainerStats('run-b');
+  forgetContainerStats('run-b');
+  await new Promise((r) => setTimeout(r, 5));
+  containerd.metrics = { cpu: { usageUsec: 1_000 }, memory: { usage: 0 } };
+  assert.equal((await getContainerStats('run-b')).cpuPercent, 0);
+});
+
+test('a CPU figure is never below 0, even when the counter went back', async () => {
+  containerd.task = { status: 'RUNNING', pid: 4242 };
+  containerd.metrics = { cpu: { usageUsec: 90_000_000 }, memory: { usage: 0 } };
+  await getContainerStats('c-back');
+  await new Promise((r) => setTimeout(r, 5));
+  containerd.metrics = { cpu: { usageUsec: 1_000 }, memory: { usage: 0 } };
+  assert.equal((await getContainerStats('c-back')).cpuPercent, 0);
 });

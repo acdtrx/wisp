@@ -8,7 +8,14 @@ import {
 import { getTaskState, containerTaskStatusToUi } from './containerManagerLifecycle.js';
 import { processUptimeMsFromProc } from './procUptime.js';
 
+/* The last CPU sample of each task, with its process: a sample of another process (a
+ * restarted container, the next run on a one-off task's id) is never compared with. */
 const prevStats = new Map();
+
+/** Drop the task's last sample: its next figure is a first one. */
+export function forgetContainerStats(name) {
+  prevStats.delete(name);
+}
 
 /**
  * A container's state and figures. The figures are sampled only while it runs: in any
@@ -37,14 +44,14 @@ export async function getContainerStats(name) {
       const now = Date.now();
       const cpuUsec = Number(data.cpu.usageUsec);
       const prev = prevStats.get(name);
-      if (prev) {
+      if (prev && prev.pid === pid) {
         const elapsedMs = now - prev.time;
         const cpuDeltaUsec = cpuUsec - prev.cpuUsec;
         if (elapsedMs > 0) {
-          cpuPercent = Math.min(100, (cpuDeltaUsec / (elapsedMs * 1000)) * 100);
+          cpuPercent = Math.min(100, Math.max(0, (cpuDeltaUsec / (elapsedMs * 1000)) * 100));
         }
       }
-      prevStats.set(name, { time: now, cpuUsec });
+      prevStats.set(name, { time: now, cpuUsec, pid });
     }
 
     if (data.memory?.usage != null) {
