@@ -95,13 +95,42 @@ test('each refused archive answers its code, naming the entry', async () => {
     [[{ path: 'spec/fifo', kind: 'file', flag: '6' }], 'RUNNER_INPUT_UNSAFE', 'spec/fifo'],
     [[{ path: 'spec/hard', kind: 'file', flag: '1' }], 'RUNNER_INPUT_UNSAFE', 'spec/hard'],
     [[{ path: 'spec/l', kind: 'symlink', linkpath: '/etc' }, { path: 'spec/l/passwd', content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'spec/l/passwd'],
-    [[{ path: 'spec/l', content: 'x' }, { path: 'spec/l', kind: 'symlink', linkpath: '/etc/passwd' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
+    [[{ path: 'spec/l/', kind: 'directory' }, { path: 'spec/l', kind: 'symlink', linkpath: '/etc' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
+    [[{ path: 'spec/l/x', content: 'x' }, { path: 'spec/l', kind: 'symlink', linkpath: '/etc' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
+    [[{ path: 'spec/l', kind: 'symlink', linkpath: 'a' }, { path: 'spec/l', content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
+    [[{ path: 'spec/l', kind: 'symlink', linkpath: 'a' }, { path: 'spec/l', kind: 'symlink', linkpath: 'b' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
+    [[{ path: `spec/${'a/'.repeat(2100)}x`, content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'longer than 4096 bytes'],
+    [[{ path: `spec/${'n'.repeat(256)}`, content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'longer than 255 bytes'],
+    [[{ path: 'spec/l', kind: 'symlink', linkpath: 'x'.repeat(4097) }], 'RUNNER_INPUT_UNSAFE', 'link target longer than 4096'],
   ];
   for (const [entries, code, named] of cases) {
     const err = await refusal(archive(entries));
     assert.equal(err?.code, code, `${named}: ${err?.message}`);
     assert.ok(err.message.includes(named), err.message);
   }
+});
+
+test('a refusal shows a long path cut short', async () => {
+  const err = await refusal(archive([{ path: `spec/${'a/'.repeat(2100)}x`, content: 'x' }]));
+  assert.ok(err.message.length < 400, err.message.length);
+  assert.ok(err.raw.endsWith('…'));
+});
+
+test('a file given again, then as a link, is replaced by the link when unpacked', async () => {
+  const d = scratch();
+  const file = archive([
+    { path: 'spec/', kind: 'directory', mode: 0o755 },
+    { path: 'spec/a', content: 'first' },
+    { path: 'spec/a', content: 'second' },
+    { path: 'spec/b', content: 'x' },
+    { path: 'spec/b', kind: 'symlink', linkpath: 'a' },
+  ]);
+  assert.equal(await refusal(file), null);
+  const spec = path.join(d, 'out-spec');
+  mkdirSync(spec);
+  await extractInputArchive(file, () => spec);
+  assert.equal(readFileSync(path.join(spec, 'a'), 'utf8'), 'second');
+  assert.equal(readlinkSync(path.join(spec, 'b')), 'a');
 });
 
 test('what is not a .tar.gz answers RUNNER_INPUT_INVALID', async () => {

@@ -7,7 +7,7 @@
  * or a symbolic link, or pass through a symbolic link the archive makes.
  */
 import { constants, createReadStream } from 'node:fs';
-import { chmod, lutimes, mkdir, open, symlink, utimes } from 'node:fs/promises';
+import { chmod, lstat, lutimes, mkdir, open, symlink, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { createGunzip } from 'node:zlib';
 
@@ -18,9 +18,27 @@ import { readTar, TarFormatError } from './tarArchive.js';
 const ALLOWED_KINDS = new Set(['file', 'directory', 'symlink']);
 /** Bits a file unpacked keeps: setuid and setgid are dropped, as the file belongs to the run's user, not the archive's. */
 const KEPT_MODE_BITS = 0o1777;
+/** The longest path, and path segment, an entry may have (Linux's PATH_MAX and NAME_MAX), in bytes. */
+const PATH_MAX_BYTES = 4096;
+const SEGMENT_MAX_BYTES = 255;
+/** How much of an entry's path a refusal shows. */
+const SHOWN_PATH_CHARS = 200;
+
+/** An entry's path as a message shows it: cut short past SHOWN_PATH_CHARS. */
+function shown(entryPath) {
+  return entryPath.length > SHOWN_PATH_CHARS ? `${entryPath.slice(0, SHOWN_PATH_CHARS)}…` : entryPath;
+}
 
 function unsafe(entryPath, why) {
-  return createAppError('RUNNER_INPUT_UNSAFE', `The input's entry "${entryPath}" ${why}`, entryPath);
+  return createAppError('RUNNER_INPUT_UNSAFE', `The input's entry "${shown(entryPath)}" ${why}`, shown(entryPath));
+}
+
+/** Refuse a path, or a link's target, longer than Linux takes, or with a segment that is. */
+function checkLength(raw, value, what) {
+  if (Buffer.byteLength(value) > PATH_MAX_BYTES) throw unsafe(raw, `has a ${what} longer than ${PATH_MAX_BYTES} bytes`);
+  if (value.split('/').some((seg) => Buffer.byteLength(seg) > SEGMENT_MAX_BYTES)) {
+    throw unsafe(raw, `has a ${what} with a name longer than ${SEGMENT_MAX_BYTES} bytes`);
+  }
 }
 
 /**
@@ -54,17 +72,25 @@ function asInputError(err) {
 /**
  * Check an input archive against the runner's folders, reading it whole.
  * Throws RUNNER_INPUT_INVALID, RUNNER_INPUT_UNSAFE or
- * RUNNER_INPUT_FOLDER_UNKNOWN, `raw` naming the entry.
+ * RUNNER_INPUT_FOLDER_UNKNOWN, `raw` naming the entry (cut short).
+ *
+ * What it keeps while reading is the archive's folders and links, never its
+ * files: a symbolic link may not be at a folder's path, nor be given twice,
+ * nor have anything at its path or under it after it. A file given again
+ * replaces the one before, as when unpacked.
  * @param {string} archivePath
  * @param {{ name: string }[]} folders
  */
 export async function checkInputArchive(archivePath, folders) {
   const names = new Set(folders.map((f) => f.name));
-  const kinds = new Map();
+  const dirs = new Set();
+  const links = new Set();
   try {
     for await (const event of readEvents(archivePath)) {
       if (event.type !== 'entry') continue;
       const { path: raw, kind } = event.entry;
+      checkLength(raw, raw, 'path');
+      if (kind === 'symlink') checkLength(raw, event.entry.linkpath ?? '', 'link target');
       const rel = entryRelativePath(raw);
       if (rel === '') continue;
       const [top, ...rest] = rel.split('/');
@@ -75,19 +101,22 @@ export async function checkInputArchive(archivePath, folders) {
         throw createAppError('RUNNER_INPUT_FOLDER_UNKNOWN', `The input's entry "${raw}" is at the top level as a ${kind}: only the runner's folders are`, raw);
       }
       if (!ALLOWED_KINDS.has(kind)) throw unsafe(raw, `is a ${kind}: only files, folders and symbolic links are taken`);
-      const seen = kinds.get(rel);
-      if (seen && (seen === 'symlink' || kind === 'symlink')) throw unsafe(raw, 'is given twice, once as a symbolic link');
-      kinds.set(rel, kind);
+      const segments = rel.split('/');
+      for (let i = 1; i < segments.length; i++) {
+        const prefix = segments.slice(0, i).join('/');
+        if (links.has(prefix)) throw unsafe(raw, `is under "${shown(prefix)}", a symbolic link`);
+        dirs.add(prefix);
+      }
+      if (links.has(rel)) throw unsafe(raw, 'is given twice, once as a symbolic link');
+      if (kind === 'symlink') {
+        if (dirs.has(rel)) throw unsafe(raw, 'is given twice, once as a symbolic link');
+        links.add(rel);
+      } else if (kind === 'directory') {
+        dirs.add(rel);
+      }
     }
   } catch (err) {
     throw asInputError(err);
-  }
-  for (const rel of kinds.keys()) {
-    const segments = rel.split('/');
-    for (let i = 1; i < segments.length; i++) {
-      const prefix = segments.slice(0, i).join('/');
-      if (kinds.get(prefix) === 'symlink') throw unsafe(rel, `is under "${prefix}", a symbolic link`);
-    }
   }
 }
 
@@ -131,6 +160,9 @@ export async function extractInputArchive(archivePath, folderDir) {
         file = { handle, target, mode: entry.mode, mtime: entry.mtime };
       } else if (entry.kind === 'symlink') {
         await mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
+        // A file given before at its path is replaced, as tar does (the check refuses a folder there).
+        const existing = await lstat(target).catch(() => null /* nothing there yet */);
+        if (existing && !existing.isDirectory()) await unlink(target);
         await symlink(entry.linkpath, target);
         await lutimes(target, entry.mtime, entry.mtime);
       }

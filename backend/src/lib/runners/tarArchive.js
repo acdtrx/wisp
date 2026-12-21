@@ -10,8 +10,8 @@
  */
 
 const BLOCK = 512;
-/** The most a pax or GNU long-name header may hold: past it the archive is not one Wisp reads. */
-const META_MAX_BYTES = 1024 * 1024;
+/** The most a pax or GNU long-name header may hold: past it the archive is not one Wisp reads (a path holds 4096 bytes at most). */
+const META_MAX_BYTES = 64 * 1024;
 /** The largest size ustar's 11 octal digits hold. */
 const USTAR_SIZE_MAX = 0o77777777777;
 
