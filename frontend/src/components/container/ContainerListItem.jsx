@@ -4,17 +4,11 @@ import { Play, Square, RotateCcw } from 'lucide-react';
 import { useContainerStore } from '../../store/containerStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { CONTAINER_STATE_ICON_COLOR } from '../../utils/containerConstants.js';
+import { shortImage } from '../../utils/formatters.js';
 import ScheduledRestartBadge from './ScheduledRestartBadge.jsx';
 import { getVmIcon, getDefaultContainerIconId } from '../shared/vmIcons.jsx';
 import SectionPickerButton from '../sidebar/SectionPickerButton.jsx';
 import IconButton from '../shared/IconButton.jsx';
-
-function shortImage(image) {
-  if (!image) return '';
-  let short = image.replace(/^docker\.io\/library\//, '').replace(/^docker\.io\//, '');
-  if (short.length > 30) short = short.slice(0, 27) + '…';
-  return short;
-}
 
 export default function ContainerListItem({ container }) {
   const selectedContainer = useContainerStore((s) => s.selected);

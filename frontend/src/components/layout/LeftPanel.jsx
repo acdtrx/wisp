@@ -1,18 +1,20 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  Plus, Monitor, Search, Server, Box, FolderCog,
+  Plus, Monitor, Search, Server, Box, FolderCog, Workflow,
   Pencil, Trash2, Check, X, FolderPlus, ChevronUp, ChevronDown,
 } from 'lucide-react';
 
 import { useVmStore } from '../../store/vmStore.js';
 import { useContainerStore } from '../../store/containerStore.js';
+import { useRunnerStore } from '../../store/runnerStore.js';
 import { useUiStore } from '../../store/uiStore.js';
 import { useStatsStore } from '../../store/statsStore.js';
 import { useSectionsStore, MAIN_SECTION_ID, selectSectionId } from '../../store/sectionsStore.js';
 import { formatMemory } from '../../utils/formatters.js';
 import VMListItem from '../vm/VMListItem.jsx';
 import ContainerListItem from '../container/ContainerListItem.jsx';
+import RunnerListItem from '../runner/RunnerListItem.jsx';
 import AlertDialog from '../shared/AlertDialog.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import { autoFocusField } from '../../lib/focus.js';
@@ -30,7 +32,11 @@ const FILTER_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'vms', label: 'VMs' },
   { value: 'containers', label: 'Containers' },
+  { value: 'runners', label: 'Runners' },
 ];
+
+/** Whether a row sorts among the running: a VM or container running, a runner with a run on. */
+const isRunningItem = (item) => (item._type === 'runner' ? item.runsOn > 0 : item.state === 'running' || item.state === 'blocked');
 
 const DRAG_MIME = 'application/x-wisp-workload';
 const NO_WORKLOADS = [];
@@ -191,13 +197,11 @@ function SectionBlock({ section, items, organizeMode, onDropWorkload, autoEdit, 
         </p>
       ) : (
         <div className="space-y-0">
-          {items.map((item) =>
-            item._type === 'vm' ? (
-              <VMListItem key={`vm-${item.name}`} vm={item} />
-            ) : (
-              <ContainerListItem key={`ct-${item.name}`} container={item} />
-            ),
-          )}
+          {items.map((item) => {
+            if (item._type === 'vm') return <VMListItem key={`vm-${item.name}`} vm={item} />;
+            if (item._type === 'runner') return <RunnerListItem key={`rn-${item.name}`} runner={item} />;
+            return <ContainerListItem key={`ct-${item.name}`} container={item} />;
+          })}
         </div>
       )}
     </div>
@@ -257,16 +261,21 @@ export default function LeftPanel() {
   const connectVMs = useVmStore((s) => s.connect);
   const disconnectVMs = useVmStore((s) => s.disconnect);
   const containerList = useContainerStore((s) => s.data);
+  const runnerList = useRunnerStore((s) => s.data);
   const vms = vmList ?? NO_WORKLOADS;
   const containers = containerList ?? NO_WORKLOADS;
+  const runners = runnerList ?? NO_WORKLOADS;
   const vmListError = useVmStore((s) => s.error);
   const containerListError = useContainerStore((s) => s.error);
-  const listsLoaded = vmList != null && containerList != null;
-  const listError = vmListError || containerListError;
-  /* Both lists are topics of the one events stream: reconnecting it asks for both. */
+  const runnerListError = useRunnerStore((s) => s.error);
+  const listsLoaded = vmList != null && containerList != null && runnerList != null;
+  const listError = vmListError || containerListError || runnerListError;
+  /* The lists are topics of the one events stream: reconnecting it asks for each. */
   const retryLists = () => useVmStore.getState().retry();
   const connectContainers = useContainerStore((s) => s.connect);
   const disconnectContainers = useContainerStore((s) => s.disconnect);
+  const connectRunners = useRunnerStore((s) => s.connect);
+  const disconnectRunners = useRunnerStore((s) => s.disconnect);
   const listFilter = useUiStore((s) => s.listFilter);
   const setListFilter = useUiStore((s) => s.setListFilter);
   const organizeMode = useUiStore((s) => s.organizeMode);
@@ -315,6 +324,11 @@ export default function LeftPanel() {
   }, [connectContainers, disconnectContainers]);
 
   useEffect(() => {
+    connectRunners();
+    return () => disconnectRunners();
+  }, [connectRunners, disconnectRunners]);
+
+  useEffect(() => {
     connectSections();
     return () => disconnectSections();
   }, [connectSections, disconnectSections]);
@@ -349,8 +363,11 @@ export default function LeftPanel() {
     const ctItems = (listFilter === 'all' || listFilter === 'containers')
       ? containers.map((c) => ({ ...c, _type: 'container' }))
       : [];
+    const runnerItems = (listFilter === 'all' || listFilter === 'runners')
+      ? runners.map((r) => ({ ...r, _type: 'runner' }))
+      : [];
 
-    let list = [...vmItems, ...ctItems];
+    let list = [...vmItems, ...ctItems, ...runnerItems];
 
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -359,15 +376,15 @@ export default function LeftPanel() {
 
     list.sort((a, b) => {
       if (sortRunningFirst) {
-        const aRunning = a.state === 'running' || a.state === 'blocked' ? 0 : 1;
-        const bRunning = b.state === 'running' || b.state === 'blocked' ? 0 : 1;
+        const aRunning = isRunningItem(a) ? 0 : 1;
+        const bRunning = isRunningItem(b) ? 0 : 1;
         if (aRunning !== bRunning) return aRunning - bRunning;
       }
       return a.name.localeCompare(b.name);
     });
 
     return list;
-  }, [vms, containers, search, sortRunningFirst, listFilter]);
+  }, [vms, containers, runners, search, sortRunningFirst, listFilter]);
 
   /* Bucket items using the assignments map from sectionsStore, which takes it
    * only from the `sections` topic. The VM/container list topics intentionally
@@ -384,7 +401,7 @@ export default function LeftPanel() {
     return buckets;
   }, [allItems, sections, assignments]);
 
-  const totalCount = vms.length + containers.length;
+  const totalCount = vms.length + containers.length + runners.length;
   const isHostSelected = location.pathname === '/' || location.pathname.startsWith('/host');
 
   const handleMoveSection = (id, direction) => {
@@ -451,6 +468,7 @@ export default function LeftPanel() {
         <div className="flex items-center gap-1">
           <IconLink to="/create/vm" icon={Plus} kindIcon={Server} label="New VM" variant="primary" size="sm" />
           <IconLink to="/create/container" icon={Plus} kindIcon={Box} label="New Container" variant="primary" size="sm" />
+          <IconLink to="/create/runner" icon={Plus} kindIcon={Workflow} label="New Runner" variant="primary" size="sm" />
         </div>
       </div>
 
@@ -466,7 +484,8 @@ export default function LeftPanel() {
               className="w-full rounded-md border border-surface-border bg-surface-card pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted outline-hidden focus:border-accent transition-colors duration-150"
             />
           </div>
-          <div className="flex items-center justify-between">
+          {/* Four kinds and the sort do not fit one line of the 280px panel: the sort wraps under them. */}
+          <div className="flex flex-wrap items-center justify-between gap-y-1">
             <RadioPills variant="segment" size="xs" label="Show" options={FILTER_OPTIONS} value={listFilter} onChange={setListFilter} />
             <Button variant="ghost" size="xs" onClick={() => setSortRunningFirst(!sortRunningFirst)}>
               {sortRunningFirst ? '● Running first' : '○ Alphabetical'}
@@ -495,6 +514,13 @@ export default function LeftPanel() {
         />
         <ErrorBanner
           className="mx-3 my-2"
+          error={runnerListError}
+          prefix="Couldn't load the runners"
+          onRetry={retryLists}
+          onDismiss={runnerList != null ? useRunnerStore.getState().dismissError : undefined}
+        />
+        <ErrorBanner
+          className="mx-3 my-2"
           error={sectionsError}
           prefix="Couldn't load the sections"
           /* Refused, nothing is shown: Retry. A failed gather over the sections shown: dismiss. */
@@ -512,7 +538,7 @@ export default function LeftPanel() {
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Monitor size={32} className="text-text-muted mb-2" />
             <p className="text-sm text-text-muted">No workloads</p>
-            <p className="text-xs text-text-muted mt-1">Create a VM or container to get started</p>
+            <p className="text-xs text-text-muted mt-1">Create a VM, a container or a runner to get started</p>
           </div>
         ) : allItems.length === 0 && search.trim() ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">

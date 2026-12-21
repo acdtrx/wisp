@@ -29,7 +29,7 @@ import WorkloadGone from '../shared/WorkloadGone.jsx';
 import { getDefaultContainerIconId, getVmIcon } from '../shared/vmIcons.jsx';
 import ContainerLogsPanel from './ContainerLogsPanel.jsx';
 import ContainerAdvancedGroup from './ContainerAdvancedGroup.jsx';
-import ContainerEnvGroup from './ContainerEnvGroup.jsx';
+import EnvironmentGroup from '../shared/EnvironmentGroup.jsx';
 import ContainerFigures from './ContainerFigures.jsx';
 import ContainerImageGroup from './ContainerImageGroup.jsx';
 import ContainerLimitsGroup from './ContainerLimitsGroup.jsx';
@@ -241,7 +241,7 @@ export default function ContainerOverviewPanel({ name }) {
                 <>
                   {appEntry && <appEntry.Groups key={name} {...groupProps} />}
                   <ContainerImageGroup {...groupProps} />
-                  {!appEntry && <ContainerEnvGroup {...groupProps} />}
+                  {!appEntry && <EnvironmentGroup kind="Container" {...groupProps} />}
                   {!appEntry && <ContainerStorageGroup {...groupProps} />}
                   <ContainerNetworkGroup {...groupProps} locked={locked} />
                   <ContainerLimitsGroup {...groupProps} />

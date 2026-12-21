@@ -2,6 +2,7 @@ import * as backupsApi from '../api/backups.js';
 import * as containersApi from '../api/containers.js';
 import * as hostApi from '../api/host.js';
 import * as libraryApi from '../api/library.js';
+import * as runnersApi from '../api/runners.js';
 import * as settingsApi from '../api/settings.js';
 import * as tokensApi from '../api/authTokens.js';
 import * as updatesApi from '../api/updates.js';
@@ -20,6 +21,7 @@ export const RECORD = Object.freeze({
   CONTAINER_MOUNT_USAGE: 'container-mount-usage',
   CONTAINER_RUNS: 'container-runs',
   MOUNT_FILE_CONTENT: 'mount-file-content',
+  RUNNER: 'runner',
   SETTINGS: 'settings',
   CERTIFICATE: 'certificate',
   HOST_MOUNT_STATUS: 'host-mount-status',
@@ -40,6 +42,7 @@ export const RECORD = Object.freeze({
 
 const VM_GONE = ['VM_NOT_FOUND'];
 const CONTAINER_GONE = ['CONTAINER_NOT_FOUND'];
+const RUNNER_GONE = ['RUNNER_NOT_FOUND'];
 
 const listed = (list, name) => (Array.isArray(list) ? list.some((w) => w.name === name) : undefined);
 const changeOf = (change) => ({ change, byId: true });
@@ -92,6 +95,12 @@ export const RECORD_KINDS = {
     fetch: ([container, mount], o) => containersApi.getMountFileContent(container, mount, o),
     goneCodes: ['CONTAINER_MOUNT_NOT_FOUND', 'CONTAINER_NOT_FOUND'],
     cues: [],
+  },
+  [RECORD.RUNNER]: {
+    fetch: (name, o) => runnersApi.getRunner(name, o),
+    goneCodes: RUNNER_GONE,
+    // A delete is announced as a change of the runner too: the read then answers 404.
+    cues: [changeOf(CHANGE_KIND.RUNNER)],
   },
   [RECORD.SETTINGS]: { singleton: true, fetch: (_, o) => settingsApi.getSettings(o), cues: [kindChange(CHANGE_KIND.SETTINGS)] },
   [RECORD.CERTIFICATE]: { singleton: true, fetch: (_, o) => settingsApi.getCertificate(o), cues: [kindChange(CHANGE_KIND.CERTIFICATE)] },

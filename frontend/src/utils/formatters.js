@@ -107,3 +107,10 @@ export function formatLanIpHost(cidrOrIp) {
 export function shortUuid(uuid) {
   return uuid ? uuid.slice(0, 8) : '';
 }
+
+/** An image reference as a workload's row shows it: without Docker Hub's prefix, cut at 30 characters. */
+export function shortImage(image) {
+  if (!image) return '';
+  const short = image.replace(/^docker\.io\/library\//, '').replace(/^docker\.io\//, '');
+  return short.length > 30 ? `${short.slice(0, 27)}…` : short;
+}

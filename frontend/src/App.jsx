@@ -9,8 +9,10 @@ import HostPanel from './components/host/HostPanel.jsx';
 import VmRoute from './components/vm/VmRoute.jsx';
 import ContainerRoute from './components/container/ContainerRoute.jsx';
 import CreateVMPanel from './components/vm/CreateVMPanel.jsx';
+import RunnerRoute from './components/runner/RunnerRoute.jsx';
 
 const CreateContainerPanel = lazy(() => import('./components/container/CreateContainerPanel.jsx'));
+const CreateRunnerPanel = lazy(() => import('./components/runner/CreateRunnerPanel.jsx'));
 
 function SuspenseFallback() {
   return (
@@ -38,12 +40,21 @@ export default function App() {
         <Route path="vm/:name/:tab" element={<VmRoute />} />
         <Route path="container/:name" element={<ContainerRoute />} />
         <Route path="container/:name/:tab" element={<ContainerRoute />} />
+        <Route path="runner/:name" element={<RunnerRoute />} />
         <Route path="create/vm" element={<CreateVMPanel />} />
         <Route
           path="create/container"
           element={
             <Suspense fallback={<SuspenseFallback />}>
               <CreateContainerPanel />
+            </Suspense>
+          }
+        />
+        <Route
+          path="create/runner"
+          element={
+            <Suspense fallback={<SuspenseFallback />}>
+              <CreateRunnerPanel />
             </Suspense>
           }
         />

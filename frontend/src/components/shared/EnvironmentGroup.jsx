@@ -2,16 +2,17 @@ import { useMemo, useState } from 'react';
 import { Braces, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import EnvVarEditorModal, { rowsFromEnv } from './EnvVarEditorModal.jsx';
-import IconButton from '../shared/IconButton.jsx';
-import Card from '../shared/Card.jsx';
-import GroupItem from '../shared/GroupItem.jsx';
+import IconButton from './IconButton.jsx';
+import Card from './Card.jsx';
+import GroupItem from './GroupItem.jsx';
 
 /**
- * The environment of a plain container: each variable, a secret's value never shown.
- * Add and Edit open the variable's editor; Remove acts at once (`act`, the page's
- * command, its error in the page's error display). Every change is an `envPatch`.
+ * The environment of a plain container or of a runner (`kind`, the workload's word):
+ * each variable, a secret's value never shown. Add and Edit open the variable's editor,
+ * `note` at its top; Remove acts at once (`act`, the page's command, its error in the
+ * page's error display). Every change is an `envPatch`.
  */
-export default function ContainerEnvGroup({ config, busy, act, update }) {
+export default function EnvironmentGroup({ kind, note, config, busy, act, update }) {
   /* The editor: the variable it edits, by key (null: a new one). */
   const [editor, setEditor] = useState(null);
   const rows = useMemo(() => rowsFromEnv(config.env), [config.env]);
@@ -49,6 +50,8 @@ export default function ContainerEnvGroup({ config, busy, act, update }) {
         open={editor != null}
         env={config.env}
         rowKey={editor?.key ?? null}
+        kind={kind}
+        note={note}
         onSubmit={({ envPatch }) => update({ envPatch })}
         onClose={() => setEditor(null)}
       />

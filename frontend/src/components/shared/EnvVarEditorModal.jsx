@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Dices } from 'lucide-react';
 
-import ConfirmDialog from '../shared/ConfirmDialog.jsx';
-import { FormCheckbox, FormField } from '../shared/FormModalChrome.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
+import { FormCheckbox, FormField } from './FormModalChrome.jsx';
 import { autoFocusField } from '../../lib/focus.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import { useEditor } from '../../hooks/useEditor.js';
-import FormModal from '../shared/FormModal.jsx';
+import FormModal from './FormModal.jsx';
 import { NOTHING_CHANGED } from '../../hooks/editorValues.js';
-import IconButton from '../shared/IconButton.jsx';
-import CopyButton from '../shared/CopyButton.jsx';
+import IconButton from './IconButton.jsx';
+import CopyButton from './CopyButton.jsx';
 
 
 // 32 random bytes as hex (same shape as `openssl rand -hex 32`) — hex keeps the
@@ -21,7 +21,7 @@ function generateSecretValue() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** A container's environment as rows: a secret's value is never sent to the client —
+/** A workload's environment as rows: a secret's value is never sent to the client —
  *  `isSet` says whether one is stored. */
 export function rowsFromEnv(env) {
   if (!env || typeof env !== 'object') return [];
@@ -62,7 +62,7 @@ function envSent(form, row) {
 }
 
 /**
- * The `envPatch` map the container PATCH takes for what Save writes (see
+ * The `envPatch` map a container's or a runner's PATCH takes for what Save writes (see
  * docs/FRONTEND-RULES.md — **Container environment**, the documented whole-`env`
  * exception): a delta for an unchanged key, remove-plus-upsert for a rename, a full
  * entry for a new variable.
@@ -78,10 +78,11 @@ function envPatch(sent, row) {
 }
 
 /**
- * Modal form editor for one container environment variable — create when `rowKey`
- * is null, edit the variable of that key otherwise (see docs/FRONTEND-RULES.md §
- * Modal form editor). Its record is the container's config; it hands the `envPatch`
- * to `onSubmit`, which owns the API call.
+ * Modal form editor for one environment variable of a container or a runner (`kind`,
+ * the workload's word: its subtitle names it) — create when `rowKey` is null, edit the
+ * variable of that key otherwise (see docs/FRONTEND-RULES.md § Modal form editor).
+ * `note` is a line at the top of the form about when the change applies. Its record is
+ * the workload's config; it hands the `envPatch` to `onSubmit`, which owns the API call.
  */
 export default function EnvVarEditorModal(props) {
   return props.open ? <EnvVarEditor {...props} /> : null;
@@ -89,7 +90,7 @@ export default function EnvVarEditorModal(props) {
 
 /**
  * What an env editor's values lack to be saved, by the field each is about: a key, one
- * none of `otherKeys` (the container's other variables) has, and for a new secret
+ * none of `otherKeys` (the workload's other variables) has, and for a new secret
  * (`creating`) a value — it has nothing on file to fall back on.
  */
 function envProblems(form, otherKeys, creating) {
@@ -103,7 +104,7 @@ function envProblems(form, otherKeys, creating) {
   return problems;
 }
 
-function EnvVarEditor({ env, rowKey: openedKey, onSubmit, onClose }) {
+function EnvVarEditor({ env, rowKey: openedKey, kind, note, onSubmit, onClose }) {
   /* The variable and the other variables' keys, as the editor opened. */
   const [opened] = useState(() => {
     const rows = rowsFromEnv(env);
@@ -164,13 +165,14 @@ function EnvVarEditor({ env, rowKey: openedKey, onSubmit, onClose }) {
     <>
       <FormModal
         title={isEdit ? 'Edit variable' : 'Add variable'}
-        subtitle={isEdit ? rowKey : 'Container environment variable'}
+        subtitle={isEdit ? rowKey : `${kind} environment variable`}
         size="md"
         save={save}
         blocked={blocked ?? (isEdit && !dirty ? NOTHING_CHANGED : null)}
         onSubmit={handleSave}
         onClose={onClose}
       >
+        {note && <p className="text-xs text-text-muted">{note}</p>}
         <FormField label="Key" htmlFor="env-editor-key" hint={keyHint}>
           <input
             id="env-editor-key"

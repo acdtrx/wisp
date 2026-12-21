@@ -21,10 +21,11 @@ export function liveConfig(config, item, fields) {
 }
 
 /**
- * The store of one kind of workload (VMs, containers): one base, and a spec with
- * what really differs between the two. It mirrors the kind's list topic
+ * The store of one kind of workload (VMs, containers, runners): one base, and a spec
+ * with what really differs between them. It mirrors the kind's list topic
  * (`createStreamStore`: `data` is the list), names the workload a page shows
- * (`selected`, whose stats are a scoped stream of their own, `useStatsStore`),
+ * (`selected`, whose stats, for a kind that has them, are a scoped stream of their
+ * own, `useStatsStore`),
  * holds each workload's action in flight and its action error (workloadActions.js),
  * and runs the commands. A workload's configuration is a record (`useWorkload`).
  *
@@ -34,14 +35,15 @@ export function liveConfig(config, item, fields) {
  * @param {(item: object) => object} spec.seed — what a page's header paints from the
  *   list item while the config loads
  * @param {string[]} spec.listFields — the config fields the list keeps current
- * @param {(name: string) => string} spec.statsUrl — a workload's stats stream
+ * @param {(name: string) => string} [spec.statsUrl] — a workload's stats stream; none
+ *   for a kind whose figures are not a stream of the workload's (a runner)
  * @param {(command: object) => object} spec.commands — the kind's commands, built from
  *   `command`: `{ job(name, action, start), icon(name, send), atAck(name, action, send) }`
 */
 export function createWorkloadStore(spec) {
   assertTopic(spec.listTopic);
 
-  const useStatsStore = createStreamStore({ source: streamSource(spec.statsUrl) });
+  const useStatsStore = spec.statsUrl ? createStreamStore({ source: streamSource(spec.statsUrl) }) : null;
 
   const useStore = createStreamStore({
     source: topicSource(spec.listTopic),
@@ -102,15 +104,15 @@ export function createWorkloadStore(spec) {
         /** `{ [name]: message }`: each workload's action error, shown until dismissed. */
         errors: {},
 
-        /** A page shows workload `name`: its stats stream opens. */
+        /** A page shows workload `name`: its stats stream, if its kind has one, opens. */
         select: (name) => {
-          useStatsStore.getState().disconnect();
+          useStatsStore?.getState().disconnect();
           set({ selected: name });
-          useStatsStore.getState().connect(name);
+          useStatsStore?.getState().connect(name);
         },
 
         deselect: () => {
-          useStatsStore.getState().disconnect();
+          useStatsStore?.getState().disconnect();
           set({ selected: null });
         },
 
