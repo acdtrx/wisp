@@ -9,8 +9,9 @@ export const overviewTools = [
       'sidebar sections, the host certificate ({ domain, validUntil } or null: every Caddy site is ' +
       '<subdomain>.<domain>), every container (state, image, LAN IP while running — stopped containers ' +
       'report lastKnownIp, a possibly-reassigned DHCP lease — mDNS name, app template, autostart) ' +
-      'and every VM (state, resources, LAN IP when the guest agent reports one). Start here to ' +
-      'understand the deployment; drill into a workload with get_container / get_vm.',
+      'every VM (state, resources, LAN IP when the guest agent reports one), and every runner (an ' +
+      'image run on demand, to its end) with its runs that are on and their LAN IPs and mDNS names. ' +
+      'Start here to understand the deployment; drill in with get_container / get_vm / get_runner.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     scope: 'read',
     /* The join itself lives in lib/deploymentOverview.js — the Home page's tile

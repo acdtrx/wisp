@@ -28,6 +28,7 @@ function exitTask(id, code) {
 
 const containerManager = {
   validateEnvPatch: () => {},
+  applyEnvPatch: () => false,
   getImageDigest: async () => imageDigest,
   readLogFileTail: async () => ({ lines: [], totalSize: 0 }),
   readLogFileHistory: async () => ({ lines: [], offset: 0 }),

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { maskEnv, newRunnerRecord, normalizeEnv, normalizeFolders, runEnv } from './runnerRecord.js';
+import { changedRunnerRecord, maskEnv, newRunnerRecord, normalizeEnv, normalizeFolders, runEnv } from './runnerRecord.js';
 
 test('folders: each name and each path once, a path absolute without . or ..', () => {
   assert.deepEqual(normalizeFolders([
@@ -38,4 +38,22 @@ test('a new runner gets the spec\'s defaults', () => {
 
 test('a run\'s process env is the runner\'s with the start\'s over it', () => {
   assert.deepEqual(runEnv({ A: { value: '1' }, B: { value: '2', secret: true } }, { B: '3', C: '4' }), { A: '1', B: '3', C: '4' });
+});
+
+test('a PATCH changes what it gives: folders replaced, env patched as a container\'s, the icon removed by null', () => {
+  const record = newRunnerRecord(
+    { name: 'r', image: 'busybox', env: { A: { value: '1' }, S: { value: 'x', secret: true } }, folders: [{ name: 'spec', containerPath: '/spec' }], iconId: 'box' },
+    { image: 'docker.io/library/busybox:latest', bridge: 'br0' },
+  );
+  const next = changedRunnerRecord(record, {
+    keepRuns: 3, folders: [{ name: 'out', containerPath: '/out/', keep: true }], envPatch: { A: null, S: { secret: true }, B: { value: '2' } }, iconId: null,
+  });
+  assert.equal(next.keepRuns, 3);
+  assert.deepEqual(next.folders, [{ name: 'out', containerPath: '/out', keep: true }]);
+  assert.deepEqual(next.env, { S: { value: 'x', secret: true }, B: { value: '2' } });
+  assert.equal('iconId' in next, false);
+  assert.equal(next.image, record.image);
+  assert.deepEqual(record.folders, [{ name: 'spec', containerPath: '/spec', keep: false }], 'the record given is left as it was');
+  assert.throws(() => changedRunnerRecord(record, { folders: [{ name: 'a', containerPath: '/a' }, { name: 'a', containerPath: '/b' }] }), { code: 'CONFIG_ERROR' });
+  assert.throws(() => changedRunnerRecord(record, { envPatch: { N: { secret: true } } }), { code: 'CONFIG_ERROR' });
 });

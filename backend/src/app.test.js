@@ -437,11 +437,12 @@ test('a failed MCP tool call carries the error body, as text and structured', as
 
 const READ_TOOLS = [
   'get_deployment_overview', 'get_container', 'get_container_mount_usage', 'get_container_logs', 'list_images',
-  'get_vm', 'get_host_stats', 'get_host_hardware', 'get_job',
+  'get_vm', 'get_host_stats', 'get_host_hardware', 'get_job', 'get_runner', 'get_run', 'get_run_logs',
 ];
 const AGENT_TOOLS = [
   'deploy_container', 'update_container_image', 'start_container', 'stop_container', 'restart_container',
   'update_app_config', 'check_image_updates', 'start_vm', 'stop_vm', 'force_stop_vm', 'restart_vm',
+  'start_run', 'stop_run',
 ];
 
 test('tools/list shows a read token the read tools only, and an agent and an admin token every tool', async () => {

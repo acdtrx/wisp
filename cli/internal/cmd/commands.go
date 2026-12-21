@@ -454,6 +454,34 @@ func commandTable() []*command {
 			run: runRunnersCreate,
 		},
 		{
+			Path: "runners set", Usage: "<name>", MinArgs: 1, MaxArgs: 1, TakesCommand: true,
+			Summary: "Change a runner's settings",
+			About: "Changes the settings given and leaves the rest, in one request. The next run starts with\n" +
+				"them; a run that is on keeps the settings it started with. A --folder whose name the\n" +
+				"runner has replaces that folder; --unset-folder removes one. The image changes with\n" +
+				"\"wisp runners update\", which pulls it.",
+			Flags: []flagDef{
+				envFlag, secretEnvFlag, unsetEnvFlag, cpuFlag, memoryFlag, noCommandFlag, runnerFolderFlag,
+				{Name: "unset-folder", Value: "<name>", Repeat: true, Usage: "Removes a folder. May be repeated."},
+				keepRunsFlag, stopGraceFlag,
+			},
+			Example: "wisp runners set build --keep-runs 50 --memory 2048\nwisp runners set build --folder cache:/cache:keep --unset-folder spec",
+			run:     runRunnersSet,
+		},
+		{
+			Path: "runners update", Usage: "<name>", MinArgs: 1, MaxArgs: 1,
+			Summary: "Pull a runner's image again",
+			About: "Pulls the runner's image again, or with --image moves the runner to the image given, as\n" +
+				"one job; a localhost/ image is never pulled. The next run starts from it, and its record\n" +
+				"carries the new digest; a run that is on keeps the image it started from.",
+			Flags: []flagDef{
+				{Name: "image", Value: "<ref>", Usage: "The image to move the runner to, in place of pulling its own again."},
+				noWaitFlag, jobJSONFlag,
+			},
+			Example: "wisp runners update build\nwisp runners update build --image localhost/build:13",
+			run:     runRunnersUpdate,
+		},
+		{
 			Path: "runners run", Usage: "<name>", MinArgs: 1, MaxArgs: 1,
 			Summary: "Start a run of a runner",
 			About: "Starts a run and prints its name, a two-word name the Wisp picks (brave-otter), once\n" +

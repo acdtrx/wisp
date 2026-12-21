@@ -47,6 +47,7 @@ import { startImageUpdateCheckJob } from '../lib/updateChecks.js';
 import { startContainerImageImportJob } from '../lib/containerImageImport.js';
 import { watchRequestBody, bodyWatchHooks } from '../lib/requestBodyWatch.js';
 import { stageSingleMultipartFile } from '../lib/multipartUpload.js';
+import { assertNoRunnerUsesImage } from '../lib/runners/index.js';
 import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
 import { createAppError } from '../lib/appErrors.js';
 import { callerScope } from '../lib/auth.js';
@@ -355,8 +356,8 @@ export default async function containerRoutes(fastify) {
     handler: async () => listContainerImages(),
   });
 
-  // A job: the delete waits for containerd's garbage collection. In use and
-  // not found are answered here.
+  // A job: the delete waits for containerd's garbage collection. In use (by
+  // a container or a runner) and not found are answered here.
   fastify.delete('/containers/images', {
     config: { auth: 'admin' },
     schema: {
@@ -370,11 +371,13 @@ export default async function containerRoutes(fastify) {
     },
     handler: async (request, reply) => {
       const imageName = await assertContainerImageDeletable(request.query.ref);
+      await assertNoRunnerUsesImage(imageName);
       const job = await startJob({
         kind: JOB_KIND.CONTAINER_IMAGE_DELETE,
         title: titleForContainerImageDelete(imageName),
         log: request.log,
         run: async () => {
+          await assertNoRunnerUsesImage(imageName);
           await deleteContainerImage(imageName);
           return { ref: imageName };
         },

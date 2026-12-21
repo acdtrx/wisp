@@ -43,6 +43,18 @@ type overview struct {
 		IP            *string `json:"ip"`
 		GuestHostname *string `json:"guestHostname"`
 	} `json:"vms"`
+	Runners []struct {
+		Name   string `json:"name"`
+		Image  string `json:"image"`
+		RunsOn []struct {
+			Name         string  `json:"name"`
+			Label        *string `json:"label"`
+			State        string  `json:"state"`
+			StartedAt    string  `json:"startedAt"`
+			IP           *string `json:"ip"`
+			MDNSHostname *string `json:"mdnsHostname"`
+		} `json:"runsOn"`
+	} `json:"runners"`
 }
 
 func runOverview(ctx context.Context, c *call) error {
@@ -105,11 +117,26 @@ func runOverview(ctx context.Context, c *call) error {
 	fmt.Fprintln(w, "\nVMs:")
 	if len(o.VMs) == 0 {
 		fmt.Fprintln(w, "  none")
+	} else {
+		t := newTable(w, "  NAME", "STATE", "ADDRESS", "GUEST NAME", "VCPUS", "MEMORY", "PROFILE")
+		for _, vm := range o.VMs {
+			t.row("  "+vm.Name, vm.State, orDash(vm.IP), orDash(vm.GuestHostname), fmt.Sprint(vm.Vcpus), fmt.Sprintf("%d MiB", vm.MemoryMiB), orDash(vm.Profile))
+		}
+		t.flush()
+	}
+
+	fmt.Fprintln(w, "\nRunners:")
+	if len(o.Runners) == 0 {
+		fmt.Fprintln(w, "  none")
 		return nil
 	}
-	t := newTable(w, "  NAME", "STATE", "ADDRESS", "GUEST NAME", "VCPUS", "MEMORY", "PROFILE")
-	for _, vm := range o.VMs {
-		t.row("  "+vm.Name, vm.State, orDash(vm.IP), orDash(vm.GuestHostname), fmt.Sprint(vm.Vcpus), fmt.Sprintf("%d MiB", vm.MemoryMiB), orDash(vm.Profile))
+	// A runner, then each of its runs that are on, with the address it answers at.
+	t := newTable(w, "  NAME", "STATE", "ADDRESS", "MDNS", "IMAGE / STARTED", "LABEL")
+	for _, r := range o.Runners {
+		t.row("  "+r.Name, fmt.Sprintf("%d on", len(r.RunsOn)), "", "", r.Image, "")
+		for _, run := range r.RunsOn {
+			t.row("    "+run.Name, run.State, orDash(run.IP), orDash(run.MDNSHostname), timeText(run.StartedAt), orDash(run.Label))
+		}
 	}
 	return t.flush()
 }

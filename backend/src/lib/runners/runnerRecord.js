@@ -4,7 +4,7 @@
  * it, with secret env values masked.
  */
 import { createAppError } from '../appErrors.js';
-import { validateEnvPatch } from '../containerManager/index.js';
+import { applyEnvPatch, validateEnvPatch } from '../containerManager/index.js';
 
 export const DEFAULT_STOP_GRACE_SECONDS = 10;
 export const DEFAULT_KEEP_RUNS = 20;
@@ -74,6 +74,30 @@ export function newRunnerRecord(body, { image, bridge }) {
   };
   if (typeof body.iconId === 'string' && body.iconId.trim()) record.iconId = body.iconId.trim();
   return record;
+}
+
+/**
+ * A PATCH's changes applied to a runner's record (API-RUNNERS.md, PATCH
+ * /api/runners/:name): `folders` replaces the list, `envPatch` works as a
+ * container's, `iconId` null or empty removes the icon. Answers the new
+ * record; the one given is left as it was.
+ * @param {object} record - runner.json
+ * @param {object} changes - the PATCH's checked body
+ */
+export function changedRunnerRecord(record, changes) {
+  const next = structuredClone(record);
+  for (const key of ['command', 'cpuLimit', 'memoryLimitMiB', 'stopGraceSeconds', 'keepRuns']) {
+    if (key in changes) next[key] = changes[key];
+  }
+  if ('network' in changes) next.network = { ...next.network, ...changes.network };
+  if ('folders' in changes) next.folders = normalizeFolders(changes.folders);
+  if ('envPatch' in changes) applyEnvPatch(next, changes.envPatch);
+  if ('iconId' in changes) {
+    const icon = typeof changes.iconId === 'string' ? changes.iconId.trim() : '';
+    if (icon) next.iconId = icon;
+    else delete next.iconId;
+  }
+  return next;
 }
 
 /** The env as the API shows it: a secret entry is `{ value: null, secret: true, isSet }`. */

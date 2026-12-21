@@ -15,72 +15,8 @@ import { readContainerConfig, writeContainerConfig } from './containerManagerCon
 import { resolveContainerImageRef } from './containerManagerImages.js';
 import { RESTART_POLICIES } from './containerManagerRestartState.js';
 import { markPendingRestart, restartSignature } from './containerManagerPendingRestart.js';
-import { validateEnvPatch } from './containerEnvPatch.js';
+import { applyEnvPatch } from './containerEnvPatch.js';
 
-/**
- * Apply an envPatch delta to config.env (structured shape: { KEY: { value, secret? } }).
- * Returns true if anything actually changed.
- *
- * Delta semantics:
- *   envPatch[key] === null            → delete key
- *   envPatch[key] = { value?, secret? } → upsert; fields omitted are preserved
- *
- * Special rules:
- *   - Marking a key secret → non-secret without providing a new value resets the
- *     value to "" (so stored secrets are never leaked through the flag toggle).
- *   - Adding a brand-new key with secret:true requires an explicit value.
- */
-function applyEnvPatch(config, envPatch) {
-  validateEnvPatch(envPatch);
-  if (!config.env || typeof config.env !== 'object') config.env = {};
-  let mutated = false;
-
-  for (const [rawKey, entry] of Object.entries(envPatch)) {
-    const key = rawKey.trim();
-
-    if (entry === null) {
-      if (key in config.env) {
-        delete config.env[key];
-        mutated = true;
-      }
-      continue;
-    }
-
-    const prev = config.env[key];
-    const prevExists = !!prev && typeof prev === 'object';
-    const prevSecret = !!(prevExists && prev.secret);
-    const prevValue = prevExists && typeof prev.value === 'string' ? prev.value : '';
-
-    const nextSecret = 'secret' in entry ? !!entry.secret : prevSecret;
-
-    let nextValue;
-    if ('value' in entry && typeof entry.value === 'string') {
-      nextValue = entry.value;
-    } else if (prevSecret && !nextSecret) {
-      // secret → non-secret without explicit value: clear per UX contract.
-      nextValue = '';
-    } else if (prevExists) {
-      nextValue = prevValue;
-    } else {
-      nextValue = '';
-    }
-
-    if (!prevExists && nextSecret && !('value' in entry && typeof entry.value === 'string')) {
-      throw containerError('CONFIG_ERROR', `Secret env var "${key}" requires a value`);
-    }
-
-    const nextEntry = nextSecret ? { value: nextValue, secret: true } : { value: nextValue };
-
-    if (!prevExists
-      || prevSecret !== nextSecret
-      || prevValue !== nextValue) {
-      config.env[key] = nextEntry;
-      mutated = true;
-    }
-  }
-
-  return mutated;
-}
 
 function networkMacOrInterfaceChanged(prev, next) {
   const pm = prev?.mac ? (normalizeContainerMac(prev.mac) || '') : '';

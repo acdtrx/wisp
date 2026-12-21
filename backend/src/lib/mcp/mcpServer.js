@@ -21,9 +21,11 @@ const PROTOCOL_VERSION = '2025-06-18';
 const SERVER_INSTRUCTIONS =
   'Wisp manages virtual machines (KVM/QEMU via libvirt) and OCI containers (containerd) on this single ' +
   'Linux host. Containers sit directly on the host bridge with their own DHCP LAN IPs — there is no NAT ' +
-  'or port mapping. Start with get_deployment_overview to map what runs here, then get_container / ' +
-  'get_vm for detail. App containers (Caddy reverse proxy, zot registry, …) expose their configuration ' +
-  'as metadata.appConfig on get_container — read a Caddy container\'s appConfig.hosts to see which ' +
+  'or port mapping. A runner is an image run on demand, to its end, any number of times: start_run ' +
+  'starts a run, which gets its own LAN IP while it is on, and get_run tells how it ended. Start with ' +
+  'get_deployment_overview to map what runs here, then get_container / get_vm / get_runner for detail. ' +
+  'App containers (Caddy reverse proxy, zot registry, …) expose their configuration as ' +
+  'metadata.appConfig on get_container — read a Caddy container\'s appConfig.hosts to see which ' +
   'subdomains are exposed and where they route. Secret values are always masked.';
 
 /**

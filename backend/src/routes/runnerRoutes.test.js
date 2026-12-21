@@ -49,6 +49,7 @@ mock.module(new URL('../lib/runnerOperations.js', import.meta.url).href, {
   exports: {
     startRunnerCreateJob: record('startRunnerCreateJob'), startRunnerRun: record('startRunnerRun'),
     startRunnerDeleteJob: record('startRunnerDeleteJob'), stopRunnerRun: record('stopRunnerRun'),
+    editRunner: record('editRunner'), startRunnerImageUpdateJob: record('startRunnerImageUpdateJob'),
   },
 });
 
@@ -68,6 +69,9 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     followRunLog: () => ({ stop() {} }),
     runLogReadStream: () => Readable.from(['hi\n']),
     openRunOutput: async () => ({ stream: Readable.from([]), markFetched: async () => {} }),
+    assertNoRunnerUsesImage: async () => {},
+    readRunLogTail: async () => [],
+    listRunnersForOverview: async () => [],
     subscribeRunnersChange: () => () => {},
     subscribeRunnerChange: () => () => {},
   },
@@ -203,4 +207,23 @@ test('a stop and a kill take an agent token; a delete, an admin one', async () =
   const deleted = await app.inject({ method: 'DELETE', url: '/api/runners/hello', headers: as(ADMIN_TOKEN) });
   assert.equal(deleted.statusCode, 202);
   assert.equal(calls.at(-1)[0], 'startRunnerDeleteJob');
+});
+
+test('a PATCH takes the settings it lists, never name or image, and network only from an admin', async () => {
+  const patch = (headers, payload) => app.inject({ method: 'PATCH', url: '/api/runners/hello', headers, payload });
+  assert.equal((await patch(as(AGENT_TOKEN), { keepRuns: 3, envPatch: { A: null, B: { value: 'x' } } })).statusCode, 204);
+  assert.deepEqual(calls.at(-1), ['editRunner', { name: 'hello', changes: { keepRuns: 3, envPatch: { A: null, B: { value: 'x' } } } }]);
+  for (const body of [{ name: 'other' }, { image: 'busybox' }, {}]) {
+    assert.equal((await patch(as(AGENT_TOKEN), body)).statusCode, 400, JSON.stringify(body));
+  }
+  assert.equal((await patch(as(AGENT_TOKEN), { network: { interface: 'br1' } })).statusCode, 403);
+  assert.equal((await patch(as(ADMIN_TOKEN), { network: { interface: 'br1' } })).statusCode, 204);
+  assert.equal((await patch(as(READ_TOKEN), { keepRuns: 3 })).statusCode, 403);
+  const update = await app.inject({ method: 'POST', url: '/api/runners/hello/image-update', headers: as(AGENT_TOKEN), payload: { image: 'busybox:1.37' } });
+  assert.equal(update.statusCode, 202);
+  assert.equal(calls.at(-1)[0], 'startRunnerImageUpdateJob');
+  assert.equal(calls.at(-1)[1].image, 'busybox:1.37');
+  const again = await app.inject({ method: 'POST', url: '/api/runners/hello/image-update', headers: as(AGENT_TOKEN) });
+  assert.equal(again.statusCode, 202);
+  assert.equal(calls.at(-1)[1].image, undefined);
 });

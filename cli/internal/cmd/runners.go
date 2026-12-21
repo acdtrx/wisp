@@ -850,3 +850,143 @@ func runRunnersStop(ctx context.Context, c *call) error {
 	}
 	return nil
 }
+
+// runnerFolderChanges is `runners set`'s --folder and --unset-folder over
+// the runner's folders: a name it has is replaced, a new one added, an
+// unset one removed. Nil when the line changes no folder.
+func (c *call) runnerFolderChanges(ctx context.Context, client *api.Client, name string) ([]map[string]any, error) {
+	added, err := c.runnerFolders()
+	if err != nil {
+		return nil, err
+	}
+	unset := c.lists["unset-folder"]
+	if added == nil && len(unset) == 0 {
+		return nil, nil
+	}
+	for _, u := range unset {
+		for _, a := range added {
+			if a["name"] == u {
+				return nil, usagef(c.cmd.Path, "folder %s is given twice (--folder and --unset-folder)", u)
+			}
+		}
+	}
+	var d runnerDetail
+	if _, err := client.GetJSON(ctx, runnerPath(name), nil, &d); err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	has := map[string]bool{}
+	for _, f := range d.Folders {
+		has[f.Name] = true
+	}
+	for _, u := range unset {
+		if !has[u] {
+			return nil, fmt.Errorf("nothing changed: %s has no folder %q", name, u)
+		}
+	}
+	replaced := map[string]bool{}
+	for _, f := range d.Folders {
+		kept := true
+		for _, u := range unset {
+			if u == f.Name {
+				kept = false
+			}
+		}
+		for _, a := range added {
+			if a["name"] == f.Name {
+				out = append(out, a)
+				replaced[f.Name] = true
+				kept = false
+			}
+		}
+		if kept {
+			out = append(out, map[string]any{"name": f.Name, "containerPath": f.ContainerPath, "keep": f.Keep})
+		}
+	}
+	for _, a := range added {
+		if !replaced[a["name"].(string)] {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func runRunnersSet(ctx context.Context, c *call) error {
+	name := c.args[0]
+	body := map[string]any{}
+	if err := c.runnerSettings(body); err != nil {
+		return err
+	}
+	seen := map[string]string{}
+	env, err := c.keyValues("env", seen)
+	if err != nil {
+		return err
+	}
+	secretEnv, err := c.keyValues("secret-env", seen)
+	if err != nil {
+		return err
+	}
+	envPatch := map[string]any{}
+	for k, v := range env {
+		envPatch[k] = map[string]any{"value": v}
+	}
+	for k, v := range secretEnv {
+		envPatch[k] = map[string]any{"value": v, "secret": true}
+	}
+	for _, k := range c.lists["unset-env"] {
+		if other, dup := seen[k]; dup {
+			return usagef(c.cmd.Path, "%s is given twice (--%s and --unset-env)", k, other)
+		}
+		if k == "" || strings.Contains(k, "=") {
+			return usagef(c.cmd.Path, "--unset-env takes a KEY alone, not %q", k)
+		}
+		seen[k] = "unset-env"
+		envPatch[k] = nil
+	}
+	if len(envPatch) > 0 {
+		body["envPatch"] = envPatch
+	}
+	if _, err := c.runnerFolders(); err != nil {
+		return err
+	}
+	if len(body) == 0 && len(c.lists["folder"]) == 0 && len(c.lists["unset-folder"]) == 0 {
+		return usagef(c.cmd.Path, "nothing to change: give a setting's flag")
+	}
+	client, err := c.client()
+	if err != nil {
+		return err
+	}
+	folders, err := c.runnerFolderChanges(ctx, client, name)
+	if err != nil {
+		return err
+	}
+	if folders != nil {
+		body["folders"] = folders
+	}
+	if _, err := client.Send(ctx, http.MethodPatch, runnerPath(name), body); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.env.Stdout, "Saved the settings of %s: the next run starts with them, and a run that is on keeps its own.\n", name)
+	return nil
+}
+
+func runRunnersUpdate(ctx context.Context, c *call) error {
+	name := c.args[0]
+	body := map[string]any{}
+	if image, ok := c.values["image"]; ok {
+		body["image"] = image
+	}
+	result, waited, err := runJobRequest(ctx, c, http.MethodPost, runnerPath(name, "image-update"), body)
+	if err != nil || !waited || c.switches["json"] {
+		return err
+	}
+	var r struct {
+		Image       string  `json:"image"`
+		ImageDigest *string `json:"imageDigest"`
+	}
+	if err := json.Unmarshal(result, &r); err != nil {
+		return fmt.Errorf("read the job's result: %w", err)
+	}
+	fmt.Fprintf(c.env.Stdout, "%s is on %s (%s). The next run starts from it; a run that is on keeps its own.\n", name, r.Image, orNone(r.ImageDigest))
+	return nil
+}

@@ -10,7 +10,9 @@ import {
 import { createAppError } from '../lib/appErrors.js';
 import { stageFieldsThenFile } from '../lib/multipartUpload.js';
 import { watchRequestBody } from '../lib/requestBodyWatch.js';
-import { startRunnerCreateJob, startRunnerDeleteJob, startRunnerRun, stopRunnerRun } from '../lib/runnerOperations.js';
+import {
+  editRunner, startRunnerCreateJob, startRunnerDeleteJob, startRunnerImageUpdateJob, startRunnerRun, stopRunnerRun,
+} from '../lib/runnerOperations.js';
 import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
 import { openOnPurpose } from '../lib/schemaValidation.js';
 import { containerBridgeSchema, runNameSchema, runnerNameSchema } from '../lib/validation.js';
@@ -81,6 +83,41 @@ const createBodySchema = {
 };
 
 const LABEL_MAX_CHARS = 200;
+
+/** A PATCH's env change, as a container's: `{ KEY: { value?, secret? } | null }`. */
+const envPatchEntrySchema = {
+  type: ['object', 'null'],
+  properties: { value: { type: 'string' }, secret: { type: 'boolean' } },
+  additionalProperties: false,
+};
+
+const patchBodySchema = {
+  type: 'object',
+  minProperties: 1,
+  properties: {
+    command: commandSchema,
+    cpuLimit: cpuLimitSchema,
+    memoryLimitMiB: memoryLimitSchema,
+    network: {
+      type: 'object',
+      properties: { interface: containerBridgeSchema },
+      additionalProperties: false,
+    },
+    folders: { type: 'array', items: folderSchema },
+    stopGraceSeconds: { type: 'integer', minimum: 1 },
+    keepRuns: { type: 'integer', minimum: 1 },
+    iconId: iconIdSchema,
+    envPatch: openOnPurpose({ type: 'object', additionalProperties: envPatchEntrySchema }),
+  },
+  additionalProperties: false,
+};
+
+const imageUpdateBodySchema = {
+  type: 'object',
+  nullable: true,
+  properties: { image: imageRefSchema },
+  additionalProperties: false,
+};
 
 /** A start's env: each name to its value. */
 const startEnvSchema = openOnPurpose({ type: 'object', additionalProperties: { type: 'string' } });
@@ -283,6 +320,25 @@ export default async function runnerRoutes(fastify) {
         bodyWatch.stop();
       }
     },
+  });
+
+  // The settings given change; a run that is on keeps what it started with.
+  fastify.patch('/runners/:name', {
+    config: { auth: 'agent', agentRefuses: ['network'] },
+    schema: { params: nameParams, body: patchBodySchema, response: { 204: noContentSchema } },
+    handler: async (request, reply) => {
+      await editRunner({ name: request.params.name, changes: request.body });
+      return reply.code(204).send();
+    },
+  });
+
+  // A job: the image pulled again, or another one; the runner then names it.
+  fastify.post('/runners/:name/image-update', {
+    config: { auth: 'agent' },
+    schema: { params: nameParams, body: imageUpdateBodySchema, response: { 202: jobAckSchema } },
+    handler: async (request, reply) => reply.code(202).send(await startRunnerImageUpdateJob({
+      name: request.params.name, image: request.body?.image, log: request.log,
+    })),
   });
 
   // A job: the runs that are on are killed, then everything of the runner goes.

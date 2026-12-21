@@ -396,9 +396,11 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
   } catch (err) {
     log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] withdrawing a run\'s .local name failed');
   }
-  let ended = null;
+  // The folders go before the record ends: a run seen ended holds only what it keeps.
+  const record = await readRun(handle.runner, handle.run).catch(() => null /* the runner was deleted meanwhile */);
+  if (record) await removeUnkeptFolders(handle.runner, handle.run, record.folders);
   try {
-    ended = await updateRun(handle.runner, handle.run, (r) => {
+    await updateRun(handle.runner, handle.run, (r) => {
       const finalOutcome = outcome ?? outcomeOf(handle, r);
       return {
         ...r,
@@ -417,7 +419,6 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
       log().error({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] recording a run\'s end failed');
     }
   }
-  if (ended) await removeUnkeptFolders(handle.runner, handle.run, ended.folders);
   handles.delete(keyOf(handle.runner, handle.run));
   if (handles.size === 0) stopAddressProbe();
   handle.markEnded();

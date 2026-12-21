@@ -3,6 +3,7 @@
  * a runner with its runs, and a run's record.
  */
 import { getImageDigest } from '../containerManager/index.js';
+import { createAppError } from '../appErrors.js';
 import { log } from '../log.js';
 import { runnerForApi } from './runnerRecord.js';
 import { listRunnerNames, listRuns, readRun, readRunner } from './runnerStore.js';
@@ -73,4 +74,44 @@ export async function getRunDetail(runnerName, runName) {
   await readRunner(runnerName);
   const run = await readRun(runnerName, runName);
   return { ...run, runner: runnerName, logSizeBytes: await runLogSize(runnerName, runName) };
+}
+
+/**
+ * The runners as the overview shows them (API-HOST.md, GET /api/overview):
+ * each one's image, and its runs that are on, newest first, with the
+ * addresses they answer at.
+ */
+export async function listRunnersForOverview() {
+  const out = [];
+  for (const name of await listRunnerNames()) {
+    const [runner, runs] = await Promise.all([readRunner(name), listRuns(name)]);
+    out.push({
+      name,
+      image: runner.image,
+      runsOn: runs.filter((r) => r.state !== 'ended').map((r) => ({
+        name: r.name,
+        label: r.label ?? null,
+        state: r.state,
+        startedAt: r.startedAt,
+        ip: r.state === 'running' ? r.network?.ip ?? null : null,
+        mdnsHostname: r.mdnsHostname ?? null,
+      })),
+    });
+  }
+  return out;
+}
+
+/**
+ * Refuse to delete an image a runner names, as one a container uses is
+ * refused (CONTAINER_IMAGE_IN_USE): its next run would find none.
+ */
+export async function assertNoRunnerUsesImage(imageName) {
+  const users = [];
+  for (const name of await listRunnerNames()) {
+    if ((await readRunner(name)).image === imageName) users.push(name);
+  }
+  if (users.length > 0) {
+    const list = users.join(', ');
+    throw createAppError('CONTAINER_IMAGE_IN_USE', `Image is in use by runner(s): ${list}`, list);
+  }
 }

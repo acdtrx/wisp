@@ -114,6 +114,32 @@ const overviewSchema = {
         additionalProperties: false,
       },
     },
+    runners: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          image: { type: 'string' },
+          runsOn: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                label: nullableString,
+                state: { type: 'string' },
+                startedAt: { type: 'string' },
+                ip: nullableString,
+                mdnsHostname: nullableString,
+              },
+              additionalProperties: false,
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+    },
   },
   additionalProperties: false,
 };

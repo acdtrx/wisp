@@ -26,6 +26,11 @@ mockModule('./containerManager/index.js', {
 });
 mockModule('./networking/index.js', { listHostBridges: async () => ['br0'] });
 mockModule('./hostCertificateStore.js', { getHeldCertificateSummary: async () => null });
+const runners = [{
+  name: 'bench', image: 'localhost/bench:1',
+  runsOn: [{ name: 'brave-otter', label: null, state: 'running', startedAt: '2026-12-21T10:00:00.000Z', ip: '192.168.1.87', mdnsHostname: 'bench-brave-otter.local' }],
+}];
+mockModule('./runners/index.js', { listRunnersForOverview: async () => runners });
 
 const { buildDeploymentOverview } = await import('./deploymentOverview.js');
 
@@ -36,4 +41,8 @@ test("a container's ip and lastKnownIp are bare addresses, without the stored ma
   assert.equal(byName.worker.ip, null);
   assert.equal(byName.worker.lastKnownIp, '192.168.1.21');
   assert.equal(byName.fresh.lastKnownIp, null);
+});
+
+test('each runner is listed with its runs that are on and their addresses', async () => {
+  assert.deepEqual((await buildDeploymentOverview()).runners, runners);
 });

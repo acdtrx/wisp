@@ -306,3 +306,42 @@ func TestRunnersStopAndKill(t *testing.T) {
 		t.Fatalf("stderr %q", r.stderr.String())
 	}
 }
+
+func TestRunnersSetSendsOnePatchWithTheFoldersMerged(t *testing.T) {
+	a, r := newAgentWisp(t)
+	a.routes["GET /api/runners/hello"] = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"name":"hello","image":"x","folders":[{"name":"spec","containerPath":"/spec","keep":false},{"name":"output","containerPath":"/output","keep":true}],"runs":[]}`))
+	}
+	a.answers("PATCH /api/runners/hello", 204)
+	r.do("runners", "set", "hello", "--keep-runs", "5", "--env", "A=b", "--unset-env", "OLD", "--folder", "output:/out:keep", "--folder", "cache:/cache", "--unset-folder", "spec").wantCode(0)
+	want := `{"envPatch":{"A":{"value":"b"},"OLD":null},"folders":[{"containerPath":"/out","keep":true,"name":"output"},{"containerPath":"/cache","keep":false,"name":"cache"}],"keepRuns":5}`
+	if got := asJSON(a.body(t, "PATCH /api/runners/hello")); got != want {
+		t.Fatalf("body %s\nwant %s", got, want)
+	}
+	r.do("runners", "set", "hello", "--memory", "none").wantCode(0)
+	if got := asJSON(a.body(t, "PATCH /api/runners/hello")); got != `{"memoryLimitMiB":null}` {
+		t.Fatalf("body %s", got)
+	}
+	before := a.requestCount()
+	r.do("runners", "set", "hello").wantCode(2)
+	r.do("runners", "set", "hello", "--image", "busybox").wantCode(2)
+	if a.requestCount() != before {
+		t.Error("a wrong line sent a request")
+	}
+	r.do("runners", "set", "hello", "--unset-folder", "nope").wantCode(1)
+}
+
+func TestRunnersUpdateIsOneJob(t *testing.T) {
+	a, r := newAgentWisp(t)
+	a.startsJob("POST /api/runners/hello/image-update", "Update image of hello")
+	jobRoute(a.fakeWisp, `{"step":"pulling","detail":"docker.io/library/busybox:1.38"}`,
+		`{"step":"done","result":{"name":"hello","image":"docker.io/library/busybox:1.38","imageDigest":"sha256:new"}}`)
+	r.do("runners", "update", "hello", "--image", "busybox:1.38").wantCode(0)
+	if got := asJSON(a.body(t, "POST /api/runners/hello/image-update")); got != `{"image":"busybox:1.38"}` {
+		t.Fatalf("body %s", got)
+	}
+	if !strings.Contains(r.stdout.String(), "sha256:new") {
+		t.Fatalf("stdout %q", r.stdout.String())
+	}
+}

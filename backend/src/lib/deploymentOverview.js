@@ -1,7 +1,7 @@
 /**
  * The deployment aggregate — one join over settings, host identity, bridges,
- * every container (list summary + its full `container.json`) and every VM
- * (+ guest network when running).
+ * every container (list summary + its full `container.json`), every VM
+ * (+ guest network when running) and every runner with its runs that are on.
  *
  * Two consumers, one join (CODING-RULES §2): `GET /api/overview` and the MCP
  * `get_deployment_overview` tool both answer `buildDeploymentOverview()`, and the Home page's
@@ -15,6 +15,7 @@ import { getHostInfo, listVMs, getGuestNetwork } from './vmManager/index.js';
 import { listContainers, getContainerConfig } from './containerManager/index.js';
 import { listHostBridges } from './networking/index.js';
 import { getHeldCertificateSummary } from './hostCertificateStore.js';
+import { listRunnersForOverview } from './runners/index.js';
 
 /**
  * @typedef {object} DeploymentContainer
@@ -40,16 +41,18 @@ import { getHeldCertificateSummary } from './hostCertificateStore.js';
  *   bridges: object[],
  *   containers: DeploymentContainer[],
  *   vms: DeploymentVM[],
+ *   runners: object[],
  * }>}
  */
 export async function gatherDeployment() {
-  const [settings, hostInfo, bridges, containers, vms, certificate] = await Promise.all([
+  const [settings, hostInfo, bridges, containers, vms, certificate, runners] = await Promise.all([
     getSettings(),
     getHostInfo(),
     listHostBridges(),
     listContainers(),
     listVMs(),
     getHeldCertificateSummary(),
+    listRunnersForOverview(),
   ]);
 
   const containerEntries = await Promise.all(containers.map(async (summary) => (
@@ -68,6 +71,7 @@ export async function gatherDeployment() {
     bridges,
     containers: containerEntries,
     vms: vmEntries,
+    runners,
   };
 }
 
@@ -135,5 +139,6 @@ export async function buildDeploymentOverview() {
     certificate,
     containers,
     vms,
+    runners: deployment.runners,
   };
 }

@@ -10,15 +10,17 @@
 import { rm, stat } from 'node:fs/promises';
 
 import { createAppError } from './appErrors.js';
-import { assertContainerdConnected, ensureImage, validateEnvPatch } from './containerManager/index.js';
+import {
+  assertContainerdConnected, ensureImage, getImageDigest, isLocalImageRef, pullImage, resolveContainerImageRef, validateEnvPatch,
+} from './containerManager/index.js';
 import { getDefaultContainerParentBridge } from './networking/index.js';
-import { startJob, titleForRunnerCreate, titleForRunnerDelete } from './jobs/index.js';
+import { startJob, titleForRunnerCreate, titleForRunnerDelete, titleForRunnerImageUpdate } from './jobs/index.js';
 import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold } from './runnerOperationLock.js';
 import {
-  announceRunner, checkInputArchive, createRun, endRunsOf, extractInputArchive, inputStagingPath, killRun,
+  announceRunner, changedRunnerRecord, checkInputArchive, createRun, endRunsOf, extractInputArchive, inputStagingPath, killRun,
   makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
-  removeTree, runnerDir, runnerDirExists, stopRun, writeRunner,
+  removeTree, runnerDir, runnerDirExists, stopRun, updateRunner, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -178,6 +180,67 @@ export function startRunnerDeleteJob({ name, log }) {
       await removeTree(runnerDir(name));
       announceRunner(name);
       return { name };
+    },
+  });
+}
+
+/**
+ * Change a runner's settings (PATCH /api/runners/:name): those given, the
+ * rest as they were. A run that is on keeps what it started with; the next
+ * start takes the change. Refused RUNNER_BUSY while a job holds the runner.
+ * @param {{ name: string, changes: object }} args - the PATCH's checked body
+ */
+export async function editRunner({ name, changes }) {
+  const release = acquireRunnerSharedHold(name);
+  try {
+    await readRunner(name);
+    await updateRunner(name, (record) => changedRunnerRecord(record, changes));
+    announceRunner(name);
+  } finally {
+    release();
+  }
+}
+
+/**
+ * Pull the runner's image again, or move it to `image`, as a job (kind
+ * `runner-image-update`): a `localhost/` ref is never pulled, only checked
+ * present. Runs that are on keep the image they started from. `done`:
+ * `{ name, image, imageDigest }`.
+ * @param {{ name: string, image?: string, log: object }} args
+ */
+export function startRunnerImageUpdateJob({ name, image, log }) {
+  let ref = null;
+  return startJob({
+    kind: JOB_KIND.RUNNER_IMAGE_UPDATE,
+    title: titleForRunnerImageUpdate(name),
+    subject: runnerSubject(name),
+    check: async () => {
+      const runner = await readRunner(name);
+      assertContainerdConnected();
+      if (typeof image === 'string' && !image.trim()) throw createAppError('INVALID_CONTAINER_IMAGE_REF', 'Image reference is required');
+      // The ref a create stores: an exact local name when containerd has one, else the normalized ref.
+      ({ ref } = await resolveContainerImageRef(image?.trim() || runner.image));
+    },
+    log,
+    run: async (report) => {
+      if (isLocalImageRef(ref)) {
+        if (!(await getImageDigest(ref))) {
+          throw createAppError('CONTAINER_IMAGE_NOT_FOUND', `No image ${ref} on this host: a localhost/ image is this host's own, and is never pulled`);
+        }
+      } else {
+        report({ step: 'pulling', detail: ref });
+        try {
+          await pullImage(ref);
+        } catch (err) {
+          // An image imported under a registry's name has no registry to pull from: fine while it is here.
+          if (!(await getImageDigest(ref))) {
+            throw createAppError('IMAGE_PULL_FAILED', `Cannot pull "${ref}" and it is not present locally`, err.message);
+          }
+        }
+      }
+      await updateRunner(name, (record) => ({ ...record, image: ref }));
+      announceRunner(name);
+      return { name, image: ref, imageDigest: await getImageDigest(ref) };
     },
   });
 }
