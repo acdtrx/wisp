@@ -134,7 +134,7 @@ not a new one for every run:
 | Outcome | Meaning |
 |---------|---------|
 | `exited` | The process ended by itself; the record has its exit code |
-| `stopped` | Stopped through Wisp: SIGTERM, then SIGKILL after the runner's `stopGraceSeconds` |
+| `stopped` | Stopped through Wisp: SIGTERM, then SIGKILL after the `stopGraceSeconds` the runner had at the run's start |
 | `killed` | Killed through Wisp: SIGKILL |
 | `failed` | The start failed after the run was named; the record has the error |
 | `interrupted` | The run was on when the host went down, or its end was not seen; the exit code is unknown |
@@ -178,7 +178,7 @@ runs/<run>/
 | `endedAt` | string \| null | ISO 8601, when the run ended |
 | `stopRequestedAt` | string \| null | ISO 8601, when a stop was asked; a run that is on with this set is stopping |
 | `image`, `imageDigest` | string | The image the run started from, and its digest in the library then |
-| `command`, `cpuLimit`, `memoryLimitMiB` | | The runner's values at the start |
+| `command`, `cpuLimit`, `memoryLimitMiB`, `stopGraceSeconds` | | The runner's values at the start |
 | `folders` | array | The runner's folders at the start: `name`, `containerPath`, `keep` |
 | `env` | object | The names and values the start gave (the runner's own are not copied) |
 | `input` | `{ sizeBytes }` \| null | The size of the archive the start sent, `null` with none |

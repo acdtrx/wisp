@@ -134,7 +134,7 @@ plus `runner`, the runner's name, and `logSizeBytes`.
 
 ### POST /api/runners/:name/runs/:run/stop · `agent`
 
-Ask the run to stop: SIGTERM now, SIGKILL after the runner's `stopGraceSeconds` if it is
+Ask the run to stop: SIGTERM now, SIGKILL after the run's `stopGraceSeconds` if it is
 still on. The answer comes once the signal is sent; the end is in the run's record. A
 stop of a run that is already stopping changes nothing and answers the same.
 
