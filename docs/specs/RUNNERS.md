@@ -34,7 +34,7 @@ and `runner.json` in it is the runner's record:
 | `command` | string[] \| null | null | The process argv; `null` runs the image's own |
 | `env` | object | `{}` | Environment variables of every run, in a container's shape, secret values write-only |
 | `cpuLimit` | number \| null | null | CPU limit of one run, in cores |
-| `memoryLimitMiB` | number \| null | null | Memory limit of one run, in MiB |
+| `memoryLimitMiB` | number \| null | null | Memory limit of one run, in MiB. A run uses no swap, with or without a limit: the limit is one on RAM, and a process past it is killed for memory |
 | `network.interface` | string | the default bridge | The host bridge a run is attached to |
 | `folders` | array | `[]` | The folders a run has ([Folders](#folders)) |
 | `stopGraceSeconds` | integer ≥ 1 | 10 | How long a stopped run has to end by itself before it is killed |
@@ -196,9 +196,9 @@ runs/<run>/
   symbolic link is archived as a link, never followed.
 - With no kept folder the archive is empty.
 - It can be fetched any number of times, until the run is removed.
-- Wisp sets no limit on the archive a start sends, on a folder's size, nor on what a
-  run writes into its root filesystem: all are on the host's disk. Kept folders are
-  stored once per kept run.
+- Wisp sets no limit on a folder's size nor on what a run writes into its root
+  filesystem: both are on the host's disk. The archive a start sends has the limit of
+  every upload, 50 GiB. Kept folders are stored once per kept run.
 
 ## Retention
 

@@ -113,7 +113,7 @@ Start a run. The body is one of two:
   object, as text), both optional, then one file part, the `.tar.gz`. The parts come in
   that order. The file is streamed to a staging file as it arrives, with the answers of
   [a container's mount uploads](API-CONTAINERS.md#mount-backing-store-filesmountname)
-  for a second file part and a body that stalls. There is no size limit.
+  for a second file part, a body that stalls and a file over 50 GiB.
 
 `label` is at most 200 characters. `env` is `{ KEY: "value" }`, its names by the rules
 of a container's env.
@@ -123,7 +123,7 @@ checked and the run is named, before anything is unpacked: the run is then `star
 and what follows is in its record. A start that fails from here on is a run whose
 outcome is `failed`, never an error of this request.
 
-**409:** `RUNNER_BUSY` | **422:** `RUNNER_INPUT_INVALID` — not a `.tar.gz` that can be
+**409:** `RUNNER_BUSY` | **413:** `UPLOAD_TOO_LARGE` | **422:** `RUNNER_INPUT_INVALID` — not a `.tar.gz` that can be
 read; `RUNNER_INPUT_UNSAFE` — an entry with an absolute path, a path that leaves its
 folder, a kind that is not allowed, or a path or link target over 4096 bytes or with a
 segment over 255, `detail` naming it;
