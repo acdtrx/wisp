@@ -105,7 +105,8 @@
   static, cgo-free binary per platform, so the machine that runs it needs nothing
   installed. Chosen over a Node script because the machines agents work on often have no
   Node. Nothing on the server is Go.
-- **Standard library only**: `net/http`, `encoding/json`, `flag`, `archive/zip`.
+- **Standard library only**: `net/http`, `encoding/json`, `flag`, `archive/zip`, `archive/tar`,
+  `compress/gzip`.
   Subcommands are dispatched by hand, with no CLI framework. Its config file is JSON:
   the CLI writes it, nobody edits it by hand.
 - The binary carries its version, stamped at build (`-ldflags "-X main.version=…"`) from
