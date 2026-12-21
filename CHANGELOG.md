@@ -5,7 +5,8 @@
 ### New Features
 - **Runners: an image run on demand, to its end** — a runner holds an image and its settings; each run gets its own name, LAN address and `.local` name, its log, and a record of how it ended and what it used. A start sends folders in, the kept folders come back as one archive, and the newest runs are kept. `wisp runners` creates, runs (`--follow` to its end), stops, updates and changes them; MCP starts, reads and stops runs; the overview lists the runs that are on.
 - **Runners in the browser** — runners are a third kind in the workload list, with a New Runner form and a page to set their image, variables, folders, limits, network and command; Run starts a run with a label, an input archive and variables, and a run's page follows it live (address, CPU, memory, log) until it ends, then shows its outcome, usage and output to download. The top bar's Running count adds the runs that are on.
-- **A run uses no swap** — with a memory limit or without one: past its limit a run's process is killed for memory, and the run's record counts it in `usage.oomKills`. Containers keep swap as before.
+- **A run uses no swap** — with a memory limit or without one: past its limit a run's process is killed for memory, and the run's record counts it in `usage.oomKills`.
+- **A container uses no swap** — with a memory limit or without one, from its next start: a container past its limit is now killed for memory where it swapped before.
 
 ### Bug Fixes
 - **A log tail gives the lines asked for** — a container's last log lines over MCP came one short.

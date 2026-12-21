@@ -6,8 +6,7 @@
  * attachment all carry the task's `id`. Nothing of it is in the containers
  * directory, so the container list, the restart policy and the network probe
  * never see it. The OCI spec is a container's (buildOCISpec): what the process
- * runs with, its limits included, is set in that one place. It differs in one
- * thing: a one-off task uses no swap.
+ * runs with, its limits included, is set in that one place.
  */
 import { readdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -81,7 +80,18 @@ export async function startOneOffTask(opts) {
   signal?.throwIfAborted();
 
   const resolvConfPath = await resolveContainerResolvConf(opts.bridge);
-  const spec = buildOneOffTaskSpec(opts, imageConfig, resolvConfPath);
+  const spec = buildOCISpec({
+    name: id,
+    command: opts.command,
+    env: Object.fromEntries(Object.entries(opts.env).map(([k, value]) => [k, { value }])),
+    cpuLimit: opts.cpuLimit,
+    memoryLimitMiB: opts.memoryLimitMiB,
+    mounts: opts.binds.map((b) => ({ name: b.name, type: 'directory', containerPath: b.containerPath })),
+  }, imageConfig, '', {
+    resolvConfPath,
+    hostname: opts.hostname,
+    mountSources: new Map(opts.binds.map((b) => [b.name, b.source])),
+  });
 
   await callUnary(getClient('containers'), 'create', {
     container: {
@@ -113,26 +123,6 @@ export async function startOneOffTask(opts) {
     });
     throw err;
   }
-}
-
-/**
- * The OCI spec of the one-off task `opts` describes (startOneOffTask's opts):
- * a container's, and it uses no swap, with a memory limit or without one.
- */
-export function buildOneOffTaskSpec(opts, imageConfig, resolvConfPath) {
-  return buildOCISpec({
-    name: opts.id,
-    command: opts.command,
-    env: Object.fromEntries(Object.entries(opts.env).map(([k, value]) => [k, { value }])),
-    cpuLimit: opts.cpuLimit,
-    memoryLimitMiB: opts.memoryLimitMiB,
-    mounts: opts.binds.map((b) => ({ name: b.name, type: 'directory', containerPath: b.containerPath })),
-  }, imageConfig, '', {
-    resolvConfPath,
-    hostname: opts.hostname,
-    mountSources: new Map(opts.binds.map((b) => [b.name, b.source])),
-    noSwap: true,
-  });
 }
 
 /**

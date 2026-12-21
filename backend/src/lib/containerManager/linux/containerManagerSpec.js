@@ -48,7 +48,6 @@ const READONLY_PATHS = [
  * @param {Array<{ type: 'gpu', path: string, major: number, minor: number }>} [opts.deviceSpecs] - Resolved host devices for passthrough (see resolveDeviceSpecs)
  * @param {number | null} [opts.renderGid] - Host GID for the `render` group; pushed onto process.user.additionalGids when devices are exposed
  * @param {string} [opts.hostname] - the process's hostname (default: the config's name)
- * @param {boolean} [opts.noSwap] - the process uses no swap, with a memory limit or without one: past the limit it is killed for memory
  * @param {Map<string, string>} [opts.mountSources] - mount name → resolved (realpath'd, root-checked) host source from `resolveBindSources`. The start path always passes it, so the spec a task is created from never carries an unresolved path; define-time callers (create, restore) omit it — their spec is replaced on every start.
  * @returns {object} OCI runtime spec (JSON-serializable)
  */
@@ -138,7 +137,10 @@ export function buildOCISpec(config, imageConfig = {}, containerFilesDir = '', o
   // CNI bridge configures `/var/run/netns/<name>`; runc must join that netns, not create a new one.
   const networkNamespace = { type: 'network', path: getContainerNetnsPath(config.name) };
 
-  const resources = {};
+  // No swap, with a memory limit or without one: past the limit the process is
+  // killed for memory. On cgroup v2 runc can say so only through `unified`: its
+  // `memory.swap` is memory+swap, and without a memory limit it cannot say 0.
+  const resources = { unified: { 'memory.swap.max': '0' } };
   if (config.cpuLimit) {
     resources.cpu = {
       quota: Math.round(config.cpuLimit * 100000),
@@ -149,11 +151,6 @@ export function buildOCISpec(config, imageConfig = {}, containerFilesDir = '', o
     resources.memory = {
       limit: config.memoryLimitMiB * 1024 * 1024,
     };
-  }
-  // On cgroup v2 runc can set swap to none only through `unified`: its
-  // `memory.swap` is memory+swap, and without a memory limit it cannot say 0.
-  if (opts.noSwap) {
-    resources.unified = { 'memory.swap.max': '0' };
   }
 
   const uid = config.runAsRoot ? 0 : deployUid;
