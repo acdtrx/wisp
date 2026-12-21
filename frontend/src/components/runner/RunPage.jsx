@@ -6,6 +6,7 @@ import { killRun, runLogDownloadUrl, runLogsUrl, stopRun } from '../../api/runne
 import { useCommand } from '../../hooks/useCommand.js';
 import { useNow } from '../../hooks/useNow.js';
 import { useRecord } from '../../hooks/useRecord.js';
+import { useWorkloadBusy, workloadBusyReason } from '../../store/backgroundJobsStore.js';
 import { RECORD } from '../../store/records.js';
 import { useRunStatsStore } from '../../store/runnerStore.js';
 import { liveData } from '../../store/streamStore.js';
@@ -71,6 +72,8 @@ export default function RunPage({ runner, name }) {
   const activeTab = tab === 'logs' ? 'logs' : 'overview';
   const act = useCommand();
   const [confirmKill, setConfirmKill] = useState(false);
+  /* A job on its runner (an image update, a delete) holds the run's commands too: they are off, naming it. */
+  const busy = workloadBusyReason(useWorkloadBusy({ type: 'runner', name: runner })) ?? null;
 
   const run = record.data;
   const on = run ? runIsOn(run) : false;
@@ -96,7 +99,7 @@ export default function RunPage({ runner, name }) {
   const stopping = !!run?.stopRequestedAt;
 
   const moreItems = [[
-    { icon: Zap, label: 'Kill', danger: true, onClick: () => setConfirmKill(true), reason: on ? undefined : 'the run has ended' },
+    { icon: Zap, label: 'Kill', danger: true, onClick: () => setConfirmKill(true), reason: on ? busy ?? undefined : 'the run has ended' },
   ]];
 
   return (
@@ -111,6 +114,7 @@ export default function RunPage({ runner, name }) {
                 label={stopping ? 'Stopping' : 'Stop'}
                 variant="neutral"
                 size="lg"
+                reason={busy ?? undefined}
                 busy={act.isBusy('stop') || stopping}
                 onClick={() => act.run(() => stopRun(runner, name), { key: 'stop', about: "Couldn't stop the run" })}
               />

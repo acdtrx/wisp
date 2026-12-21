@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react';
 import { startRun } from '../../api/runners.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import { useRecord } from '../../hooks/useRecord.js';
+import { useWorkloadBusy, workloadBusyReason } from '../../store/backgroundJobsStore.js';
 import { RECORD } from '../../store/records.js';
 import { formatBytes } from '../../utils/formatters.js';
 import Button from '../shared/Button.jsx';
@@ -20,7 +21,8 @@ const NO_FOLDERS = [];
  * The Run dialog (docs/specs/UI-RUNNER.md): a label, an input for the runner's folders,
  * and variables for this run, each optional. Start sends the start; while an input
  * uploads the dialog shows how much is sent and stays open. Once the server named the
- * run the dialog closes and the run's page opens; a refusal stays in the dialog.
+ * run the dialog closes and the run's page opens; a refusal stays in the dialog. While
+ * a job holds the runner Start is off, naming the job.
  */
 export default function RunDialog({ runner, onClose }) {
   const navigate = useNavigate();
@@ -29,7 +31,8 @@ export default function RunDialog({ runner, onClose }) {
   const [draft, setDraft] = useState(defaultRunDraft);
   const [sent, setSent] = useState(null);
   const start = useCommand();
-  const blocked = Object.values(runDraftProblems(draft))[0] ?? null;
+  const busy = workloadBusyReason(useWorkloadBusy({ type: 'runner', name: runner })) ?? null;
+  const blocked = busy ?? Object.values(runDraftProblems(draft))[0] ?? null;
 
   const setRow = (id, field, value) => setDraft((d) => ({ ...d, env: d.env.map((r) => (r.id === id ? { ...r, [field]: value } : r)) }));
 

@@ -138,7 +138,7 @@ export default function RunnerPage({ name }) {
         >
           {() => (
             <>
-              <RunnerRunsGroup config={config} act={act} />
+              <RunnerRunsGroup config={config} busy={busy} act={act} />
               <RunnerImageGroup config={config} busy={busy} onUpdate={() => setDialog('image')} />
               <EnvironmentGroup kind="Runner" note={LATER_RUNS_NOTE} {...groupProps} />
               <RunnerFoldersGroup {...groupProps} />

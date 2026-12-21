@@ -20,10 +20,11 @@ const runPath = (runner, run) => `/runner/${encodeURIComponent(runner)}/run/${en
  * its state or outcome, when it started, how long it lasted and its address while it is
  * on. A row opens the run's page; its icons are Stop for a run that is on, Download
  * output for an ended run with a kept folder (`act`, the page's command, holds a stop's
- * error). On a phone the table is a list: each run's name, label and state on one line,
- * its start and length under it.
+ * error). While a job holds the runner (`busy`, naming it) a stop is off. On a phone
+ * the table is a list: each run's name, label and state on one line, its start and
+ * length under it.
  */
-export default function RunnerRunsGroup({ config, act }) {
+export default function RunnerRunsGroup({ config, busy, act }) {
   const navigate = useNavigate();
   const runs = config.runs ?? [];
   const now = useNow(runs.some(runIsOn));
@@ -36,6 +37,7 @@ export default function RunnerRunsGroup({ config, act }) {
           size="sm"
           variant="danger"
           label={run.stopRequestedAt ? `Stopping ${run.name}` : `Stop ${run.name}`}
+          reason={busy ?? undefined}
           busy={act.isBusy(`stop:${run.name}`) || !!run.stopRequestedAt}
           onClick={() => act.run(() => stopRun(config.name, run.name), {
             key: `stop:${run.name}`, about: `Couldn't stop ${run.name}`,
