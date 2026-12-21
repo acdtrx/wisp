@@ -68,15 +68,16 @@ export function folderProblems(form) {
 /** The runner's folders as the PATCH takes them, each with its `keep`. */
 const storedFolders = (folders) => (folders ?? []).map((f) => ({ name: f.name, containerPath: f.containerPath, keep: f.keep === true }));
 
-/** The runner's folders with the one at `index` replaced by `folder` (`index` null: added
- *  at the end): the whole list the PATCH takes. */
-export function foldersWith(folders, index, folder) {
+/** The runner's folders with the one named `name` replaced by `folder` (`name` null:
+ *  added at the end): the whole list the PATCH takes. A folder is found by its name, so
+ *  an edit lands on its folder however the list changed meanwhile. */
+export function foldersWith(folders, name, folder) {
   const list = storedFolders(folders);
-  return index == null ? [...list, folder] : list.map((f, i) => (i === index ? folder : f));
+  return name == null ? [...list, folder] : list.map((f) => (f.name === name ? folder : f));
 }
 
-/** The runner's folders without the one at `index`. */
-export const foldersWithout = (folders, index) => storedFolders(folders).filter((_, i) => i !== index);
+/** The runner's folders without the one named `name`. */
+export const foldersWithout = (folders, name) => storedFolders(folders).filter((f) => f.name !== name);
 
 /* ---- Limits ---- */
 

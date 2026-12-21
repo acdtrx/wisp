@@ -11,45 +11,57 @@ import GroupItem from '../shared/GroupItem.jsx';
 import IconButton from '../shared/IconButton.jsx';
 import { folderForm, folderProblems, folderSent, foldersWith, foldersWithout, LATER_RUNS_NOTE } from './runnerForms.js';
 
+/** The command key of a folder's Remove: `folder:<name>`. */
+const FOLDER_KEY = 'folder:';
+
 /**
  * The folders each run gets (UI-RUNNER.md, Folders): its name, its path in the
  * container, and whether it is kept once the run ended. Add and Edit open its editor;
  * Remove acts at once and deletes nothing, the runs that had it keep theirs. Every
- * change sends the whole list.
+ * change sends the whole list, so while one Remove runs every folder control is off: the
+ * next change starts from the list the server holds.
  */
 export default function RunnerFoldersGroup({ config, busy, act, update }) {
-  /* The open editor: the index of the folder it edits (null: a new one). */
+  /* The open editor: the name of the folder it edits (null: a new one). */
   const [editing, setEditing] = useState(undefined);
   const folders = config.folders ?? [];
+  const removing = act.running.some((key) => typeof key === 'string' && key.startsWith(FOLDER_KEY));
 
-  const remove = (index) => act.run(() => update({ folders: foldersWithout(folders, index) }), {
-    key: `folder:${folders[index].name}`, about: `Couldn't remove the folder ${folders[index].name}`,
+  const remove = (name) => act.run(() => update({ folders: foldersWithout(folders, name) }), {
+    key: `${FOLDER_KEY}${name}`, about: `Couldn't remove the folder ${name}`,
   });
 
   return (
     <Card
       title="Folders"
-      actions={<IconButton icon={Plus} kindIcon={FolderOpen} variant="primary" label="Add folder" reason={busy} onClick={() => setEditing(null)} />}
+      actions={<IconButton icon={Plus} kindIcon={FolderOpen} variant="primary" label="Add folder" reason={busy} disabled={removing} onClick={() => setEditing(null)} />}
     >
       {folders.length === 0 ? (
         <p className="py-1 text-sm text-text-muted">None. A folder is where a run&rsquo;s input goes, or what it leaves behind.</p>
       ) : (
         <div>
-          {folders.map((folder, index) => (
+          {folders.map((folder) => (
             <GroupItem
               key={folder.name}
               title={folder.name}
               detail={`${folder.containerPath} · ${folder.keep ? 'Kept' : 'Not kept'}`}
               actions={(
                 <>
-                  <IconButton icon={Pencil} label={`Edit the folder ${folder.name}`} reason={busy} onClick={() => setEditing(index)} />
+                  <IconButton
+                    icon={Pencil}
+                    label={`Edit the folder ${folder.name}`}
+                    reason={busy}
+                    disabled={removing}
+                    onClick={() => setEditing(folder.name)}
+                  />
                   <IconButton
                     icon={Trash2}
                     variant="danger"
                     label={`Remove the folder ${folder.name}`}
                     reason={busy}
-                    busy={act.isBusy(`folder:${folder.name}`)}
-                    onClick={() => remove(index)}
+                    disabled={removing}
+                    busy={act.isBusy(`${FOLDER_KEY}${folder.name}`)}
+                    onClick={() => remove(folder.name)}
                   />
                 </>
               )}
@@ -58,29 +70,33 @@ export default function RunnerFoldersGroup({ config, busy, act, update }) {
         </div>
       )}
       {editing !== undefined && (
-        <FolderEditor config={config} index={editing} update={update} onClose={() => setEditing(undefined)} />
+        <FolderEditor config={config} name={editing} update={update} onClose={() => setEditing(undefined)} />
       )}
     </Card>
   );
 }
 
-function FolderEditor({ config, index, update, onClose }) {
+/** A folder's editor, by its `name` (null: a new one). Its folder removed while it is open, its Save is off. */
+function FolderEditor({ config, name, update, onClose }) {
   const folders = config.folders ?? [];
-  const { form, setField, dirty } = useEditor(() => folderForm(index == null ? null : folders[index]));
+  const folder = name == null ? null : folders.find((f) => f.name === name) ?? null;
+  const { form, setField, dirty } = useEditor(() => folderForm(folder));
   const save = useCommand();
   const problems = folderProblems(form);
-  const blocked = Object.values(problems)[0] ?? (dirty ? null : NOTHING_CHANGED);
+  const gone = name != null && !folder ? `The folder ${name} is no longer there.` : null;
+  const blocked = gone ?? Object.values(problems)[0] ?? (dirty ? null : NOTHING_CHANGED);
   return (
     <FormModal
-      title={index == null ? 'Add folder' : 'Edit folder'}
-      subtitle={index == null ? config.name : folders[index].name}
+      title={name == null ? 'Add folder' : 'Edit folder'}
+      subtitle={name ?? config.name}
       save={save}
       blocked={blocked}
       onClose={onClose}
-      onSubmit={() => save.run(() => update({ folders: foldersWith(folders, index, folderSent(form)) }))
+      onSubmit={() => save.run(() => update({ folders: foldersWith(folders, name, folderSent(form)) }))
         .then((ok) => { if (ok) onClose(); })}
     >
       <p className="text-xs text-text-muted">{LATER_RUNS_NOTE}</p>
+      {gone && <p className="text-xs text-status-stopped" role="status">{gone}</p>}
       <FormField label="Name" htmlFor="runner-folder-name" hint={problems.name ?? 'What a start\u2019s input fills it by, and its name in the output.'}>
         <input
           id="runner-folder-name"

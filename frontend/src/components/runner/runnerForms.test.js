@@ -35,8 +35,11 @@ test('a folder needs a name with no "/" and an absolute path; the PATCH sends th
 
   const added = folderSent({ name: ' logs ', containerPath: ' /logs ', keep: true });
   assert.deepEqual(foldersWith(RUNNER.folders, null, added), [...RUNNER.folders, { name: 'logs', containerPath: '/logs', keep: true }]);
-  assert.deepEqual(foldersWith(RUNNER.folders, 0, added), [added, RUNNER.folders[1]]);
-  assert.deepEqual(foldersWithout(RUNNER.folders, 0), [RUNNER.folders[1]]);
+  assert.deepEqual(foldersWith(RUNNER.folders, 'spec', added), [added, RUNNER.folders[1]]);
+  assert.deepEqual(foldersWithout(RUNNER.folders, 'spec'), [RUNNER.folders[1]]);
+  // By name, not position: an edit of "out" lands on it after "spec" went from the list.
+  assert.deepEqual(foldersWith([RUNNER.folders[1]], 'out', added), [added]);
+  assert.deepEqual(foldersWithout([RUNNER.folders[1]], 'spec'), [RUNNER.folders[1]]);
   // A folder with one name as another is the server's to refuse: the list goes as typed.
   assert.deepEqual(foldersWith(RUNNER.folders, null, { ...added, name: 'spec' }).map((f) => f.name), ['spec', 'out', 'spec']);
 });
