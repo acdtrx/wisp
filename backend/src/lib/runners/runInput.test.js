@@ -187,6 +187,34 @@ test('a checked archive unpacks into its folders with modes, links, empty folder
   assert.equal(readFileSync(path.join(root, `spec/${'long-'.repeat(40)}name`), 'utf8'), 'a long name');
 });
 
+test('macOS\'s ._ entries are left out at any depth, never refused, while dot files travel', async () => {
+  const file = archive([
+    { path: './._spec', content: 'appledouble of the folder' },
+    { path: './spec/', kind: 'directory', mode: 0o755 },
+    { path: './spec/._run.json', content: 'appledouble of the file' },
+    { path: './spec/run.json', content: '{}' },
+    { path: './spec/.env', content: 'A=1' },
+    { path: './spec/.gitignore', content: 'node_modules' },
+    { path: './spec/._cache/', kind: 'directory' },
+    { path: './spec/._cache/x', content: 'under a ._ folder' },
+    { path: './._other/', kind: 'directory' },
+    { path: './._other/y', content: 'in no folder of the runner' },
+    { path: './spec/._dev', kind: 'file', flag: '3' },
+    { path: './output/._x', content: 'appledouble in a folder' },
+  ]);
+  assert.equal(await refusal(file), null);
+  const root = scratch();
+  const folderDir = (name) => path.join(root, name);
+  for (const f of FOLDERS) mkdirSync(folderDir(f.name));
+  await extractInputArchive(file, folderDir);
+  assert.deepEqual(readdirSync(root).sort(), ['output', 'spec']);
+  assert.deepEqual(readdirSync(path.join(root, 'spec')).sort(), ['.env', '.gitignore', 'run.json']);
+  assert.deepEqual(readdirSync(path.join(root, 'output')), []);
+  assert.equal(readFileSync(path.join(root, 'spec/run.json'), 'utf8'), '{}');
+  assert.equal(readFileSync(path.join(root, 'spec/.env'), 'utf8'), 'A=1');
+  assert.equal(readFileSync(path.join(root, 'spec/.gitignore'), 'utf8'), 'node_modules');
+});
+
 test('an archive the system\'s tar makes, long names and all, is read and unpacked', async () => {
   const src = scratch();
   mkdirSync(path.join(src, 'spec', 'nested'), { recursive: true });

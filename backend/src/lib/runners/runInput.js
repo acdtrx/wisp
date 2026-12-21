@@ -5,6 +5,8 @@
  * launch's first step. Nothing is written outside the run's folders: no
  * entry may be absolute, leave its folder, be anything but a file, a folder
  * or a symbolic link, or pass through a symbolic link the archive makes.
+ * An entry named `._<name>`, or under a folder so named, is left out before
+ * any check: macOS's `tar` adds one beside each file with extended attributes.
  */
 import { constants, createReadStream } from 'node:fs';
 import { chmod, lstat, lutimes, mkdir, open, symlink, unlink, utimes } from 'node:fs/promises';
@@ -57,6 +59,11 @@ export function entryRelativePath(raw) {
   return normalized;
 }
 
+/** The entry is, or is under, one named `._<name>`: macOS's AppleDouble file, never part of an input. */
+function isAppleDouble(raw) {
+  return raw.split('/').some((seg) => seg.startsWith('._'));
+}
+
 /** The archive's tar events; the file's own errors (gone, unreadable) reach the reader, never go uncaught. */
 function readEvents(archivePath) {
   const file = createReadStream(archivePath);
@@ -93,6 +100,7 @@ export async function checkInputArchive(archivePath, folders) {
     for await (const event of readEvents(archivePath)) {
       if (event.type !== 'entry') continue;
       const { path: raw, kind } = event.entry;
+      if (isAppleDouble(raw)) continue;
       checkLength(raw, raw, 'path');
       if (kind === 'symlink') checkLength(raw, event.entry.linkpath ?? '', 'link target');
       const rel = entryRelativePath(raw);
@@ -151,6 +159,8 @@ export async function extractInputArchive(archivePath, folderDir) {
         continue;
       }
       const { entry } = event;
+      // Its data events find no file open, and are dropped.
+      if (isAppleDouble(entry.path)) continue;
       const rel = entryRelativePath(entry.path);
       if (rel === '') continue;
       const [top, ...rest] = rel.split('/');
