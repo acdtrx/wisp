@@ -142,6 +142,8 @@ export {
   signalOneOffTask,
   readOneOffTaskUsage,
   removeOneOffTask,
+  listOneOffTasks,
+  listStrayOneOffNetns,
 } from './containerManagerOneOffTask.js';
 
 export {

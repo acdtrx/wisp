@@ -15,7 +15,7 @@ export {
   listRunners, listRunnersForOverview, getRunnerDetail, getRunDetail, assertNoRunnerUsesImage,
 } from './runnerViews.js';
 export {
-  createRun, stopRun, killRun, endRunsOf, detachRuns,
+  createRun, stopRun, killRun, endRunsOf, detachRuns, assertTakingRunCommands,
 } from './runLifecycle.js';
 export { removeRunsPastRetention } from './runRetention.js';
 export { reconcileRunsAtBoot } from './runnerBoot.js';

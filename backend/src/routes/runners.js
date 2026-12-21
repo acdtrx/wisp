@@ -238,6 +238,7 @@ const runRecordSchema = {
     command: commandSchema,
     cpuLimit: { type: ['number', 'null'] },
     memoryLimitMiB: nullableInteger,
+    stopGraceSeconds: { type: 'integer' },
     folders: { type: 'array', items: folderSchema },
     env: startEnvSchema,
     input: {

@@ -17,13 +17,36 @@ const published = new Map();
 let imageDigest = 'sha256:abc';
 let startFailure = null;
 let termExits = true;
+/** When set, a start waits for it before it makes its task (a launch Wisp's stop cuts). */
+let startGate = null;
+/** When set, reading an ended run's usage waits for it: the end is held while it is recorded. */
+let usageGate = null;
+const usageReads = [];
+const strayNetns = new Set();
 
-function exitTask(id, code) {
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+/** The process ends, but containerd has not told the wait yet. */
+function exitQuietly(id, code) {
   const t = tasks.get(id);
   if (!t || t.status === 'STOPPED') return;
   t.status = 'STOPPED';
   t.exitStatus = code;
-  for (const w of t.waiters.splice(0)) w();
+  t.exitedAt = new Date();
+}
+
+/** containerd tells the wait the process ended. */
+function tellExit(id) {
+  for (const w of tasks.get(id)?.waiters.splice(0) ?? []) w();
+}
+
+function exitTask(id, code) {
+  exitQuietly(id, code);
+  tellExit(id);
 }
 
 const containerManager = {
@@ -40,13 +63,15 @@ const containerManager = {
       throw err;
     }
     if (startFailure) throw startFailure;
+    if (startGate) await startGate.promise;
+    opts.signal?.throwIfAborted();
     tasks.set(opts.id, { status: 'RUNNING', pid: 4000 + tasks.size, exitStatus: null, waiters: [], opts, signals: [] });
     return { pid: tasks.get(opts.id).pid, ip: '10.0.0.5/24' };
   },
   getOneOffTaskLabels: async (id) => tasks.get(id)?.opts.labels ?? null,
   getOneOffTask: async (id) => {
     const t = tasks.get(id);
-    return t ? { status: t.status, pid: t.pid, exitStatus: t.exitStatus, exitedAt: t.status === 'STOPPED' ? new Date() : null } : null;
+    return t ? { status: t.status, pid: t.pid, exitStatus: t.exitStatus, exitedAt: t.status === 'STOPPED' ? (t.exitedAt ?? null) : null } : null;
   },
   waitForOneOffTask: (id, { signal }) => new Promise((resolve, reject) => {
     const t = tasks.get(id);
@@ -61,11 +86,18 @@ const containerManager = {
     if (sig === 'SIGKILL') exitTask(id, 137);
     else if (termExits) exitTask(id, 143);
   },
-  readOneOffTaskUsage: async () => ({ cpuSeconds: 5.1, memoryPeakBytes: 210_000_000, oomKills: 0 }),
+  readOneOffTaskUsage: async (id) => {
+    usageReads.push(id);
+    if (usageGate) await usageGate.promise;
+    return { cpuSeconds: 5.1, memoryPeakBytes: 210_000_000, oomKills: 0 };
+  },
   removeOneOffTask: async (id) => {
     removed.push(id);
     tasks.delete(id);
+    strayNetns.delete(id);
   },
+  listOneOffTasks: async () => [...tasks.entries()].map(([id, t]) => ({ id, labels: t.opts.labels ?? {} })),
+  listStrayOneOffNetns: async (prefix) => [...strayNetns].filter((n) => n.startsWith(prefix) && !tasks.has(n)),
 };
 
 mock.module(new URL('../containerManager/index.js', import.meta.url).href, { exports: containerManager });
@@ -98,6 +130,8 @@ before(async () => {
   store = { makeRunnerDir, writeRunner, readRun, writeRun };
   const { createRun, stopRun, killRun, detachRuns, isRunOn } = await import('./runLifecycle.js');
   lifecycle = { createRun, stopRun, killRun, detachRuns, isRunOn };
+  const { updateRunner } = await import('./runnerStore.js');
+  store.updateRunner = updateRunner;
 });
 
 after(() => {
@@ -112,6 +146,8 @@ beforeEach(async () => {
   imageDigest = 'sha256:abc';
   startFailure = null;
   termExits = true;
+  startGate = null;
+  usageGate = null;
   runnerCount += 1;
   runner = {
     name: `r${runnerCount}`,
@@ -141,11 +177,15 @@ async function until(what, predicate, timeoutMs = 3000) {
 }
 
 const recordOf = (run) => store.readRun(runner.name, run);
+// An ended run counts once its handle is gone too: its address is given back after its record ends.
 const stateIs = (run, state) => async () => {
   const r = await recordOf(run);
+  if (state === 'ended' && lifecycle.isRunOn(runner.name, run)) return null;
   return r.state === state ? r : null;
 };
 const taskOf = (record) => tasks.get(`run-${record.network.mac.replaceAll(':', '')}`);
+const labelsOf = (run, of = runner.name) => ({ 'wisp.runner': of, 'wisp.run': run, 'wisp.run.bridge': 'br0' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('a run starts with the runner\'s settings, its name as hostname, and ends exited with its code', async () => {
   const name = await lifecycle.createRun(runner, { label: 'x', env: { A: 'b' }, input: null });
@@ -270,7 +310,7 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
   const base = {
     label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
     stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
-    folders: runner.folders, env: {}, input: null, mdnsHostname: null, usage: null, outputFetchedAt: null,
+    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: null, mdnsHostname: null, usage: null, outputFetchedAt: null,
   };
   const make = async (name, state, mac) => {
     mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'spec'), { recursive: true });
@@ -278,11 +318,11 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
     await store.writeRun(runner.name, name, { ...base, name, state, network: { interface: 'br0', mac, ip: '10.0.0.9', ip6: null } });
   };
   await make('ended-alone', 'running', '0a:00:00:00:00:01');
-  tasks.set('run-0a0000000001', { status: 'STOPPED', pid: 9, exitStatus: 7, waiters: [], opts: {}, signals: [] });
+  tasks.set('run-0a0000000001', { status: 'STOPPED', pid: 9, exitStatus: 7, exitedAt: new Date(), waiters: [], opts: { labels: labelsOf('ended-alone') }, signals: [] });
   await make('host-rebooted', 'running', '0a:00:00:00:00:02');
   await make('cut-start', 'starting', '0a:00:00:00:00:03');
   await make('still-on', 'running', '0a:00:00:00:00:04');
-  tasks.set('run-0a0000000004', { status: 'RUNNING', pid: 10, exitStatus: null, waiters: [], opts: {}, signals: [] });
+  tasks.set('run-0a0000000004', { status: 'RUNNING', pid: 10, exitStatus: null, waiters: [], opts: { labels: labelsOf('still-on') }, signals: [] });
 
   const { reconcileRunsAtBoot } = await import('./runnerBoot.js');
   await reconcileRunsAtBoot();
@@ -306,4 +346,173 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
   exitTask('run-0a0000000004', 0);
   const later = await until('still-on ended', stateIs('still-on', 'ended'));
   assert.equal(later.outcome, 'exited');
+});
+
+test('a stop or a kill while a run\'s end is recorded answers RUNNER_RUN_NOT_ON and changes nothing; it ends exited', async () => {
+  const name = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(name, 'running'));
+  const task = taskOf(running);
+  const id = task.opts.id;
+  usageGate = deferred();
+  exitTask(id, 0);
+  await until('the end begun', () => usageReads.includes(id));
+  await assert.rejects(lifecycle.stopRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
+  await assert.rejects(lifecycle.killRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
+  assert.equal((await recordOf(name)).stopRequestedAt, null);
+  usageGate.resolve();
+  const ended = await until('ended', stateIs(name, 'ended'));
+  assert.equal(ended.outcome, 'exited');
+  assert.equal(ended.exitCode, 0);
+  assert.equal(ended.stopRequestedAt, null);
+  assert.deepEqual(task.signals, []);
+});
+
+test('a stop that came after the process ended does not make it stopped, and its timer never signals the next run on the address', async () => {
+  const name = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(name, 'running'));
+  const task = taskOf(running);
+  const id = task.opts.id;
+  termExits = false;
+  // The process exits by itself; Wisp has not seen it yet when the stop comes.
+  exitQuietly(id, 0);
+  await sleep(5);
+  await lifecycle.stopRun(runner, name);
+  usageGate = deferred();
+  tellExit(id);
+  await until('the end begun', () => usageReads.includes(id));
+  await sleep(1200); // past the grace: the timer the stop armed was cleared when the end began
+  assert.deepEqual(task.signals, ['SIGTERM']);
+  usageGate.resolve();
+  const ended = await until('ended', stateIs(name, 'ended'));
+  assert.equal(ended.outcome, 'exited');
+  assert.equal(ended.exitCode, 0);
+
+  // The next run takes the same address, and no signal of the ended run reaches it.
+  const next = await lifecycle.createRun(runner, {});
+  const nextRunning = await until('next running', stateIs(next, 'running'));
+  assert.equal(nextRunning.network.mac, running.network.mac);
+  await sleep(1200);
+  assert.deepEqual(taskOf(nextRunning).signals, []);
+  exitTask(taskOf(nextRunning).opts.id, 0);
+  await until('next ended', stateIs(next, 'ended'));
+});
+
+test('a kill that came after the process ended does not make it killed', async () => {
+  const name = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(name, 'running'));
+  const id = taskOf(running).opts.id;
+  exitQuietly(id, 4);
+  await sleep(5);
+  await lifecycle.killRun(runner, name);
+  tellExit(id);
+  const ended = await until('ended', stateIs(name, 'ended'));
+  assert.equal(ended.outcome, 'exited');
+  assert.equal(ended.exitCode, 4);
+});
+
+test('a stop uses the grace the run started with, not the runner\'s as it is now', async () => {
+  const name = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(name, 'running'));
+  assert.equal(running.stopGraceSeconds, 1);
+  const changed = await store.updateRunner(runner.name, (r) => ({ ...r, stopGraceSeconds: 60 }));
+  termExits = false;
+  const askedAt = Date.now();
+  await lifecycle.stopRun(changed, name);
+  const ended = await until('ended', stateIs(name, 'ended'), 4000);
+  assert.equal(ended.outcome, 'stopped');
+  assert.ok(Date.now() - askedAt < 3000, 'killed after the run\'s own grace of 1 s');
+});
+
+test('an address held by a run\'s container whose task runs is passed over, never removed; an ended run\'s leftover is removed and reused', async () => {
+  const name = await lifecycle.createRun(runner, {});
+  const first = await until('running', stateIs(name, 'running'));
+  const id = taskOf(first).opts.id;
+  exitTask(id, 0);
+  await until('ended', stateIs(name, 'ended'));
+  // A run Wisp does not follow (its boot reconcile failed) runs at the first address.
+  tasks.set(id, { status: 'RUNNING', pid: 1, exitStatus: null, waiters: [], opts: { labels: labelsOf('unfollowed', 'elsewhere') }, signals: [] });
+  const next = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(next, 'running'));
+  assert.notEqual(running.network.mac, first.network.mac);
+  assert.ok(tasks.has(id), 'the running task was left');
+  exitTask(taskOf(running).opts.id, 0);
+  await until('ended', stateIs(next, 'ended'));
+
+  // Its task has ended and its run (of the runner made here) is recorded ended: a leftover, removed and the address reused.
+  tasks.set(id, { status: 'STOPPED', pid: 1, exitStatus: 0, waiters: [], opts: { labels: labelsOf(name) }, signals: [] });
+  const third = await lifecycle.createRun(runner, {});
+  const reused = await until('running', stateIs(third, 'running'));
+  assert.equal(reused.network.mac, first.network.mac);
+  exitTask(taskOf(reused).opts.id, 0);
+  await until('ended', stateIs(third, 'ended'));
+});
+
+test('at Wisp\'s start: a starting run whose own task runs is followed as running; one whose address holds another\'s container leaves it; an unreadable record skips only its run; leftovers are swept', async () => {
+  const base = {
+    label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
+    stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
+    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: null, mdnsHostname: null, usage: null, outputFetchedAt: null,
+  };
+  const make = async (name, state, mac) => {
+    mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output'), { recursive: true });
+    await store.writeRun(runner.name, name, { ...base, name, state, network: { interface: 'br0', mac, ip: null, ip6: null } });
+  };
+  await make('started-on', 'starting', '0b:00:00:00:00:01');
+  tasks.set('run-0b0000000001', { status: 'RUNNING', pid: 11, exitStatus: null, waiters: [], opts: { labels: labelsOf('started-on') }, signals: [] });
+  await make('cut-made', 'starting', '0b:00:00:00:00:02');
+  tasks.set('run-0b0000000002', { status: 'CREATED', pid: 0, exitStatus: null, waiters: [], opts: { labels: labelsOf('cut-made') }, signals: [] });
+  await make('cut-other', 'starting', '0b:00:00:00:00:03');
+  tasks.set('run-0b0000000003', { status: 'RUNNING', pid: 12, exitStatus: null, waiters: [], opts: { labels: labelsOf('someone', 'elsewhere') }, signals: [] });
+  mkdirSync(path.join(dir, 'runners', runner.name, 'runs', 'broken-one'), { recursive: true });
+  writeFileSync(path.join(dir, 'runners', runner.name, 'runs', 'broken-one', 'run.json'), '{ not json');
+  await make('after-broken', 'running', '0b:00:00:00:00:04');
+  tasks.set('run-0b0000000004', { status: 'RUNNING', pid: 13, exitStatus: null, waiters: [], opts: { labels: labelsOf('after-broken') }, signals: [] });
+  // What ended runs left: a container whose run is recorded ended, one whose task still runs, and a netns alone.
+  await make('long-ended', 'starting', '0b:00:00:00:00:05');
+  await store.writeRun(runner.name, 'long-ended', { ...(await recordOf('long-ended')), state: 'ended', outcome: 'exited' });
+  tasks.set('run-0b0000000005', { status: 'STOPPED', pid: 0, exitStatus: 0, waiters: [], opts: { labels: labelsOf('long-ended') }, signals: [] });
+  tasks.set('run-0b0000000006', { status: 'RUNNING', pid: 14, exitStatus: null, waiters: [], opts: { labels: labelsOf('gone-run', 'gone-runner') }, signals: [] });
+  strayNetns.add('run-0b0000000007');
+
+  const { reconcileRunsAtBoot } = await import('./runnerBoot.js');
+  await reconcileRunsAtBoot();
+
+  const on = await recordOf('started-on');
+  assert.equal(on.state, 'running');
+  assert.equal(on.network.ip, '10.0.0.5');
+  assert.equal(on.mdnsHostname, `${runner.name}-started-on.local`);
+  assert.ok(lifecycle.isRunOn(runner.name, 'started-on'));
+  const cut = await until('cut', stateIs('cut-made', 'ended'));
+  assert.equal(cut.outcome, 'interrupted');
+  assert.equal(tasks.has('run-0b0000000002'), false, 'what the cut start made is removed');
+  const other = await until('cut-other', stateIs('cut-other', 'ended'));
+  assert.equal(other.outcome, 'interrupted');
+  assert.ok(tasks.has('run-0b0000000003'), 'another run\'s container is left');
+  assert.ok(lifecycle.isRunOn(runner.name, 'after-broken'), 'a run after an unreadable record is still followed');
+  assert.equal(tasks.has('run-0b0000000005'), false, 'an ended run\'s leftover is swept');
+  assert.ok(tasks.has('run-0b0000000006'), 'a container whose task runs is never swept');
+  assert.equal(strayNetns.has('run-0b0000000007'), false, 'a netns nothing holds is swept');
+
+  for (const id of ['run-0b0000000001', 'run-0b0000000004']) exitTask(id, 0);
+  await until('both ended', async () => (await recordOf('started-on')).state === 'ended' && (await recordOf('after-broken')).state === 'ended');
+  tasks.delete('run-0b0000000003');
+  tasks.delete('run-0b0000000006');
+});
+
+// Last: Wisp's stop is for good in this process.
+test('once Wisp is stopping a start, a stop and a kill answer SHUTTING_DOWN; a launch it cut stays starting for the next start of Wisp', async () => {
+  const on = await lifecycle.createRun(runner, {});
+  await until('running', stateIs(on, 'running'));
+  startGate = deferred();
+  const cut = await lifecycle.createRun(runner, {});
+  await sleep(20);
+  lifecycle.detachRuns();
+  startGate.resolve();
+  await sleep(50);
+  assert.equal((await recordOf(cut)).state, 'starting');
+  assert.equal((await recordOf(cut)).error, null);
+  await assert.rejects(lifecycle.createRun(runner, {}), { code: 'SHUTTING_DOWN' });
+  await assert.rejects(lifecycle.stopRun(runner, on), { code: 'SHUTTING_DOWN' });
+  await assert.rejects(lifecycle.killRun(runner, on), { code: 'SHUTTING_DOWN' });
+  assert.equal((await recordOf(on)).state, 'running');
 });

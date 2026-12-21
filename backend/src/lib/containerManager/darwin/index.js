@@ -227,6 +227,15 @@ export async function removeOneOffTask() {
   throw noContainerd();
 }
 
+/** No containerd here: no one-off task, nothing to sweep. */
+export async function listOneOffTasks() {
+  return [];
+}
+
+export async function listStrayOneOffNetns() {
+  return [];
+}
+
 export async function listContainerImages() {
   return [];
 }

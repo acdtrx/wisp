@@ -8,6 +8,8 @@
  * never see it. The OCI spec is a container's (buildOCISpec): what the process
  * runs with, its limits included, is set in that one place.
  */
+import { readdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -21,6 +23,7 @@ import {
 } from './containerManagerNetwork.js';
 import { getTaskState, normalizeTaskStatus } from './containerManagerLifecycle.js';
 import { RUNTIME_NAME } from './containerManagerCreate.js';
+import { getContainerNetnsPath, getContainersPath } from './containerPaths.js';
 
 /** The label every one-off task's containerd container carries. */
 const ONE_OFF_LABEL = 'wisp.one-off';
@@ -119,6 +122,40 @@ export async function startOneOffTask(opts) {
     });
     throw err;
   }
+}
+
+/**
+ * Every one-off task's containerd container: `{ id, labels }`, the labels its
+ * start gave.
+ * @returns {Promise<{ id: string, labels: Record<string, string> }[]>}
+ */
+export async function listOneOffTasks() {
+  const { containers = [] } = await callUnary(getClient('containers'), 'list', { filters: [] });
+  return containers
+    .filter((c) => c.labels?.[ONE_OFF_LABEL] === 'true')
+    .map((c) => ({ id: c.id, labels: c.labels }));
+}
+
+/**
+ * The network namespaces whose name starts with `prefix` that nothing holds:
+ * no containerd container has the name, and no container of Wisp's is named
+ * so. What a one-off task's removal could not tear down.
+ * @returns {Promise<string[]>}
+ */
+export async function listStrayOneOffNetns(prefix) {
+  let names;
+  try {
+    names = await readdir(dirname(getContainerNetnsPath('x')));
+  } catch (err) {
+    if (err.code === 'ENOENT') return []; // no netns at all
+    throw err;
+  }
+  const candidates = names.filter((n) => n.startsWith(prefix));
+  if (candidates.length === 0) return [];
+  const { containers = [] } = await callUnary(getClient('containers'), 'list', { filters: [] });
+  const held = new Set(containers.map((c) => c.id));
+  const wispContainers = new Set(await readdir(getContainersPath()).catch(() => [] /* no containers directory: no container holds a name */));
+  return candidates.filter((n) => !held.has(n) && !wispContainers.has(n));
 }
 
 /**

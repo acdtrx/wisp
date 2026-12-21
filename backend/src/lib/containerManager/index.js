@@ -105,6 +105,8 @@ export const waitForOneOffTask = impl.waitForOneOffTask;
 export const signalOneOffTask = impl.signalOneOffTask;
 export const readOneOffTaskUsage = impl.readOneOffTaskUsage;
 export const removeOneOffTask = impl.removeOneOffTask;
+export const listOneOffTasks = impl.listOneOffTasks;
+export const listStrayOneOffNetns = impl.listStrayOneOffNetns;
 
 export const planMountFileUpload = impl.planMountFileUpload;
 export const commitMountFileUpload = impl.commitMountFileUpload;
