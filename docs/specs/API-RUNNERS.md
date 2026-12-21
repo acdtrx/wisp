@@ -123,9 +123,10 @@ outcome is `failed`, never an error of this request.
 
 **409:** `RUNNER_BUSY` | **422:** `RUNNER_INPUT_INVALID` — not a `.tar.gz` that can be
 read; `RUNNER_INPUT_UNSAFE` — an entry with an absolute path, a path that leaves its
-folder, or a kind that is not allowed, `detail` naming it;
+folder, a kind that is not allowed, or a path or link target over 4096 bytes or with a
+segment over 255, `detail` naming it;
 `RUNNER_INPUT_FOLDER_UNKNOWN` — an entry at the top level that is not one of the
-runner's folders, `detail` naming it
+runner's folders, `detail` naming it | **503:** `SHUTTING_DOWN`
 
 ### GET /api/runners/:name/runs/:run · `read`
 
@@ -138,14 +139,14 @@ Ask the run to stop: SIGTERM now, SIGKILL after the run's `stopGraceSeconds` if 
 still on. The answer comes once the signal is sent; the end is in the run's record. A
 stop of a run that is already stopping changes nothing and answers the same.
 
-**204** | **409:** `RUNNER_RUN_NOT_ON` — the run has ended
+**204** | **409:** `RUNNER_RUN_NOT_ON` — the run has ended | **503:** `SHUTTING_DOWN`
 
 ### POST /api/runners/:name/runs/:run/kill · `agent`
 
 SIGKILL, now. A kill of a run that is stopping ends its wait, and the outcome is
 `killed`.
 
-**204** | **409:** `RUNNER_RUN_NOT_ON`
+**204** | **409:** `RUNNER_RUN_NOT_ON` | **503:** `SHUTTING_DOWN`
 
 ### GET /api/runners/:name/runs/:run/logs · `read`
 
