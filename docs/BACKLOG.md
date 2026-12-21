@@ -271,12 +271,6 @@ bound on a VM that did go off.
 
 ## Containers and apps
 
-**Two of a run's acceptance checks were never observed on a host.** That a run which was
-on is `interrupted` after a restart of the host needs a reboot of the test host; that a
-process killed for memory shows in `usage.oomKills` cannot happen on a host with swap
-while a run's memory limit leaves swap open, as a container's does. Both have unit tests
-only.
-
 **A run is not followed again when containerd is down at Wisp's start.** The runs are
 matched with their tasks once, at the start. With containerd down then, a run that was
 on, or one recorded `starting`, stays as recorded with nothing following it until the
