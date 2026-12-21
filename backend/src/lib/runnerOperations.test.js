@@ -1,0 +1,126 @@
+/*
+ * A start's hold on its runner (lib/runnerOperations.js), with the runner
+ * modules mocked (node --test --experimental-test-module-mocks): an upload
+ * in progress never keeps a job off the runner, and a start whose runner was
+ * deleted, or taken by a job, while its input came in answers as a start
+ * then would, its staged input removed.
+ */
+import { after, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { createAppError } from './appErrors.js';
+
+const dir = mkdtempSync(path.join(tmpdir(), 'wisp-runner-ops-test-'));
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+let runnerGone = false;
+const created = [];
+let staged = 0;
+
+const runner = { name: 'r', folders: [{ name: 'spec', containerPath: '/spec', keep: false }] };
+const noop = () => {};
+mock.module(new URL('./runners/index.js', import.meta.url).href, {
+  exports: {
+    readRunner: async (name) => {
+      if (runnerGone) throw createAppError('RUNNER_NOT_FOUND', `No runner "${name}"`);
+      return runner;
+    },
+    inputStagingPath: () => path.join(dir, `.input-${(staged += 1)}.tar.gz`),
+    checkInputArchive: async () => {},
+    createRun: async () => { created.push(1); return 'brave-otter'; },
+    removeRunsPastRetention: async () => {},
+    assertTakingRunCommands: noop,
+    announceRunner: noop,
+    changedRunnerRecord: (r) => r,
+    endRunsOf: async () => {},
+    extractInputArchive: async () => {},
+    killRun: async () => {},
+    makeRunnerDir: async () => {},
+    newRunnerRecord: (b) => b,
+    normalizeEnv: (e) => e,
+    normalizeFolders: (f) => f,
+    readRun: async () => ({}),
+    removeTree: async () => {},
+    runnerDir: () => dir,
+    runnerDirExists: async () => false,
+    stopRun: async () => {},
+    updateRunner: async () => {},
+    writeRunner: async () => {},
+  },
+});
+mock.module(new URL('./containerManager/index.js', import.meta.url).href, {
+  exports: {
+    assertContainerdConnected: noop,
+    ensureImage: async (r) => r,
+    getImageDigest: async () => 'sha256:x',
+    isLocalImageRef: () => false,
+    pullImage: async () => {},
+    resolveContainerImageRef: async (ref) => ({ ref }),
+    validateEnvPatch: noop,
+  },
+});
+
+const { startRunnerRun } = await import('./runnerOperations.js');
+const { acquireRunnerJobLock } = await import('./runnerOperationLock.js');
+
+/** A start whose input comes in once `arrive()` is called; resolves to its answer or its error. */
+function startWithSlowUpload() {
+  let arrive;
+  const arrived = new Promise((r) => { arrive = r; });
+  let stagingPath = null;
+  const answer = startRunnerRun({
+    name: 'r',
+    receive: async (p) => {
+      stagingPath = p;
+      writeFileSync(p, 'archive');
+      await arrived;
+      return { label: null, env: {}, staged: true };
+    },
+  }).then((v) => v, (err) => err);
+  return { arrive, answer, stagingPath: () => stagingPath };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 10));
+
+test('a job takes the runner while an input comes in; the start then answers RUNNER_BUSY and its input is removed', async () => {
+  const start = startWithSlowUpload();
+  await tick();
+  const releaseJob = acquireRunnerJobLock('r', 'delete'); // not refused by the upload
+  start.arrive();
+  const err = await start.answer;
+  assert.equal(err.code, 'RUNNER_BUSY');
+  assert.match(err.message, /delete/);
+  assert.equal(existsSync(start.stagingPath()), false);
+  assert.equal(created.length, 0);
+  releaseJob();
+});
+
+test('a start whose runner was deleted while its input came in answers RUNNER_NOT_FOUND, its input removed', async () => {
+  const start = startWithSlowUpload();
+  await tick();
+  runnerGone = true;
+  start.arrive();
+  const err = await start.answer;
+  runnerGone = false;
+  assert.equal(err.code, 'RUNNER_NOT_FOUND');
+  assert.equal(existsSync(start.stagingPath()), false);
+  assert.equal(created.length, 0);
+});
+
+test('a start while a job holds the runner is refused before its input is read', async () => {
+  const releaseJob = acquireRunnerJobLock('r', 'image update');
+  let read = false;
+  const err = await startRunnerRun({ name: 'r', receive: async () => { read = true; return { staged: false }; } }).catch((e) => e);
+  releaseJob();
+  assert.equal(err.code, 'RUNNER_BUSY');
+  assert.equal(read, false);
+});
+
+test('a start with its input in names the run', async () => {
+  const start = startWithSlowUpload();
+  start.arrive();
+  assert.deepEqual(await start.answer, { name: 'brave-otter' });
+});

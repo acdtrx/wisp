@@ -8,19 +8,21 @@
  *   so starts never wait for each other.
  *
  * A shared hold while a job holds the runner is refused with 409
- * `RUNNER_BUSY` naming the job; a job while shared holds are in place is
- * refused the same way (docs/specs/API-RUNNERS.md, Jobs on a runner). No
- * route takes it. In-memory only, and synchronous, as the containers' lock.
+ * `RUNNER_BUSY` naming the job (docs/specs/API-RUNNERS.md, Jobs on a
+ * runner). A job is never refused for a command: it takes the runner, and
+ * waits for the commands already in progress to settle before it changes
+ * anything (`runnerCommandsSettled`). No route takes it. In-memory only, and
+ * synchronous, as the containers' lock.
  */
 import { createAppError } from './appErrors.js';
 
-/** @type {Map<string, { job: string | null, shared: number }>} runner name → its holds */
+/** @type {Map<string, { job: string | null, shared: number, settled: (() => void)[] }>} runner name → its holds */
 const holds = new Map();
 
 function entry(name) {
   let e = holds.get(name);
   if (!e) {
-    e = { job: null, shared: 0 };
+    e = { job: null, shared: 0, settled: [] };
     holds.set(name, e);
   }
   return e;
@@ -47,7 +49,6 @@ function busyError(name, what) {
 export function acquireRunnerJobLock(name, label) {
   const e = entry(name);
   if (e.job !== null) throw busyError(name, e.job);
-  if (e.shared > 0) throw busyError(name, 'a command on its runs');
   e.job = label;
   let released = false;
   return () => {
@@ -77,22 +78,20 @@ export function acquireRunnerSharedHold(name) {
     if (released) return;
     released = true;
     e.shared -= 1;
+    if (e.shared === 0) for (const resolve of e.settled.splice(0)) resolve();
     dropIfFree(name, e);
   };
 }
 
 /**
- * Run `fn` under a shared hold on `name`; released when `fn` settles.
- * @template T
+ * Resolves once no command holds `name`: what a job waits for, after it took
+ * the runner, before it changes anything. No command takes the runner after
+ * the job did, so the wait ends.
  * @param {string} name
- * @param {() => Promise<T>} fn
- * @returns {Promise<T>}
+ * @returns {Promise<void>}
  */
-export async function withRunnerSharedHold(name, fn) {
-  const release = acquireRunnerSharedHold(name);
-  try {
-    return await fn();
-  } finally {
-    release();
-  }
+export function runnerCommandsSettled(name) {
+  const e = holds.get(name);
+  if (!e || e.shared === 0) return Promise.resolve();
+  return new Promise((resolve) => { e.settled.push(resolve); });
 }
