@@ -113,7 +113,10 @@ export async function startOneOffTask(opts) {
     const { pid } = await callUnary(getClient('tasks'), 'start', { containerId: id });
     return { pid: Number(pid) || 0, ip: primaryIPv4FromCni(lease.ips) };
   } catch (err) {
-    await removeOneOffTask(id, { bridge: opts.bridge });
+    // The start's own error is the one to answer; a removal that fails is logged.
+    await removeOneOffTask(id, { bridge: opts.bridge }).catch((cleanupErr) => {
+      log()?.warn?.({ err: cleanupErr?.message || cleanupErr, task: id }, '[containerManager] removing what a failed one-off start made failed');
+    });
     throw err;
   }
 }
