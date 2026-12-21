@@ -31,6 +31,9 @@ import { runIsOn, runLength, runStateText, runStateTone } from './runText.js';
 /** The log stream's last frame says how the run ended: the divider the viewer shows for it. */
 const logEnd = (frame) => (frame?.type === 'end' ? `the run ended: ${runStateText({ state: 'ended', ...frame })}` : null);
 
+/** The command keys of the header's actions: their errors are one. */
+const HEADER_ACTIONS = ['stop', 'kill'];
+
 const STATE_PILL = {
   running: 'bg-status-running-soft text-status-running',
   failed: 'bg-status-stopped-soft text-status-stopped',
@@ -98,8 +101,21 @@ export default function RunPage({ runner, name }) {
   const tone = run ? runStateTone(run) : 'ended';
   const stopping = !!run?.stopRequestedAt;
 
+  /* The header's actions, Stop and Kill, share one error: the next of them clears it. */
+  const headerAction = (key, send, about) => {
+    for (const other of HEADER_ACTIONS) if (other !== key) act.dismiss(other);
+    act.run(send, { key, about });
+  };
+
   const moreItems = [[
-    { icon: Zap, label: 'Kill', danger: true, onClick: () => setConfirmKill(true), reason: on ? busy ?? undefined : 'the run has ended' },
+    {
+      icon: Zap,
+      label: 'Kill',
+      danger: true,
+      onClick: () => setConfirmKill(true),
+      reason: on ? busy ?? undefined : 'the run has ended',
+      busy: act.isBusy('kill'),
+    },
   ]];
 
   return (
@@ -116,7 +132,7 @@ export default function RunPage({ runner, name }) {
                 size="lg"
                 reason={busy ?? undefined}
                 busy={act.isBusy('stop') || stopping}
-                onClick={() => act.run(() => stopRun(runner, name), { key: 'stop', about: "Couldn't stop the run" })}
+                onClick={() => headerAction('stop', () => stopRun(runner, name), "Couldn't stop the run")}
               />
             )}
             {run && !on && runHasOutput(run) && <DownloadOutputLink run={run} size="lg" variant="neutral" />}
@@ -181,7 +197,7 @@ export default function RunPage({ runner, name }) {
         confirmLabel="Kill"
         onConfirm={() => {
           setConfirmKill(false);
-          act.run(() => killRun(runner, name), { key: 'kill', about: "Couldn't kill the run" });
+          headerAction('kill', () => killRun(runner, name), "Couldn't kill the run");
         }}
         onCancel={() => setConfirmKill(false)}
       >

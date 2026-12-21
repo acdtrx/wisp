@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, Loader2 } from 'lucide-react';
 
 import { usePopover } from '../../lib/popover.js';
 import IconButton from './IconButton.jsx';
@@ -9,9 +9,15 @@ import MenuItem from './MenuItem.jsx';
 /**
  * The "More" menu of a page's header: the actions that do not earn a button of their
  * own. `items` is a list of sections, each a list of `{ icon, label, onClick, reason?,
- * danger? }`; an item with a `reason` is shown disabled with it. Picking an item
- * closes the menu.
+ * danger?, busy? }`; an item with a `reason` is shown disabled with it. Picking an item
+ * closes the menu. While an item's command runs (`busy`, until the server answers) the
+ * menu's button shows it, off, and the item is off.
  */
+
+/** The spinner a busy item shows in place of its icon. */
+function Spinning(props) {
+  return <Loader2 {...props} className="animate-spin" />;
+}
 export default function MoreMenu({ items }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef(null);
@@ -19,6 +25,7 @@ export default function MoreMenu({ items }) {
   const close = useCallback(() => setOpen(false), []);
   const popStyle = usePopover(open, { anchorRef, popRef, onClose: close, align: 'end' });
   const sections = items.filter((section) => section.length > 0);
+  const busy = sections.some((section) => section.some((item) => item.busy));
 
   /* The menu by keyboard: the arrows move between the enabled items (wrapping), Home and
    * End go to the first and the last; Enter and Space are the items' own (buttons), and
@@ -46,6 +53,7 @@ export default function MoreMenu({ items }) {
         label="More"
         variant="neutral"
         size="lg"
+        busy={busy}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -62,13 +70,14 @@ export default function MoreMenu({ items }) {
           {sections.map((section, i) => (
             <Fragment key={section.map((item) => item.label).join('|')}>
               {i > 0 && <div className="my-1 border-t border-surface-border" role="separator" />}
-              {section.map(({ icon: Icon, label, onClick, reason, danger }) => (
+              {section.map(({ icon: Icon, label, onClick, reason, danger, busy: itemBusy }) => (
                 <MenuItem
                   key={label}
                   role="menuitem"
-                  icon={Icon}
+                  icon={itemBusy ? Spinning : Icon}
                   danger={danger}
                   reason={reason}
+                  disabled={!!itemBusy}
                   label={(
                     <>
                       <span className="block">{label}</span>
