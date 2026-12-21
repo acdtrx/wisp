@@ -227,3 +227,16 @@ test('a PATCH takes the settings it lists, never name or image, and network only
   assert.equal(again.statusCode, 202);
   assert.equal(calls.at(-1)[1].image, undefined);
 });
+
+test('a read token is refused a run\'s output and an image update, with SCOPE_INSUFFICIENT; an agent token gets them', async () => {
+  const before = calls.length;
+  const output = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output', headers: as(READ_TOKEN) });
+  assert.equal(output.statusCode, 403);
+  assert.equal(output.json().error, 'SCOPE_INSUFFICIENT');
+  const update = await app.inject({ method: 'POST', url: '/api/runners/hello/image-update', headers: as(READ_TOKEN), payload: {} });
+  assert.equal(update.statusCode, 403);
+  assert.equal(update.json().error, 'SCOPE_INSUFFICIENT');
+  assert.equal(calls.length, before, 'nothing ran for the read token');
+  const agentOutput = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output', headers: as(AGENT_TOKEN) });
+  assert.equal(agentOutput.statusCode, 200);
+});
