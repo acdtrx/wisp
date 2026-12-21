@@ -271,6 +271,23 @@ bound on a VM that did go off.
 
 ## Containers and apps
 
+**Two of a run's acceptance checks were never observed on a host.** That a run which was
+on is `interrupted` after a restart of the host needs a reboot of the test host; that a
+process killed for memory shows in `usage.oomKills` cannot happen on a host with swap
+while a run's memory limit leaves swap open, as a container's does. Both have unit tests
+only.
+
+**A run is not followed again when containerd is down at Wisp's start.** The runs are
+matched with their tasks once, at the start. With containerd down then, a run that was
+on, or one recorded `starting`, stays as recorded with nothing following it until the
+next restart of Wisp: it counts as on, cannot be stopped, and retention never removes
+it. Matching them when containerd connects, not at the start, would close it.
+
+**A stop in the moment a run turns `running` sends SIGTERM twice.** The stop asked
+during the launch is carried out when the task has started, and a stop that lands in
+that same moment sends its own and restarts the grace period. Both reach only the run's
+own task.
+
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
 interactive session: start a run with a project folder, open a shell in it. Left as a

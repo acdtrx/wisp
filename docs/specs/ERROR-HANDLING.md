@@ -291,7 +291,7 @@ Each code a client can receive, with its status.
 | `CONTAINER_MOUNT_SOURCE_WRONG_TYPE` | 422 | The mount's host source is not the expected file or directory |
 | `CONTAINER_MOUNT_SOURCE_UNSAFE` | 422 | The mount's host source resolves outside its storage |
 | `RUNNER_INPUT_INVALID` | 422 | The input is not a `.tar.gz` that can be read |
-| `RUNNER_INPUT_UNSAFE` | 422 | The input holds an entry with an absolute path, a path that leaves its folder, or a kind that is not allowed; the detail names it |
+| `RUNNER_INPUT_UNSAFE` | 422 | The input holds an entry with an absolute path, a path that leaves its folder, a kind that is not allowed, or a path or link target over 4096 bytes or with a segment over 255; the detail names it |
 | `RUNNER_INPUT_FOLDER_UNKNOWN` | 422 | The input holds an entry at its top level that is not one of the runner's folders; the detail names it |
 | `CONTAINER_MOUNT_FILE_TOO_LARGE` | 422 | The mount file exceeds the content cap |
 | `CONTAINER_MOUNT_FILE_NOT_UTF8` | 422 | The mount file is not UTF-8 text |

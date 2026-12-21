@@ -286,6 +286,10 @@ kept over the template's one in-memory bus).
   the `wisp` namespace. Each container is a veth port on a host bridge with its own LAN
   IP by DHCP; `container.json` is its record
   ([`specs/CONTAINERS.md`](specs/CONTAINERS.md)).
+- `runners` — runners and their runs, a consumer of containerManager: it starts each run
+  as a one-off task and owns everything else of it, the records (`runner.json`,
+  `run.json`), the run names, the host's pool of MAC addresses, the input and output
+  archives and the retention ([`specs/RUNNERS.md`](specs/RUNNERS.md)).
 - `containerApps` — the app recipe layer, a consumer of containerManager: it turns "a
   Jellyfin with these libraries" into containerManager calls. App identity lives in
   `container.json`'s `metadata`, which containerManager passes through untouched
@@ -316,9 +320,9 @@ kept over the template's one in-memory bus).
   containers or settings ([`specs/CERTIFICATES.md`](specs/CERTIFICATES.md)).
 - `mcp` — the MCP endpoint: tools over the same facades and glue as the routes, secrets
   masked ([`specs/MCP.md`](specs/MCP.md)).
-- App glue — the workload operations (`lib/vmOperations.js`, `lib/containerOperations.js`:
-  every command on a VM or a container, its lock and its follow-ups; the follow-ups in
-  `lib/workloadFollowUps.js`), auth and API tokens, settings, cloud-init, backups (the
+- App glue — the workload operations (`lib/vmOperations.js`, `lib/containerOperations.js`,
+  `lib/runnerOperations.js`: every command on a VM, a container or a runner, its lock and
+  its follow-ups; the follow-ups in `lib/workloadFollowUps.js`), auth and API tokens, settings, cloud-init, backups (the
   one orchestration `lib/workloadBackup.js`, scheduler, retention, destinations, the
   attempt status), the job store and its starter (`lib/jobs`: every job, whatever starts
   it), operation locks, the update checks' jobs and their hourly trigger
