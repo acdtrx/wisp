@@ -195,6 +195,10 @@ export async function ensureImage() {
   throw noContainerd();
 }
 
+export function assertContainerdConnected() {
+  throw noContainerd();
+}
+
 export async function startOneOffTask() {
   throw noContainerd();
 }

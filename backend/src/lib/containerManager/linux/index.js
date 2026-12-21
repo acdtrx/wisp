@@ -25,6 +25,7 @@ export {
   connect,
   disconnect,
   containerError,
+  assertContainerdConnected,
 } from './containerManagerConnection.js';
 
 export {

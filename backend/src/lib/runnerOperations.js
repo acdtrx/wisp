@@ -10,13 +10,15 @@
 import { rm, stat } from 'node:fs/promises';
 
 import { createAppError } from './appErrors.js';
-import { ensureImage, validateEnvPatch } from './containerManager/index.js';
+import { assertContainerdConnected, ensureImage, validateEnvPatch } from './containerManager/index.js';
 import { getDefaultContainerParentBridge } from './networking/index.js';
-import { startJob, titleForRunnerCreate } from './jobs/index.js';
+import { startJob, titleForRunnerCreate, titleForRunnerDelete } from './jobs/index.js';
+import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold } from './runnerOperationLock.js';
 import {
-  announceRunner, checkInputArchive, createRun, extractInputArchive, inputStagingPath, makeRunnerDir,
-  newRunnerRecord, normalizeEnv, normalizeFolders, readRunner, runnerDirExists, writeRunner,
+  announceRunner, checkInputArchive, createRun, endRunsOf, extractInputArchive, inputStagingPath, killRun,
+  makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
+  removeTree, runnerDir, runnerDirExists, stopRun, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -35,6 +37,7 @@ export function startRunnerCreateJob({ body, log }) {
     title: titleForRunnerCreate(name),
     subject: runnerSubject(name),
     check: async () => {
+      assertContainerdConnected();
       if (!body.image.trim()) throw createAppError('INVALID_CONTAINER_IMAGE_REF', 'Image reference is required');
       normalizeFolders(body.folders);
       normalizeEnv(body.env);
@@ -107,6 +110,7 @@ export async function startRunnerRun({ name, label, env, receive }) {
   let input = null;
   try {
     const runner = await readRunner(name);
+    assertContainerdConnected();
     let start = { label, env };
     if (receive) {
       stagingPath = inputStagingPath(name);
@@ -121,9 +125,59 @@ export async function startRunnerRun({ name, label, env, receive }) {
     }
     const run = await createRun(runner, { label: start.label, env: startEnv, input });
     stagingPath = null; // the run's launch has it now
+    removeRunsPastRetention(runner).catch((err) => {
+      processLog().warn({ err: err?.message || err, runner: name }, '[runners] applying the runner\'s keepRuns failed');
+    });
     return { name: run };
   } finally {
     if (stagingPath) await rm(stagingPath, { force: true });
     release();
   }
+}
+
+/**
+ * Stop a run (SIGTERM, then SIGKILL after the runner's grace), or with
+ * `kill` kill it now. Answers once the signal is sent; the end is in the
+ * run's record. RUNNER_RUN_NOT_ON once the run has ended.
+ * @param {{ name: string, run: string, kill?: boolean }} args
+ */
+export async function stopRunnerRun({ name, run, kill = false }) {
+  const release = acquireRunnerSharedHold(name);
+  try {
+    const runner = await readRunner(name);
+    await readRun(name, run);
+    assertContainerdConnected();
+    if (kill) await killRun(runner, run);
+    else await stopRun(runner, run);
+  } finally {
+    release();
+  }
+}
+
+/**
+ * Delete a runner as a job (kind `runner-delete`): every run of it that is
+ * on is killed and its end waited for, then its directory goes with every
+ * record, log and kept folder (RUNNERS.md, Deleting a runner). `done`:
+ * `{ name }`.
+ * @param {{ name: string, log: object }} args
+ */
+export function startRunnerDeleteJob({ name, log }) {
+  return startJob({
+    kind: JOB_KIND.RUNNER_DELETE,
+    title: titleForRunnerDelete(name),
+    subject: runnerSubject(name),
+    check: async () => {
+      await readRunner(name);
+      assertContainerdConnected();
+    },
+    log,
+    run: async (report) => {
+      report({ step: 'ending-runs', detail: 'Killing the runs that are on' });
+      await endRunsOf(name);
+      report({ step: 'removing', detail: 'Removing its runs, logs and output' });
+      await removeTree(runnerDir(name));
+      announceRunner(name);
+      return { name };
+    },
+  });
 }

@@ -10,11 +10,11 @@ import {
 import { createAppError } from '../lib/appErrors.js';
 import { stageFieldsThenFile } from '../lib/multipartUpload.js';
 import { watchRequestBody } from '../lib/requestBodyWatch.js';
-import { startRunnerCreateJob, startRunnerRun } from '../lib/runnerOperations.js';
+import { startRunnerCreateJob, startRunnerDeleteJob, startRunnerRun, stopRunnerRun } from '../lib/runnerOperations.js';
 import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
 import { openOnPurpose } from '../lib/schemaValidation.js';
 import { containerBridgeSchema, runNameSchema, runnerNameSchema } from '../lib/validation.js';
-import { jobAckSchema } from './schemas.js';
+import { jobAckSchema, noContentSchema } from './schemas.js';
 
 /* ── Schemas ──────────────────────────────────────────────────────────── */
 
@@ -284,6 +284,25 @@ export default async function runnerRoutes(fastify) {
       }
     },
   });
+
+  // A job: the runs that are on are killed, then everything of the runner goes.
+  fastify.delete('/runners/:name', {
+    config: { auth: 'admin' },
+    schema: { params: nameParams, response: { 202: jobAckSchema } },
+    handler: async (request, reply) => reply.code(202).send(await startRunnerDeleteJob({ name: request.params.name, log: request.log })),
+  });
+
+  // Answered once the signal is sent; the end is in the run's record.
+  for (const [action, kill] of [['stop', false], ['kill', true]]) {
+    fastify.post(`/runners/:name/runs/:run/${action}`, {
+      config: { auth: 'agent' },
+      schema: { params: runParams, response: { 204: noContentSchema } },
+      handler: async (request, reply) => {
+        await stopRunnerRun({ name: request.params.name, run: request.params.run, kill });
+        return reply.code(204).send();
+      },
+    });
+  }
 
   fastify.get('/runners/:name/runs/:run', {
     config: { auth: 'read' },

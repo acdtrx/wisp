@@ -41,6 +41,7 @@ export const createContainer = impl.createContainer;
 export const deleteContainer = impl.deleteContainer;
 export const pullImage = impl.pullImage;
 export const ensureImage = impl.ensureImage;
+export const assertContainerdConnected = impl.assertContainerdConnected;
 export const renameContainer = impl.renameContainer;
 
 export const createContainerBackup = impl.createContainerBackup;

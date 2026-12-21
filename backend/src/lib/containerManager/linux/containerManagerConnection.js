@@ -401,6 +401,11 @@ export function disconnect() {
   containerdDisconnected.emit();
 }
 
+/** Throws NO_CONTAINERD unless Wisp is connected to containerd: a command answers it before it starts anything. */
+export function assertContainerdConnected() {
+  if (!containerState.connected) throw containerError('NO_CONTAINERD', 'Not connected to containerd');
+}
+
 export function getClient(name) {
   if (!containerState.clients?.[name]) {
     throw containerError('NO_CONTAINERD', 'Not connected to containerd');

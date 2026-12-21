@@ -46,7 +46,10 @@ const record = (name) => async (...args) => {
   return { name: 'brave-otter' };
 };
 mock.module(new URL('../lib/runnerOperations.js', import.meta.url).href, {
-  exports: { startRunnerCreateJob: record('startRunnerCreateJob'), startRunnerRun: record('startRunnerRun') },
+  exports: {
+    startRunnerCreateJob: record('startRunnerCreateJob'), startRunnerRun: record('startRunnerRun'),
+    startRunnerDeleteJob: record('startRunnerDeleteJob'), stopRunnerRun: record('stopRunnerRun'),
+  },
 });
 
 const RUN = {
@@ -184,4 +187,20 @@ test('a multipart start refuses a part after the file, an unknown part, two file
     assert.equal(res.json().error, code, JSON.stringify(parts).slice(0, 80));
   }
   assert.equal(received.length, 0);
+});
+
+test('a stop and a kill take an agent token; a delete, an admin one', async () => {
+  for (const [action, kill] of [['stop', false], ['kill', true]]) {
+    const url = `/api/runners/hello/runs/brave-otter/${action}`;
+    assert.equal((await app.inject({ method: 'POST', url, headers: as(READ_TOKEN) })).statusCode, 403);
+    const res = await app.inject({ method: 'POST', url, headers: as(AGENT_TOKEN) });
+    assert.equal(res.statusCode, 204);
+    assert.deepEqual(calls.at(-1), ['stopRunnerRun', { name: 'hello', run: 'brave-otter', kill }]);
+  }
+  const refused = await app.inject({ method: 'DELETE', url: '/api/runners/hello', headers: as(AGENT_TOKEN) });
+  assert.equal(refused.statusCode, 403);
+  assert.equal(refused.json().error, 'SCOPE_INSUFFICIENT');
+  const deleted = await app.inject({ method: 'DELETE', url: '/api/runners/hello', headers: as(ADMIN_TOKEN) });
+  assert.equal(deleted.statusCode, 202);
+  assert.equal(calls.at(-1)[0], 'startRunnerDeleteJob');
 });

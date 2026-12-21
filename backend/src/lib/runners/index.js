@@ -6,7 +6,7 @@
 export { subscribeRunnersChange, subscribeRunnerChange, announceRunner } from './runnerEvents.js';
 export { isRunnerName, isRunName } from './runnerNames.js';
 export {
-  readRunner, writeRunner, makeRunnerDir, runnerDirExists, inputStagingPath,
+  readRunner, readRun, writeRunner, makeRunnerDir, runnerDirExists, inputStagingPath, runnerDir, removeTree,
 } from './runnerStore.js';
 export { checkInputArchive, extractInputArchive } from './runInput.js';
 export { openRunOutput } from './runOutput.js';
@@ -15,6 +15,7 @@ export { listRunners, getRunnerDetail, getRunDetail } from './runnerViews.js';
 export {
   createRun, stopRun, killRun, endRunsOf, detachRuns,
 } from './runLifecycle.js';
+export { removeRunsPastRetention } from './runRetention.js';
 export { reconcileRunsAtBoot } from './runnerBoot.js';
 export {
   RUN_LOG_HISTORY_LINES, readRunLogTail, readRunLogHistory, followRunLog, runLogReadStream,

@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/acdtrx/wisp/cli/internal/api"
 	"github.com/acdtrx/wisp/cli/internal/foldertar"
@@ -506,35 +507,98 @@ type runLogEvent struct {
 	ExitCode *int     `json:"exitCode"`
 }
 
+// A follow that loses its stream before the run's end (a restart of the
+// Wisp ends every stream) follows it again: every followRetryEvery, until
+// followReconnectFor has passed without a stream.
+var (
+	followRetryEvery   = time.Second
+	followReconnectFor = 2 * time.Minute
+)
+
+// historyKept is how many printed lines a follow keeps, to find where it
+// was in the history a new stream sends: the Wisp sends its last 500.
+const historyKept = 500
+
+// newLines is what of history follows the lines printed already: after the
+// longest start of history that ends what was printed. With nothing in
+// common, all of it is new.
+func newLines(printed, history []string) []string {
+	for j := min(len(history), len(printed)); j > 0; j-- {
+		match := true
+		for i := 0; i < j; i++ {
+			if history[i] != printed[len(printed)-j+i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return history[j:]
+		}
+	}
+	return history
+}
+
 // followRun prints a run's log as it comes to w (all of the history, or
 // the last `lines` of it), and answers once the stream has said the run
-// ended. With follow false it ends after the history.
-func followRun(ctx context.Context, client *api.Client, runner, run string, w func(string), lines int, follow bool) (bool, error) {
-	ended := false
-	err := client.Stream(ctx, runnerPath(runner, "runs", run, "logs"), nil, func(data []byte) (bool, error) {
-		var e runLogEvent
-		if err := json.Unmarshal(data, &e); err != nil {
-			return false, fmt.Errorf("read the log stream: %w", err)
+// ended. With follow false it ends after the history. A stream lost before
+// the end is opened again, notice saying so, and goes on from the line it
+// had reached.
+func followRun(ctx context.Context, client *api.Client, runner, run string, w func(string), notice func(string), lines int, follow bool) (bool, error) {
+	var printed []string
+	out := func(line string) {
+		w(line)
+		printed = append(printed, line)
+		if len(printed) > 2*historyKept {
+			printed = append([]string(nil), printed[len(printed)-historyKept:]...)
 		}
-		switch e.Type {
-		case "history":
-			from := 0
-			if lines > 0 {
-				from = max(len(e.Lines)-lines, 0)
+	}
+	first := true
+	lostAt := time.Time{}
+	for {
+		ended := false
+		err := client.Stream(ctx, runnerPath(runner, "runs", run, "logs"), nil, func(data []byte) (bool, error) {
+			var e runLogEvent
+			if err := json.Unmarshal(data, &e); err != nil {
+				return false, fmt.Errorf("read the log stream: %w", err)
 			}
-			for _, line := range e.Lines[from:] {
-				w(line)
+			switch e.Type {
+			case "history":
+				history := e.Lines
+				if first && lines > 0 {
+					history = history[max(len(history)-lines, 0):]
+				} else if !first {
+					history = newLines(printed, history)
+				}
+				first = false
+				lostAt = time.Time{}
+				for _, line := range history {
+					out(line)
+				}
+				return !follow, nil
+			case "line":
+				out(e.Line)
+			case "end":
+				ended = true
+				return true, nil
 			}
-			return !follow, nil
-		case "line":
-			w(e.Line)
-		case "end":
-			ended = true
-			return true, nil
+			return false, nil
+		})
+		var refused *api.Error
+		if ended || !follow || err == nil || ctx.Err() != nil || errors.As(err, &refused) {
+			return ended, err
 		}
-		return false, nil
-	})
-	return ended, err
+		if lostAt.IsZero() {
+			lostAt = time.Now()
+			notice("the Wisp ended the log stream before the run's end: following it again")
+		} else if time.Since(lostAt) > followReconnectFor {
+			return false, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(followRetryEvery):
+		}
+	}
 }
 
 // runInput reads --folder <name>=<path> and --input: the writer of the
@@ -656,13 +720,14 @@ func runRunnersRun(ctx context.Context, c *call) error {
 	if follow {
 		out = func(s string) { fmt.Fprintln(logOut, s) }
 	}
-	ended, err := followRun(ctx, client, name, started.Name, out, 0, true)
+	notice := func(s string) { fmt.Fprintln(c.env.Stderr, s) }
+	ended, err := followRun(ctx, client, name, started.Name, out, notice, 0, true)
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("stopped waiting: the run %s goes on (\"wisp runners show %s %s\" tells how it is)", started.Name, name, started.Name)
 		}
-		if errors.Is(err, api.ErrStreamEnded) && !ended {
-			return fmt.Errorf("the Wisp ended the log stream before the run's end: \"wisp runners logs %s %s --follow\" follows it again", name, started.Name)
+		if !ended {
+			return fmt.Errorf("lost the log stream before the run's end (%w): \"wisp runners show %s %s\" tells how it is", err, name, started.Name)
 		}
 		return err
 	}
@@ -707,12 +772,13 @@ func runRunnersLogs(ctx context.Context, c *call) error {
 	}
 	runner, run := c.args[0], c.args[1]
 	out := func(s string) { fmt.Fprintln(c.env.Stdout, s) }
-	ended, err := followRun(ctx, client, runner, run, out, lines, follow)
+	notice := func(s string) { fmt.Fprintln(c.env.Stderr, s) }
+	ended, err := followRun(ctx, client, runner, run, out, notice, lines, follow)
 	if follow && err != nil && ctx.Err() != nil {
 		return nil // interrupted: how a follow ends
 	}
-	if follow && errors.Is(err, api.ErrStreamEnded) && !ended {
-		return fmt.Errorf("the Wisp ended the log stream before the run's end: run the command again to follow it")
+	if follow && err != nil && !ended {
+		return fmt.Errorf("lost the log stream before the run's end: %w", err)
 	}
 	return err
 }
@@ -761,5 +827,26 @@ func runRunnersOutput(ctx context.Context, c *call) error {
 		return err
 	}
 	fmt.Fprintf(c.env.Stdout, "Saved the output of %s to %s (%s).\n", run, to, bytesText(float64(n)))
+	return nil
+}
+
+func runRunnersStop(ctx context.Context, c *call) error {
+	runner, run := c.args[0], c.args[1]
+	client, err := c.client()
+	if err != nil {
+		return err
+	}
+	action := "stop"
+	if c.switches["kill"] {
+		action = "kill"
+	}
+	if _, err := client.Send(ctx, http.MethodPost, runnerPath(runner, "runs", run, action), nil); err != nil {
+		return err
+	}
+	if action == "kill" {
+		fmt.Fprintf(c.env.Stdout, "Killed %s: \"wisp runners show %s %s\" says when it has ended.\n", run, runner, run)
+	} else {
+		fmt.Fprintf(c.env.Stdout, "Asked %s to stop: \"wisp runners show %s %s\" says when it has ended.\n", run, runner, run)
+	}
 	return nil
 }

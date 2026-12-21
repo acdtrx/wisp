@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const helloRunner = `{"name":"hello","image":"docker.io/library/busybox:latest","imageDigest":"sha256:abc","command":["sh","-c","echo hi; exit 3"],
@@ -236,5 +238,71 @@ func TestRunnersOutputSavesTheArchiveOrWritesItToStandardOutput(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Errorf("a refused fetch left a file: %v", entries)
+	}
+}
+
+func TestAFollowLostBeforeTheEndFollowsAgainFromWhereItWas(t *testing.T) {
+	retry := followRetryEvery
+	followRetryEvery = 10 * time.Millisecond
+	t.Cleanup(func() { followRetryEvery = retry })
+	f, r := readWisp(t)
+	var streams atomic.Int32
+	f.routes["GET /api/runners/build/runs/brave-otter/logs"] = func(w http.ResponseWriter, req *http.Request) {
+		n := streams.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch n {
+		case 1:
+			sseWrite(w, `{"type":"history","lines":["one"]}`, `{"type":"line","line":"two"}`)
+			// The Wisp restarts: the stream ends with no end.
+		case 2:
+			panic(http.ErrAbortHandler) // the Wisp is down: the connection drops with no answer
+		default:
+			sseWrite(w, `{"type":"history","lines":["one","two","three"]}`, `{"type":"line","line":"four"}`,
+				`{"type":"end","outcome":"exited","exitCode":0}`)
+			<-req.Context().Done()
+		}
+	}
+	r.do("runners", "logs", "build", "brave-otter", "--follow").wantCode(0)
+	if r.stdout.String() != "one\ntwo\nthree\nfour\n" || streams.Load() != 3 {
+		t.Fatalf("%d streams, stdout %q", streams.Load(), r.stdout.String())
+	}
+	if !strings.Contains(r.stderr.String(), "following it again") {
+		t.Errorf("stderr %q", r.stderr.String())
+	}
+}
+
+func TestNewLinesAreWhatFollowsThePrintedOnes(t *testing.T) {
+	for _, tc := range []struct{ printed, history, want []string }{
+		{nil, []string{"a", "b"}, []string{"a", "b"}},
+		{[]string{"a", "b"}, []string{"a", "b", "c"}, []string{"c"}},
+		{[]string{"x", "a", "b"}, []string{"b", "c"}, []string{"c"}},
+		{[]string{"a", "b"}, []string{"a", "b"}, []string{}},
+		{[]string{"a"}, []string{"c", "d"}, []string{"c", "d"}},
+	} {
+		got := newLines(tc.printed, tc.history)
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("newLines(%v, %v) = %v, want %v", tc.printed, tc.history, got, tc.want)
+		}
+	}
+}
+
+func TestRunnersStopAndKill(t *testing.T) {
+	a, r := newAgentWisp(t)
+	a.answers("POST /api/runners/build/runs/brave-otter/stop", 204)
+	a.answers("POST /api/runners/build/runs/brave-otter/kill", 204)
+	a.routes["POST /api/runners/build/runs/old-fox/stop"] = func(w http.ResponseWriter, _ *http.Request) {
+		refuse(w, 409, "RUNNER_RUN_NOT_ON", `Run "old-fox" of "build" has ended`)
+	}
+	r.do("runners", "stop", "build", "brave-otter").wantCode(0)
+	if !strings.HasPrefix(r.stdout.String(), "Asked brave-otter to stop") {
+		t.Fatalf("stdout %q", r.stdout.String())
+	}
+	r.do("runners", "stop", "build", "brave-otter", "--kill").wantCode(0)
+	if !strings.HasPrefix(r.stdout.String(), "Killed brave-otter") {
+		t.Fatalf("stdout %q", r.stdout.String())
+	}
+	r.do("runners", "stop", "build", "old-fox").wantCode(1)
+	if !strings.Contains(r.stderr.String(), "RUNNER_RUN_NOT_ON") {
+		t.Fatalf("stderr %q", r.stderr.String())
 	}
 }

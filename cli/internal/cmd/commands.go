@@ -494,6 +494,18 @@ func commandTable() []*command {
 			run:     runRunnersLogs,
 		},
 		{
+			Path: "runners stop", Usage: "<name> <run>", MinArgs: 2, MaxArgs: 2,
+			Summary: "Stop a run, or kill it",
+			About: "Asks the run to stop and ends at once: the run gets SIGTERM, then SIGKILL once the\n" +
+				"runner's stop grace has passed if it is still on. --kill sends SIGKILL now, also to a run\n" +
+				"a stop is waiting on. The run's record says when it has ended, and how.",
+			Flags: []flagDef{
+				{Name: "kill", Usage: "Kill the run now, with SIGKILL."},
+			},
+			Example: "wisp runners stop build brave-otter\nwisp runners stop build brave-otter --kill",
+			run:     runRunnersStop,
+		},
+		{
 			Path: "runners output", Usage: "<name> <run>", MinArgs: 2, MaxArgs: 2,
 			Summary: "Save a run's output",
 			About: "Saves the output of a run that has ended, its kept folders each under its name, as\n" +
