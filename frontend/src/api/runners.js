@@ -1,4 +1,5 @@
 import { api } from './client.js';
+import { postMultipartFile } from './upload.js';
 
 /*
  * The runner routes (docs/specs/API-RUNNERS.md). The list is the `runners` topic; a
@@ -30,3 +31,38 @@ export function updateRunnerImage(name, image) {
 export function deleteRunner(name) {
   return api(runnerPath(name), { method: 'DELETE' });
 }
+
+const runPath = (name, run) => `${runnerPath(name)}/runs/${encodeURIComponent(run)}`;
+
+/**
+ * Start a run (`POST …/runs`): JSON without an input, multipart with one, its text
+ * parts before the file. `onProgress` gets how much of the input is sent (0–100).
+ * Answers `{ name }`, the run's.
+ */
+export function startRun(name, { label, env, input }, { onProgress } = {}) {
+  if (!input) return api(`${runnerPath(name)}/runs`, { method: 'POST', body: { label, env } });
+  const fields = {};
+  if (label !== undefined) fields.label = label;
+  if (env !== undefined) fields.env = JSON.stringify(env);
+  return postMultipartFile(`${runnerPath(name)}/runs`, input, { fields, onProgress });
+}
+
+export function getRun(name, run, { signal } = {}) {
+  return api(runPath(name, run), { signal });
+}
+
+/** SIGTERM, then SIGKILL after the run's grace period: answers once the signal is sent. */
+export async function stopRun(name, run) {
+  await api(`${runPath(name, run)}/stop`, { method: 'POST' });
+}
+
+/** SIGKILL, now. */
+export async function killRun(name, run) {
+  await api(`${runPath(name, run)}/kill`, { method: 'POST' });
+}
+
+/** The run's live figures, a scoped stream that ends with the run. */
+export const runStatsUrl = (name, run, intervalMs) => `${runPath(name, run)}/stats?intervalMs=${intervalMs}`;
+
+/** The output, the kept folders as one `.tar.gz`, as a download. */
+export const runOutputUrl = (name, run) => `${runPath(name, run)}/output`;

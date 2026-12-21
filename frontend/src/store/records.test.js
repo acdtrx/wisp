@@ -18,6 +18,7 @@ test('every kind named by a workload can be gone, by its subject\'s own not-foun
     [RECORD.CONTAINER_RUNS]: ['CONTAINER_NOT_FOUND'],
     [RECORD.MOUNT_FILE_CONTENT]: ['CONTAINER_MOUNT_NOT_FOUND', 'CONTAINER_NOT_FOUND'],
     [RECORD.RUNNER]: ['RUNNER_NOT_FOUND'],
+    [RECORD.RUN]: ['RUNNER_RUN_NOT_FOUND', 'RUNNER_NOT_FOUND'],
   });
   for (const [name, kind] of Object.entries(RECORD_KINDS)) {
     if (kind.goneCodes) assert.ok(!kind.singleton, `${name}: a singleton is never gone`);

@@ -22,6 +22,7 @@ import {
   setupNetwork, teardownNetwork, resolveContainerResolvConf, primaryIPv4FromCni,
 } from './containerManagerNetwork.js';
 import { getTaskState, normalizeTaskStatus } from './containerManagerLifecycle.js';
+import { getContainerStats } from './containerManagerStats.js';
 import { RUNTIME_NAME } from './containerManagerCreate.js';
 import { getContainerNetnsPath, getContainersPath } from './containerPaths.js';
 
@@ -235,6 +236,16 @@ export async function readOneOffTaskUsage(id) {
     memoryPeakBytes: Number(data.memory?.maxUsage ?? 0),
     oomKills: Number(data.memoryEvents?.oomKill ?? 0),
   };
+}
+
+/**
+ * A running task's live figures, sampled as a container's are (its CPU from the
+ * last sample's): `{ cpuPercent, memoryUsageMiB, uptime }`, each null when the
+ * task is not running.
+ */
+export async function readOneOffTaskStats(id) {
+  const { cpuPercent, memoryUsageMiB, uptime } = await getContainerStats(id);
+  return { cpuPercent, memoryUsageMiB, uptime };
 }
 
 /** Run one removal step; "already gone" is done, any other failure is logged and the removal goes on. */

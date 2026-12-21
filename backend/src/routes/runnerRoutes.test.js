@@ -4,7 +4,8 @@
  * --experimental-test-module-mocks), a `read` token reads runners, a run's
  * record and its log and is refused a start; an `agent` token starts a run and
  * creates a runner, but not with a bridge of its choice; names that break
- * their rules are refused before anything runs.
+ * their rules are refused before anything runs. A run's stats stream ends with
+ * the run.
  */
 import { after, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +18,7 @@ import { Readable } from 'node:stream';
 import Fastify from 'fastify';
 
 import { JOB_KIND } from '../../../shared/wireNames.js';
+import { createAppError } from '../lib/appErrors.js';
 
 const READ_TOKEN = 'wisp_read_runner-test-read-token';
 const AGENT_TOKEN = 'wisp_agent_runner-test-agent-token';
@@ -60,8 +62,17 @@ const RUN = {
   folders: [], env: { A: 'b' }, input: null, network: { interface: 'br0', mac: '0a:00:00:00:00:01', ip: '10.0.0.5', ip6: null },
   mdnsHostname: null, usage: { cpuSeconds: 0.01, memoryPeakBytes: 1000, oomKills: 0 }, outputFetchedAt: null,
 };
+/** What each stats sample answers, in turn (the last one again once they run out). */
+let samples = [];
+let sampled = 0;
 mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
   exports: {
+    sampleRunStats: async () => {
+      const sample = samples[Math.min(sampled, samples.length - 1)];
+      sampled += 1;
+      if (sample instanceof Error) throw sample;
+      return sample;
+    },
     listRunners: async () => [{ name: 'hello', type: 'runner', image: RUN.image, iconId: null, runsOn: 0, lastRun: null }],
     getRunnerDetail: async () => { throw Object.assign(new Error('unused'), { code: 'INTERNAL_ERROR' }); },
     getRunDetail: async () => ({ ...RUN, runner: 'hello', logSizeBytes: 3 }),
@@ -72,6 +83,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     assertNoRunnerUsesImage: async () => {},
     readRunLogTail: async () => [],
     listRunnersForOverview: async () => [],
+    countRunsOn: async () => 0,
     subscribeRunnersChange: () => () => {},
     subscribeRunnerChange: () => () => {},
   },
@@ -239,4 +251,38 @@ test('a read token is refused a run\'s output and an image update, with SCOPE_IN
   assert.equal(calls.length, before, 'nothing ran for the read token');
   const agentOutput = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output', headers: as(AGENT_TOKEN) });
   assert.equal(agentOutput.statusCode, 200);
+});
+
+const stat = (state, figures = null) => ({
+  state, cpuPercent: figures, memoryUsageMiB: figures, memoryLimitMiB: 256, uptime: figures,
+});
+const events = (body) => body.split('\n\n').filter((e) => e.startsWith('data: ')).map((e) => JSON.parse(e.slice(6)));
+
+test('a run\'s stats stream sends its figures each interval, and ends after one event with the state ended', async () => {
+  samples = [stat('running', 5), stat('ended')];
+  sampled = 0;
+  const res = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/stats?intervalMs=2000', headers: as(READ_TOKEN) });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(events(res.body), [stat('running', 5), stat('ended')]);
+  assert.equal(sampled, 2);
+});
+
+test('a stats stream opened on an ended run sends one event and ends; one whose run goes ends with its error', async () => {
+  samples = [stat('ended')];
+  sampled = 0;
+  const ended = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/stats', headers: as(READ_TOKEN) });
+  assert.deepEqual(events(ended.body), [stat('ended')]);
+  samples = [createAppError('RUNNER_RUN_NOT_FOUND', 'Runner "hello" holds no run "brave-otter"')];
+  sampled = 0;
+  const gone = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/stats', headers: as(READ_TOKEN) });
+  assert.equal(events(gone.body)[0].error, 'RUNNER_RUN_NOT_FOUND');
+  assert.equal(sampled, 1);
+});
+
+test('a stats interval outside 2000–60000 ms is refused before the stream opens', async () => {
+  for (const intervalMs of [1999, 60001]) {
+    const res = await app.inject({ method: 'GET', url: `/api/runners/hello/runs/brave-otter/stats?intervalMs=${intervalMs}`, headers: as(READ_TOKEN) });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error, 'VALIDATION_FAILED');
+  }
 });

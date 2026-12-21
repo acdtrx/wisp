@@ -1,7 +1,11 @@
 import * as runnerApi from '../api/runners.js';
 import { TOPIC } from '../../../shared/wireNames.js';
 import { RECORD } from './records.js';
+import { createStreamStore, streamSource } from './streamStore.js';
 import { createWorkloadStore } from './workloadStore.js';
+
+/** How often a run's stats stream samples. */
+const RUN_STATS_INTERVAL_MS = 3000;
 
 const runners = createWorkloadStore({
   listTopic: TOPIC.RUNNERS,
@@ -22,3 +26,11 @@ export const useRunnerStore = runners.useStore;
 
 /** Runner `name` as its page shows it: its record, with the list's live fields over it. */
 export const useRunner = runners.useWorkload;
+
+/** The figures of the run a page shows, from its scoped stream, which ends with the run
+ *  (`connect(runner, run)`). */
+export const useRunStatsStore = createStreamStore({
+  source: streamSource((runner, run) => runnerApi.runStatsUrl(runner, run, RUN_STATS_INTERVAL_MS), {
+    endsAt: (frame) => frame?.state === 'ended',
+  }),
+});

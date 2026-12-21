@@ -104,6 +104,7 @@ export const getOneOffTask = impl.getOneOffTask;
 export const waitForOneOffTask = impl.waitForOneOffTask;
 export const signalOneOffTask = impl.signalOneOffTask;
 export const readOneOffTaskUsage = impl.readOneOffTaskUsage;
+export const readOneOffTaskStats = impl.readOneOffTaskStats;
 export const removeOneOffTask = impl.removeOneOffTask;
 export const listOneOffTasks = impl.listOneOffTasks;
 export const listStrayOneOffNetns = impl.listStrayOneOffNetns;

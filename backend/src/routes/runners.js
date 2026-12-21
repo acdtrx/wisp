@@ -1,11 +1,12 @@
 /**
  * Runner API routes (docs/specs/API-RUNNERS.md): the list and a runner's
  * record, the commands on a runner (each one of lib/runnerOperations.js),
- * and its runs — a start, a run's record, its log stream and its log.
+ * and its runs — a start, a run's record, its log stream, its log and its
+ * live figures.
  */
 import {
   listRunners, getRunnerDetail, getRunDetail,
-  readRunLogHistory, followRunLog, runLogReadStream, openRunOutput,
+  readRunLogHistory, followRunLog, runLogReadStream, openRunOutput, sampleRunStats,
 } from '../lib/runners/index.js';
 import { createAppError } from '../lib/appErrors.js';
 import { stageFieldsThenFile } from '../lib/multipartUpload.js';
@@ -401,6 +402,52 @@ export default async function runnerRoutes(fastify) {
         },
       });
       onSSEClose(reply, () => handle.stop());
+    },
+  });
+
+  // The run's figures, a container's with the same interval; the stream ends with the run.
+  fastify.get('/runners/:name/runs/:run/stats', {
+    config: { auth: 'read', answers: 'sse' },
+    schema: {
+      params: runParams,
+      querystring: {
+        type: 'object',
+        properties: { intervalMs: { type: 'integer', minimum: 2000, maximum: 60000, default: 3000 } },
+        additionalProperties: false,
+      },
+    },
+    handler: async (request, reply) => {
+      const { name, run } = request.params;
+      await getRunDetail(name, run);
+      setupSSE(reply);
+      let ended = false;
+      let timer = null;
+      const end = () => {
+        ended = true;
+        clearInterval(timer);
+        reply.raw.end();
+      };
+      const send = async () => {
+        let stats;
+        try {
+          stats = await sampleRunStats(name, run);
+        } catch (err) {
+          if (ended) return;
+          writeSSEError(reply.raw, err);
+          // A run removed by its retention, or its runner deleted: nothing is left to follow.
+          if (err?.code === 'RUNNER_RUN_NOT_FOUND' || err?.code === 'RUNNER_NOT_FOUND') end();
+          return;
+        }
+        if (ended) return;
+        reply.raw.write(`data: ${JSON.stringify(stats)}\n\n`);
+        if (stats.state === 'ended') end();
+      };
+      await send();
+      if (!ended) timer = setInterval(send, request.query.intervalMs);
+      onSSEClose(reply, () => {
+        ended = true;
+        clearInterval(timer);
+      });
     },
   });
 

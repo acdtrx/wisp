@@ -223,6 +223,10 @@ export async function readOneOffTaskUsage() {
   throw noContainerd();
 }
 
+export async function readOneOffTaskStats() {
+  throw noContainerd();
+}
+
 export async function removeOneOffTask() {
   throw noContainerd();
 }

@@ -41,6 +41,8 @@ export default function App() {
         <Route path="container/:name" element={<ContainerRoute />} />
         <Route path="container/:name/:tab" element={<ContainerRoute />} />
         <Route path="runner/:name" element={<RunnerRoute />} />
+        <Route path="runner/:name/run/:run" element={<RunnerRoute />} />
+        <Route path="runner/:name/run/:run/:tab" element={<RunnerRoute />} />
         <Route path="create/vm" element={<CreateVMPanel />} />
         <Route
           path="create/container"

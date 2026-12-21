@@ -63,6 +63,7 @@
     },
     "runningVMs": 3,
     "runningContainers": 2,
+    "runningRuns": 1,
     "pendingUpdates": 4,
     "updatesLastChecked": "2026-11-27T12:00:00.000Z",
     "updateOperationInProgress": false,

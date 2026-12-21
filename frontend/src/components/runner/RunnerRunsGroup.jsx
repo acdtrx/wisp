@@ -1,39 +1,28 @@
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Square } from 'lucide-react';
 
+import { stopRun } from '../../api/runners.js';
+import { useNow } from '../../hooks/useNow.js';
 import { formatLanIpHost, formatRelativeTime } from '../../utils/formatters.js';
 import Card from '../shared/Card.jsx';
 import {
-  DataTable, DataTableScroll, DataTableTd, DataTableTh, dataTableEmptyCellClass, dataTableHeadRowClass,
+  DataTable, DataTableRowActions, DataTableScroll, DataTableTd, DataTableTh, dataTableEmptyCellClass, dataTableHeadRowClass,
   dataTableInteractiveRowClass,
 } from '../shared/DataTableChrome.jsx';
-import { runIsOn, runLength, runStateText, runStateTone } from './runText.js';
-
-const RUN_TONE_CLASS = {
-  running: 'text-status-running',
-  failed: 'text-status-stopped',
-  ended: 'text-text-secondary',
-};
-
-/** The time now, a second at a time while `ticking`: the length of a run that is on. */
-function useNow(ticking) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [ticking]);
-  return now;
-}
+import IconButton from '../shared/IconButton.jsx';
+import { DownloadOutputLink } from './RunGroups.jsx';
+import { RUN_TONE_CLASS, runIsOn, runLength, runStateText, runStateTone } from './runText.js';
 
 const runPath = (runner, run) => `/runner/${encodeURIComponent(runner)}/run/${encodeURIComponent(run)}`;
 
 /**
  * Every run the runner holds, newest first (UI-RUNNER.md, Runs): its name and label,
  * its state or outcome, when it started, how long it lasted and its address while it is
- * on. A row opens the run's page.
+ * on. A row opens the run's page; its icons are Stop for a run that is on, Download
+ * output for an ended run with a kept folder (`act`, the page's command, holds a stop's
+ * error).
  */
-export default function RunnerRunsGroup({ config }) {
+export default function RunnerRunsGroup({ config, act }) {
   const navigate = useNavigate();
   const runs = config.runs ?? [];
   const now = useNow(runs.some(runIsOn));
@@ -49,11 +38,12 @@ export default function RunnerRunsGroup({ config }) {
               <DataTableTh>Started</DataTableTh>
               <DataTableTh>Lasted</DataTableTh>
               <DataTableTh>Address</DataTableTh>
+              <DataTableTh><span className="sr-only">Actions</span></DataTableTh>
             </tr>
           </thead>
           <tbody>
             {runs.length === 0 && (
-              <tr><td colSpan={5} className={`${dataTableEmptyCellClass} text-text-muted`}>No run yet. Run starts one.</td></tr>
+              <tr><td colSpan={6} className={`${dataTableEmptyCellClass} text-text-muted`}>No run yet. Run starts one.</td></tr>
             )}
             {runs.map((run) => (
               <tr
@@ -75,6 +65,23 @@ export default function RunnerRunsGroup({ config }) {
                 <DataTableTd className="whitespace-nowrap" title={run.startedAt}>{formatRelativeTime(run.startedAt)}</DataTableTd>
                 <DataTableTd className="whitespace-nowrap tabular-nums">{runLength(run, now) ?? '—'}</DataTableTd>
                 <DataTableTd className="whitespace-nowrap font-mono text-[13px]">{runIsOn(run) && run.ip ? formatLanIpHost(run.ip) : '—'}</DataTableTd>
+                <DataTableTd align="right" onClick={(e) => e.stopPropagation()}>
+                  <DataTableRowActions forceVisible={act.isBusy(`stop:${run.name}`)}>
+                    {runIsOn(run) && (
+                      <IconButton
+                        icon={Square}
+                        size="sm"
+                        variant="danger"
+                        label={run.stopRequestedAt ? `Stopping ${run.name}` : `Stop ${run.name}`}
+                        busy={act.isBusy(`stop:${run.name}`) || !!run.stopRequestedAt}
+                        onClick={() => act.run(() => stopRun(config.name, run.name), {
+                          key: `stop:${run.name}`, about: `Couldn't stop ${run.name}`,
+                        })}
+                      />
+                    )}
+                    {!runIsOn(run) && run.hasOutput && <DownloadOutputLink run={{ ...run, runner: config.name }} size="sm" />}
+                  </DataTableRowActions>
+                </DataTableTd>
               </tr>
             ))}
           </tbody>

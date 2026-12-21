@@ -12,13 +12,16 @@ const REPLY_TIMEOUT_MS = API_TIMEOUT_MS;
 
 /**
  * POST a single file as multipart field `file` with optional upload progress (0–100).
- * Parses JSON success body; fails with an ApiError, as `api()` does.
+ * `fields`, text parts, come before the file, in their order: a route that reads its
+ * fields first has them before the file arrives. Parses JSON success body; fails with
+ * an ApiError, as `api()` does.
  */
 export function postMultipartFile(url, file, options = {}) {
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : undefined;
 
   return new Promise((resolve, reject) => {
     const formData = new FormData();
+    for (const [name, value] of Object.entries(options.fields ?? {})) formData.append(name, value);
     formData.append('file', file);
 
     const xhr = new XMLHttpRequest();

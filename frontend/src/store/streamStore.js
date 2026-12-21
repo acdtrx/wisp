@@ -24,10 +24,11 @@ export function topicSource(topic) {
 }
 
 /** A scoped stream as a store's source; `url` takes `connect`'s arguments (its subject),
- *  so a store that disconnects is cleared: the next connect may be for another one. */
-export function streamSource(url) {
+ *  so a store that disconnects is cleared: the next connect may be for another one.
+ *  `endsAt` marks a stream's last frame, for one the server ends (a run's figures). */
+export function streamSource(url, { endsAt } = {}) {
   return {
-    open: ({ onFrame, onDown }, ...args) => openStream(url(...args), onFrame, { onDown }),
+    open: ({ onFrame, onDown }, ...args) => openStream(url(...args), onFrame, { onDown, endsAt }),
     scoped: true,
   };
 }

@@ -209,6 +209,7 @@ const hostStatsSchema = {
     },
     runningVMs: nullableNumber,
     runningContainers: nullableNumber,
+    runningRuns: nullableNumber,
     pendingUpdates: { type: 'number' },
     updatesLastChecked: nullableString,
     updateOperationInProgress: { type: 'boolean' },

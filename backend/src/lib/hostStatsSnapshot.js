@@ -12,6 +12,7 @@ import {
 } from './host/index.js';
 import { getRunningVMAllocations, getHostHardware, pingLibvirt } from './vmManager/index.js';
 import { getRunningContainerCount } from './containerManager/index.js';
+import { countRunsOn } from './runners/index.js';
 import { getCachedStatus as getWispUpdateStatus } from './wispUpdate.js';
 import { isCertificateFailed } from './hostCertificate.js';
 
@@ -35,6 +36,7 @@ export async function buildHostStatsPayload() {
   await pingLibvirt();
   const vms = await fromList(getRunningVMAllocations);
   const runningContainers = await fromList(getRunningContainerCount);
+  const runningRuns = await fromList(countRunsOn);
   const reboot = await getRebootSignal();
   const certificateFailed = await isCertificateFailed();
 
@@ -82,6 +84,7 @@ export async function buildHostStatsPayload() {
     },
     runningVMs: vms ? vms.count : null,
     runningContainers,
+    runningRuns,
     pendingUpdates: getPendingUpdatesCount(),
     updatesLastChecked: getLastCheckedAt(),
     updateOperationInProgress: isUpdateOperationInProgress(),

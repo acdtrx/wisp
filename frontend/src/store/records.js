@@ -22,6 +22,7 @@ export const RECORD = Object.freeze({
   CONTAINER_RUNS: 'container-runs',
   MOUNT_FILE_CONTENT: 'mount-file-content',
   RUNNER: 'runner',
+  RUN: 'run',
   SETTINGS: 'settings',
   CERTIFICATE: 'certificate',
   HOST_MOUNT_STATUS: 'host-mount-status',
@@ -43,6 +44,7 @@ export const RECORD = Object.freeze({
 const VM_GONE = ['VM_NOT_FOUND'];
 const CONTAINER_GONE = ['CONTAINER_NOT_FOUND'];
 const RUNNER_GONE = ['RUNNER_NOT_FOUND'];
+const RUN_GONE = ['RUNNER_RUN_NOT_FOUND', 'RUNNER_NOT_FOUND'];
 
 const listed = (list, name) => (Array.isArray(list) ? list.some((w) => w.name === name) : undefined);
 const changeOf = (change) => ({ change, byId: true });
@@ -101,6 +103,13 @@ export const RECORD_KINDS = {
     goneCodes: RUNNER_GONE,
     // A delete is announced as a change of the runner too: the read then answers 404.
     cues: [changeOf(CHANGE_KIND.RUNNER)],
+  },
+  /* A run, by `[runner, run]`: every change of it (its start, its end, a stop asked, a
+   * fetch of its output, its removal by the retention) is announced as its runner's. */
+  [RECORD.RUN]: {
+    fetch: ([runner, run], o) => runnersApi.getRun(runner, run, o),
+    goneCodes: RUN_GONE,
+    cues: [{ ...changeOf(CHANGE_KIND.RUNNER), idOf: ([runner]) => runner }],
   },
   [RECORD.SETTINGS]: { singleton: true, fetch: (_, o) => settingsApi.getSettings(o), cues: [kindChange(CHANGE_KIND.SETTINGS)] },
   [RECORD.CERTIFICATE]: { singleton: true, fetch: (_, o) => settingsApi.getCertificate(o), cues: [kindChange(CHANGE_KIND.CERTIFICATE)] },

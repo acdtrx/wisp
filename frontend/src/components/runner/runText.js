@@ -31,6 +31,13 @@ export function runStateTone(run) {
   return 'ended';
 }
 
+/** The text colour of each tone. */
+export const RUN_TONE_CLASS = {
+  running: 'text-status-running',
+  failed: 'text-status-stopped',
+  ended: 'text-text-secondary',
+};
+
 /** The header's count of a runner's runs that are on: "2 runs on", "No run on". */
 export function runsOnText(count) {
   if (!count) return 'No run on';

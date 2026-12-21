@@ -34,6 +34,7 @@
     },
     "runningVMs": null,
     "runningContainers": null,
+    "runningRuns": null,
     "pendingUpdates": 0,
     "updatesLastChecked": null,
     "updateOperationInProgress": false,

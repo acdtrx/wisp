@@ -141,6 +141,7 @@ export {
   waitForOneOffTask,
   signalOneOffTask,
   readOneOffTaskUsage,
+  readOneOffTaskStats,
   removeOneOffTask,
   listOneOffTasks,
   listStrayOneOffNetns,

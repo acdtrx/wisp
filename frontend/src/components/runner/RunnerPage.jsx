@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2, RefreshCw, Smile, Trash2 } from 'lucide-react';
+import { Loader2, Play, RefreshCw, Smile, Trash2 } from 'lucide-react';
 
 import { updateRunner } from '../../api/runners.js';
 import { useCommand } from '../../hooks/useCommand.js';
@@ -11,6 +11,7 @@ import CommandErrors from '../shared/CommandErrors.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import EnvironmentGroup from '../shared/EnvironmentGroup.jsx';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
+import IconButton from '../shared/IconButton.jsx';
 import IconPickerModal from '../shared/IconPickerModal.jsx';
 import MoreMenu from '../shared/MoreMenu.jsx';
 import RecordError from '../shared/RecordError.jsx';
@@ -23,6 +24,7 @@ import RunnerFoldersGroup from './RunnerFoldersGroup.jsx';
 import RunnerImageGroup, { RunnerImageEditor } from './RunnerImageGroup.jsx';
 import RunnerLimitsGroup from './RunnerLimitsGroup.jsx';
 import RunnerNetworkGroup from './RunnerNetworkGroup.jsx';
+import RunDialog from './RunDialog.jsx';
 import RunnerRunsGroup from './RunnerRunsGroup.jsx';
 import { LATER_RUNS_NOTE } from './runnerForms.js';
 import { runIsOn, runsOnText, runStateText } from './runText.js';
@@ -60,7 +62,7 @@ export default function RunnerPage({ name }) {
   /* The page's actions (a row's Remove, an image update's job): their errors are the
    * page's, under the header. */
   const act = useCommand();
-  /* The open dialog: 'delete', 'icon' or 'image'. */
+  /* The open dialog: 'run', 'delete', 'icon' or 'image'. */
   const [dialog, setDialog] = useState(null);
 
   /* A job on the runner holds it: what the server would refuse is off, naming the job. */
@@ -116,6 +118,7 @@ export default function RunnerPage({ name }) {
           <span className="hidden shrink-0 text-xs text-text-muted sm:inline">Runner</span>
         </div>
         <div className="flex w-full shrink-0 items-center justify-end gap-1.5 pb-1 lg:w-auto lg:pb-0">
+          <IconButton icon={Play} label="Run" variant="primary" size="lg" reason={busy ?? undefined} onClick={() => setDialog('run')} />
           <MoreMenu items={moreItems} />
         </div>
       </div>
@@ -136,7 +139,7 @@ export default function RunnerPage({ name }) {
         >
           {() => (
             <>
-              <RunnerRunsGroup config={config} />
+              <RunnerRunsGroup config={config} act={act} />
               <RunnerImageGroup config={config} busy={busy} onUpdate={() => setDialog('image')} />
               <EnvironmentGroup kind="Runner" note={LATER_RUNS_NOTE} {...groupProps} />
               <RunnerFoldersGroup {...groupProps} />
@@ -168,6 +171,8 @@ export default function RunnerPage({ name }) {
         onSelect={(iconId) => store().setRunnerIcon(name, iconId)}
         onClose={() => setDialog(null)}
       />
+
+      {dialog === 'run' && <RunDialog runner={name} onClose={() => setDialog(null)} />}
 
       {dialog === 'image' && <RunnerImageEditor config={config} onStarted={followImageUpdate} onClose={() => setDialog(null)} />}
     </div>
