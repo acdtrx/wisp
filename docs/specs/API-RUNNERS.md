@@ -113,7 +113,8 @@ Start a run. The body is one of two:
   object, as text), both optional, then one file part, the `.tar.gz`. The parts come in
   that order. The file is streamed to a staging file as it arrives, with the answers of
   [a container's mount uploads](API-CONTAINERS.md#mount-backing-store-filesmountname)
-  for a second file part, a body that stalls and a file over 50 GiB.
+  for a second file part, a body that stalls and a file over 50 GiB. Entries named
+  `._<name>` are left out ([RUNNERS.md](RUNNERS.md#folders)).
 
 `label` is at most 200 characters. `env` is `{ KEY: "value" }`, its names by the rules
 of a container's env.

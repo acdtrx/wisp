@@ -77,7 +77,7 @@ Alongside each log file, the backend writes a JSON sidecar with run metadata:
 | `image` | string | (required) | OCI image reference (e.g. `nginx:latest`) |
 | `command` | string[] \| null | null | Command override (default: image entrypoint+cmd). See [Command override](#command-override) |
 | `cpuLimit` | number \| null | null | CPU limit in cores (e.g. 2.0) |
-| `memoryLimitMiB` | number \| null | null | Memory limit in MiB |
+| `memoryLimitMiB` | number \| null | null | Memory limit in MiB. A container uses no swap, with or without a limit: the limit is one on RAM, and a process past it is killed for memory. Both are set when the container starts |
 | `restartPolicy` | string | `"unless-stopped"` | One of: `never`, `on-failure`, `unless-stopped`, `always` (anything else is rejected with `CONFIG_ERROR`; a missing field reads as `unless-stopped`). What happens when the main process exits on its own — see [Restart policy](#restart-policy). Applies immediately, no restart needed. |
 | `autostart` | boolean | false | Start on backend boot (host boot and every `wisp` restart) — the only boot mechanism; see [Restart policy](#restart-policy) for how the two relate |
 | `autoBackup` | boolean | false | Include in the daily scheduled backup (see [BACKUPS.md → Scheduled backups](BACKUPS.md#scheduled-backups)). A running container is briefly paused while archived. |
@@ -306,7 +306,7 @@ What a container runs with, built from `container.json` and the image config:
 - **Process user:** the **backend process UID/GID** (the systemd deploy user) by default, so files created on bind mounts under `files/<name>/` remain owned by that user and the backend can delete them. When **`runAsRoot: true`** is set, UID/GID are 0 — required for images that write to root-owned directories inside the container — and each **Local** bind mount is idmapped ([Idmapped Local mounts](#idmapped-local-mounts)).
 - User bind mounts: `rbind` (+ `ro` when `readonly`), from the source resolved right before task create ([Mount entry](#mount-entry)).
 - **Host devices:** [Devices entry](#devices-entry).
-- CPU quota/period from `cpuLimit`, memory limit from `memoryLimitMiB`
+- CPU quota/period from `cpuLimit`, memory limit from `memoryLimitMiB`, and no swap (`memory.swap.max` 0 in the container's cgroup), with a limit or without one
 - `/etc/resolv.conf` is bind-mounted. On the primary bridge (not a VLAN sub-bridge — names matching `*.<n>` or `*-vlanN`) it is the shared `/var/lib/wisp/container-resolv.conf`, which names the DNS forwarder ([Local DNS](#local-dns-mdns)); on a VLAN sub-bridge it is the host's upstream resolvers (`/run/systemd/resolve/resolv.conf` on resolved hosts, else `/etc/resolv.conf`). **The decision is by bridge name, not by probing the bridge's addresses**: a probe would race a moment the stub address is missing, such as the network being re-applied, and fix the wrong resolver into the container's run.
 
 ## Networking

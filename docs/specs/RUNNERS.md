@@ -34,7 +34,7 @@ and `runner.json` in it is the runner's record:
 | `command` | string[] \| null | null | The process argv; `null` runs the image's own |
 | `env` | object | `{}` | Environment variables of every run, in a container's shape, secret values write-only |
 | `cpuLimit` | number \| null | null | CPU limit of one run, in cores |
-| `memoryLimitMiB` | number \| null | null | Memory limit of one run, in MiB. A run uses no swap, with or without a limit: the limit is one on RAM, and a process past it is killed for memory |
+| `memoryLimitMiB` | number \| null | null | Memory limit of one run, in MiB. A run uses no swap, with or without a limit, as a container does: the limit is one on RAM, and a process past it is killed for memory |
 | `network.interface` | string | the default bridge | The host bridge a run is attached to |
 | `folders` | array | `[]` | The folders a run has ([Folders](#folders)) |
 | `stopGraceSeconds` | integer ≥ 1 | 10 | How long a stopped run has to end by itself before it is killed |
@@ -64,6 +64,10 @@ run gets its own copy of each: empty, or filled by what the start sent.
 - **Folders only.** A single file travels inside a folder.
 - **Both archives keep** file modes, symbolic links and empty folders. What a start
   unpacks belongs to the run's user, whatever owner the archive names.
+- **An entry whose name starts with `._` is left out of what a start unpacks**, at any
+  depth, and is never a reason to refuse the archive: macOS's `tar` adds one beside
+  each file that has extended attributes, the top-level folders included. A file
+  really named so does not travel in an input.
 - A runner with no folders takes no archive and leaves no output.
 
 For example, a build that reads a spec and leaves a bundle has `spec` at `/spec`, not
