@@ -15,10 +15,10 @@ export {
   listRunners, listRunnersForOverview, getRunnerDetail, getRunDetail, assertNoRunnerUsesImage,
 } from './runnerViews.js';
 export {
-  createRun, stopRun, killRun, endRunsOf, detachRuns, assertTakingRunCommands,
+  createRun, stopRun, killRun, endRunsOf, detachRuns, assertTakingRunCommands, countRunsOn,
 } from './runLifecycle.js';
 export { removeRunsPastRetention } from './runRetention.js';
-export { sampleRunStats, countRunsOn } from './runStats.js';
+export { sampleRunStats } from './runStats.js';
 export { reconcileRunsAtBoot } from './runnerBoot.js';
 export {
   RUN_LOG_HISTORY_LINES, readRunLogTail, readRunLogHistory, followRunLog, runLogReadStream,

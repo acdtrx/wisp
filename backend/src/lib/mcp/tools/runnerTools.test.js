@@ -20,7 +20,7 @@ mock.module(new URL('../../runners/index.js', import.meta.url).href, {
     getRunDetail: async (runner, run) => ({ name: run, runner, state: 'ended', outcome: 'exited', exitCode: 0 }),
     readRunLogTail: async (runner, run, lines) => Array.from({ length: lines }, (_, i) => `line ${i}`),
     listRunnersForOverview: async () => [],
-    countRunsOn: async () => 0,
+    countRunsOn: () => 0,
   },
 });
 

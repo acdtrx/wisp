@@ -36,7 +36,7 @@ export async function buildHostStatsPayload() {
   await pingLibvirt();
   const vms = await fromList(getRunningVMAllocations);
   const runningContainers = await fromList(getRunningContainerCount);
-  const runningRuns = await fromList(countRunsOn);
+  const runningRuns = countRunsOn();
   const reboot = await getRebootSignal();
   const certificateFailed = await isCertificateFailed();
 

@@ -1,9 +1,7 @@
 /*
- * A run's live figures (docs/specs/API-RUNNERS.md, GET …/runs/:run/stats) and
- * the count of runs that are on (HOST-MONITORING.md): with the container
- * manager mocked (node --test --experimental-test-module-mocks), a running
- * run's figures are its task's, every other state's are null, and the count
- * is read from the run records.
+ * A run's live figures (docs/specs/API-RUNNERS.md, GET …/runs/:run/stats): with
+ * the container manager mocked (node --test --experimental-test-module-mocks), a
+ * running run's figures are its task's, every other state's are null.
  */
 import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +19,7 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
   },
 });
 
-const { countRunsOn, sampleRunStats } = await import('./runStats.js');
+const { sampleRunStats } = await import('./runStats.js');
 const { makeRunDir, makeRunnerDir, setRunnersRoot, writeRun, writeRunner } = await import('./runnerStore.js');
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wisp-run-stats-test-'));
@@ -57,11 +55,3 @@ test('a running run sends its task\'s figures and its memory limit; another stat
   await assert.rejects(sampleRunStats('nobody', 'brave-otter'), { code: 'RUNNER_NOT_FOUND' });
 });
 
-test('the runs that are on are counted over every runner, from their records', async () => {
-  await makeRunnerDir('b');
-  await writeRunner('b', { name: 'b', folders: [] });
-  await run('b', 'eager-mole', { state: 'running' });
-  await run('b', 'fair-wren', { state: 'ended' });
-  // a: one running, one starting; b: one running.
-  assert.equal(await countRunsOn(), 3);
-});

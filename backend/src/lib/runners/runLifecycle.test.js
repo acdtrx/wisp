@@ -128,8 +128,8 @@ before(async () => {
   const { setRunnersRoot, makeRunnerDir, writeRunner, readRun, writeRun } = await import('./runnerStore.js');
   setRunnersRoot(path.join(dir, 'runners'));
   store = { makeRunnerDir, writeRunner, readRun, writeRun };
-  const { createRun, stopRun, killRun, detachRuns, isRunOn } = await import('./runLifecycle.js');
-  lifecycle = { createRun, stopRun, killRun, detachRuns, isRunOn };
+  const { createRun, stopRun, killRun, detachRuns, isRunOn, countRunsOn } = await import('./runLifecycle.js');
+  lifecycle = { createRun, stopRun, killRun, detachRuns, isRunOn, countRunsOn };
   const { updateRunner } = await import('./runnerStore.js');
   store.updateRunner = updateRunner;
 });
@@ -239,6 +239,22 @@ test('one run at a time, five times over, uses one address; two at once use two'
   exitTask(taskOf(ra).opts.id, 0);
   exitTask(taskOf(rb).opts.id, 0);
   await until('both ended', async () => (await recordOf(a)).state === 'ended' && (await recordOf(b)).state === 'ended');
+});
+
+test('the runs that are on are counted from what Wisp follows: a starting and a running run count, an ended one not', async () => {
+  const before = lifecycle.countRunsOn();
+  const a = await lifecycle.createRun(runner, {});
+  assert.equal(lifecycle.countRunsOn(), before + 1, 'a starting run counts');
+  const b = await lifecycle.createRun(runner, {});
+  const ra = await until('a running', stateIs(a, 'running'));
+  const rb = await until('b running', stateIs(b, 'running'));
+  assert.equal(lifecycle.countRunsOn(), before + 2);
+  exitTask(taskOf(ra).opts.id, 0);
+  await until('a ended', stateIs(a, 'ended'));
+  assert.equal(lifecycle.countRunsOn(), before + 1);
+  exitTask(taskOf(rb).opts.id, 0);
+  await until('b ended', stateIs(b, 'ended'));
+  assert.equal(lifecycle.countRunsOn(), before);
 });
 
 test('an address whose id containerd holds for something else is passed over', async () => {

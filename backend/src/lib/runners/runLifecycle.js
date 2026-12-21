@@ -110,6 +110,14 @@ export function runHandlesOf(runner) {
   return [...handles.values()].filter((h) => h.runner === runner);
 }
 
+/**
+ * How many runs are on (starting or running) over every runner, from the handles
+ * Wisp follows them by (HOST-MONITORING.md, runningRuns): no record is read.
+ */
+export function countRunsOn() {
+  return handles.size;
+}
+
 /** Whether the run has a handle: it is on, as Wisp follows it. */
 export function isRunOn(runner, run) {
   return handles.has(keyOf(runner, run));

@@ -83,7 +83,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     assertNoRunnerUsesImage: async () => {},
     readRunLogTail: async () => [],
     listRunnersForOverview: async () => [],
-    countRunsOn: async () => 0,
+    countRunsOn: () => 0,
     subscribeRunnersChange: () => () => {},
     subscribeRunnerChange: () => () => {},
   },
