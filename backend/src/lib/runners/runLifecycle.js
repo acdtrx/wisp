@@ -662,23 +662,25 @@ export async function adoptRun(runnerRecord, record) {
 
 /**
  * A run recorded as `starting` that Wisp did not start in this process: Wisp
- * stopped while it started. A task of its own that runs means the start got
- * that far: the run is on, recorded `running` and followed. Otherwise what
- * its launch made is removed (a container at its address that is not its own
- * is left), and it ends `interrupted`.
+ * stopped while it started. A task of its own that was started (it runs, or
+ * it has exited since) means the start got that far: the run is recorded
+ * `running` and followed, so one that exited meanwhile ends `exited` with its
+ * code, as any run on at a restart does (RUNNERS.md). Otherwise (no task, or
+ * one made and never started) what its launch made is removed (a container
+ * at its address that is not its own is left), and it ends `interrupted`.
  */
 export async function reconcileStartingRun(runnerRecord, record) {
   const id = record.network.mac ? taskIdForMac(record.network.mac) : null;
   const labels = id ? await getOneOffTaskLabels(id) : null;
   const own = labels?.[RUNNER_LABEL] === runnerRecord.name && labels?.[RUN_LABEL] === record.name;
   const task = own ? await getOneOffTask(id) : null;
-  if (task?.status === 'RUNNING') {
-    const { ip, ip6 } = await readAddresses(task.pid);
+  if (task?.status === 'RUNNING' || task?.status === 'STOPPED') {
+    const { ip, ip6 } = task.status === 'RUNNING' ? await readAddresses(task.pid) : { ip: null, ip6: null };
     const mdnsHostname = ip || ip6 ? `${sanitizeHostname(`${runnerRecord.name}-${record.name}`)}.local` : null;
     const running = await updateRun(runnerRecord.name, record.name, (r) => ({
       ...r, state: 'running', network: { ...r.network, interface: labels[BRIDGE_LABEL] ?? r.network.interface, ip, ip6 }, mdnsHostname,
     }));
-    log().info({ runner: runnerRecord.name, run: record.name }, '[runners] a run Wisp stopped while it started is on: followed as running');
+    log().info({ runner: runnerRecord.name, run: record.name, task: task.status }, '[runners] a run Wisp stopped while it started had started: followed as running');
     await adoptRun(runnerRecord, running);
     return;
   }

@@ -447,7 +447,7 @@ test('an address held by a run\'s container whose task runs is passed over, neve
   await until('ended', stateIs(third, 'ended'));
 });
 
-test('at Wisp\'s start: a starting run whose own task runs is followed as running; one whose address holds another\'s container leaves it; an unreadable record skips only its run; leftovers are swept', async () => {
+test('at Wisp\'s start: a starting run whose own task runs is followed as running, one whose task exited ends exited; one whose address holds another\'s container leaves it; an unreadable record skips only its run; leftovers are swept', async () => {
   const base = {
     label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
     stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
@@ -461,6 +461,8 @@ test('at Wisp\'s start: a starting run whose own task runs is followed as runnin
   tasks.set('run-0b0000000001', { status: 'RUNNING', pid: 11, exitStatus: null, waiters: [], opts: { labels: labelsOf('started-on') }, signals: [] });
   await make('cut-made', 'starting', '0b:00:00:00:00:02');
   tasks.set('run-0b0000000002', { status: 'CREATED', pid: 0, exitStatus: null, waiters: [], opts: { labels: labelsOf('cut-made') }, signals: [] });
+  await make('started-ended', 'starting', '0b:00:00:00:00:08');
+  tasks.set('run-0b0000000008', { status: 'STOPPED', pid: 0, exitStatus: 6, exitedAt: new Date(), waiters: [], opts: { labels: labelsOf('started-ended') }, signals: [] });
   await make('cut-other', 'starting', '0b:00:00:00:00:03');
   tasks.set('run-0b0000000003', { status: 'RUNNING', pid: 12, exitStatus: null, waiters: [], opts: { labels: labelsOf('someone', 'elsewhere') }, signals: [] });
   mkdirSync(path.join(dir, 'runners', runner.name, 'runs', 'broken-one'), { recursive: true });
@@ -485,6 +487,9 @@ test('at Wisp\'s start: a starting run whose own task runs is followed as runnin
   const cut = await until('cut', stateIs('cut-made', 'ended'));
   assert.equal(cut.outcome, 'interrupted');
   assert.equal(tasks.has('run-0b0000000002'), false, 'what the cut start made is removed');
+  const startedEnded = await until('started-ended', stateIs('started-ended', 'ended'));
+  assert.equal(startedEnded.outcome, 'exited', 'a start that got its task going, then exited while Wisp was down, ends with its code');
+  assert.equal(startedEnded.exitCode, 6);
   const other = await until('cut-other', stateIs('cut-other', 'ended'));
   assert.equal(other.outcome, 'interrupted');
   assert.ok(tasks.has('run-0b0000000003'), 'another run\'s container is left');
