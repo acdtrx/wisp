@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21
+
+### New Features
+- **Runners: an image run on demand, to its end** — a runner holds an image and its settings; each run gets its own name, LAN address and `.local` name, its log, and a record of how it ended and what it used. A start sends folders in, the kept folders come back as one archive, and the newest runs are kept. `wisp runners` creates, runs (`--follow` to its end), stops, updates and changes them; MCP starts, reads and stops runs; the overview lists the runs that are on.
+
+### Bug Fixes
+- **A log tail gives the lines asked for** — a container's last log lines over MCP came one short.
+
 ## 2026-12-20 (v3.0.1)
 
 ### Bug Fixes
