@@ -21,12 +21,13 @@ import { isErrorFrame } from './streamStore.js';
  *   (its subject's own not-found): such an answer is "gone"; any other is an error
  *
  * @typedef {'idle' | 'loading' | 'ready' | 'error' | 'gone'} RecordStatus
- * @typedef {{ data: any, status: RecordStatus, error: import('../api/errors.js').ApiError | null, reading: boolean }} RecordSnapshot
+ * @typedef {{ data: any, status: RecordStatus, error: import('../api/errors.js').ApiError | null, reading: boolean, goneCode: string | null }} RecordSnapshot
+ *   `goneCode`: while `gone`, which of the kind's not-found codes the server answered (a run's own, or its runner's)
  *   `reading`: a read is on its way (a Retry shows it busy)
  */
 
-const IDLE = Object.freeze({ data: null, status: 'idle', error: null, reading: false });
-const LOADING = Object.freeze({ data: null, status: 'loading', error: null, reading: true });
+const IDLE = Object.freeze({ data: null, status: 'idle', error: null, reading: false, goneCode: null });
+const LOADING = Object.freeze({ data: null, status: 'loading', error: null, reading: true, goneCode: null });
 
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -81,6 +82,7 @@ export function createRecordCache(kinds) {
     else status = 'loading';
     entry.snapshot = {
       data: entry.hasData ? entry.data : null, status, error: entry.error, reading: entry.inflight.size > 0,
+      goneCode: entry.gone ? entry.goneCode : null,
     };
     for (const listener of entry.listeners) listener();
   }
@@ -113,6 +115,7 @@ export function createRecordCache(kinds) {
         if (entry.spec.goneCodes?.includes(err?.code)) {
           entry.applied = n;
           entry.gone = true;
+          entry.goneCode = err.code;
           entry.hasData = false;
           entry.data = null;
           entry.error = null;

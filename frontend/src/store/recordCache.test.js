@@ -74,7 +74,7 @@ test('a record is read once for everyone who shows it, and loading until it answ
   assert.equal(a.now().status, 'loading');
   reads.calls[0].resolve({ v: 1 });
   await settle();
-  assert.deepEqual(a.now(), { data: { v: 1 }, status: 'ready', error: null, reading: false });
+  assert.deepEqual(a.now(), { data: { v: 1 }, status: 'ready', error: null, reading: false, goneCode: null });
   assert.equal(b.now(), a.now());
   a.off();
   b.off();
@@ -100,7 +100,7 @@ test('a failed read that a newer read has replaced shows nothing', async () => {
   assert.equal(v.now().status, 'loading');
   reads.calls[1].resolve({ v: 2 });
   await settle();
-  assert.deepEqual(v.now(), { data: { v: 2 }, status: 'ready', error: null, reading: false });
+  assert.deepEqual(v.now(), { data: { v: 2 }, status: 'ready', error: null, reading: false, goneCode: null });
   v.off();
 });
 
@@ -114,12 +114,12 @@ test('the newest read failing keeps the data shown, and an older answer landing 
   reads.calls[2].reject(failure);
   await settle();
   // The older read is still on its way.
-  assert.deepEqual(v.now(), { data: { v: 1 }, status: 'error', error: failure, reading: true });
+  assert.deepEqual(v.now(), { data: { v: 1 }, status: 'error', error: failure, reading: true, goneCode: null });
   reads.calls[1].resolve({ v: 2 });
   await settle();
-  assert.deepEqual(v.now(), { data: { v: 2 }, status: 'error', error: failure, reading: false });
+  assert.deepEqual(v.now(), { data: { v: 2 }, status: 'error', error: failure, reading: false, goneCode: null });
   cache.dismiss('thing', 'a');
-  assert.deepEqual(v.now(), { data: { v: 2 }, status: 'ready', error: null, reading: false });
+  assert.deepEqual(v.now(), { data: { v: 2 }, status: 'ready', error: null, reading: false, goneCode: null });
   v.off();
 });
 
@@ -133,7 +133,7 @@ test('a read sent after a failure clears it when it succeeds', async () => {
   cache.reload('thing', 'a');
   reads.calls[1].resolve({ v: 1 });
   await settle();
-  assert.deepEqual(v.now(), { data: { v: 1 }, status: 'ready', error: null, reading: false });
+  assert.deepEqual(v.now(), { data: { v: 1 }, status: 'ready', error: null, reading: false, goneCode: null });
   v.off();
 });
 
@@ -150,7 +150,7 @@ test("the kind's own not-found is gone, not an error; an answer equal to the sho
   cache.reload('thing', 'a');
   reads.calls[2].reject(new ApiError({ status: 404, code: 'THING_NOT_FOUND', detail: 'No thing named a' }));
   await settle();
-  assert.deepEqual(v.now(), { data: null, status: 'gone', error: null, reading: false });
+  assert.deepEqual(v.now(), { data: null, status: 'gone', error: null, reading: false, goneCode: 'THING_NOT_FOUND' });
   v.off();
 });
 
@@ -160,7 +160,7 @@ test('any other 404 is an error, and a kind with no not-found code is never gone
   const other = new ApiError({ status: 404, code: 'OTHER_NOT_FOUND', detail: 'No route' });
   reads.calls[0].reject(other);
   await settle();
-  assert.deepEqual(v.now(), { data: null, status: 'error', error: other, reading: false });
+  assert.deepEqual(v.now(), { data: null, status: 'error', error: other, reading: false, goneCode: null });
   v.off();
   const plain = cacheWith([], { goneCodes: undefined });
   const w = follow(plain.cache);
@@ -194,7 +194,7 @@ test('a record without an id keeps its last data for the session; sign-out drops
   reads.calls[0].resolve({ v: 1 });
   await settle();
   first();
-  assert.deepEqual(cache.get('one'), { data: { v: 1 }, status: 'ready', error: null, reading: false });
+  assert.deepEqual(cache.get('one'), { data: { v: 1 }, status: 'ready', error: null, reading: false, goneCode: null });
   const again = cache.subscribe('one', undefined, () => {});
   assert.equal(reads.calls.length, 2);
   assert.deepEqual(cache.get('one').data, { v: 1 });

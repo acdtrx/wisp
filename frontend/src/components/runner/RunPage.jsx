@@ -79,10 +79,10 @@ function RunFigures({ run, Form }) {
  * name, label and state, and Stop, Download output and Kill; its figures; then its
  * groups. The page follows the run through its record, read again on each change of
  * its runner, and through its stats stream while it is on. A run removed while the page
- * is open, or never there, is the gone page with a way back to its runner.
+ * is open, or never there, is the gone page with a way back to its runner; a runner
+ * that is not there, as the run's read answers it, is the runner's gone page.
  */
 export default function RunPage({ runner, name }) {
-  const runnerRecord = useRecord(RECORD.RUNNER, runner);
   const record = useRecord(RECORD.RUN, [runner, name]);
   const { tab } = useParams();
   const activeTab = tab === 'logs' ? 'logs' : 'overview';
@@ -102,7 +102,8 @@ export default function RunPage({ runner, name }) {
     return () => disconnect();
   }, [on, runner, name, connect, disconnect]);
 
-  if (runnerRecord.status === 'gone') return <WorkloadGone what="runner" name={runner} />;
+  /* Gone: the run's own answer says whether its runner or only the run is not there. */
+  if (record.status === 'gone' && record.goneCode === 'RUNNER_NOT_FOUND') return <WorkloadGone what="runner" name={runner} />;
   if (record.status === 'gone') {
     return <WorkloadGone what="run" name={name} back={{ to: `/runner/${encodeURIComponent(runner)}`, label: `Go to ${runner}` }} />;
   }
