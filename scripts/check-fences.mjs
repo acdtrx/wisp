@@ -148,7 +148,7 @@ const ROUTES = 'backend/src/routes/';
 /** Rule 10: the folder of the wire's names, which imports nothing. */
 const SHARED = 'shared/';
 /** Rule 7: the lock modules, which no route imports. */
-const LOCK_MODULES = [`${LIB}/vmOperationLock.js`, `${LIB}/containerOperationLock.js`];
+const LOCK_MODULES = [`${LIB}/vmOperationLock.js`, `${LIB}/containerOperationLock.js`, `${LIB}/runnerOperationLock.js`];
 const CARVED = ['host', 'networking', 'mdns', 'storage'];
 /** Rules 8 and 9: the one home of outbound HTTP. */
 const FETCH_HOME = `${LIB}/outbound/`;

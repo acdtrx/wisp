@@ -22,9 +22,9 @@ step_begin
 
 echo "--- Directories ---"
 
-# images/vms/backups/containers: the backend's stores; updates: self-update
+# images/vms/backups/containers/runners: the backend's stores; updates: self-update
 # staging; /mnt/wisp: parent of the mount points wisp-mount creates on demand.
-for dir in /var/lib/wisp/images /var/lib/wisp/vms /var/lib/wisp/backups /var/lib/wisp/containers \
+for dir in /var/lib/wisp/images /var/lib/wisp/vms /var/lib/wisp/backups /var/lib/wisp/containers /var/lib/wisp/runners \
   /var/lib/wisp/updates /mnt/wisp; do
   if [[ ! -d "$dir" ]]; then
     mkdir -p "$dir"

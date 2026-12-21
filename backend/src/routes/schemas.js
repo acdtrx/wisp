@@ -64,7 +64,7 @@ export const jobSubjectSchema = {
   type: ['object', 'null'],
   required: ['type', 'name'],
   properties: {
-    type: { type: 'string', enum: ['vm', 'container'] },
+    type: { type: 'string', enum: ['vm', 'container', 'runner'] },
     name: { type: 'string' },
   },
   additionalProperties: false,

@@ -1,0 +1,19 @@
+/**
+ * Runners facade (docs/specs/RUNNERS.md): the records, the runs' lifecycle,
+ * their logs, and the list's change events. The commands that take the
+ * runner's lock are lib/runnerOperations.js's.
+ */
+export { subscribeRunnersChange, subscribeRunnerChange, announceRunner } from './runnerEvents.js';
+export { isRunnerName, isRunName } from './runnerNames.js';
+export {
+  readRunner, writeRunner, makeRunnerDir, runnerDirExists,
+} from './runnerStore.js';
+export { newRunnerRecord, normalizeFolders, normalizeEnv } from './runnerRecord.js';
+export { listRunners, getRunnerDetail, getRunDetail } from './runnerViews.js';
+export {
+  createRun, stopRun, killRun, endRunsOf, detachRuns,
+} from './runLifecycle.js';
+export { reconcileRunsAtBoot } from './runnerBoot.js';
+export {
+  RUN_LOG_HISTORY_LINES, readRunLogTail, readRunLogHistory, followRunLog, runLogReadStream,
+} from './runnerLogs.js';

@@ -47,6 +47,7 @@ const READONLY_PATHS = [
  * @param {(id: string) => null | { id: string, mountPath: string, label?: string }} [opts.resolveMount] - storage-mount resolver, required when any mount uses sourceId
  * @param {Array<{ type: 'gpu', path: string, major: number, minor: number }>} [opts.deviceSpecs] - Resolved host devices for passthrough (see resolveDeviceSpecs)
  * @param {number | null} [opts.renderGid] - Host GID for the `render` group; pushed onto process.user.additionalGids when devices are exposed
+ * @param {string} [opts.hostname] - the process's hostname (default: the config's name)
  * @param {Map<string, string>} [opts.mountSources] - mount name → resolved (realpath'd, root-checked) host source from `resolveBindSources`. The start path always passes it, so the spec a task is created from never carries an unresolved path; define-time callers (create, restore) omit it — their spec is replaced on every start.
  * @returns {object} OCI runtime spec (JSON-serializable)
  */
@@ -229,7 +230,7 @@ export function buildOCISpec(config, imageConfig = {}, containerFilesDir = '', o
       path: 'rootfs',
       readonly: false,
     },
-    hostname: config.name || 'container',
+    hostname: opts.hostname || config.name || 'container',
     mounts,
     linux: linuxBlock,
   };

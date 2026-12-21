@@ -38,6 +38,7 @@ import { start as startDiskMonitor, stop as stopDiskMonitor } from './lib/storag
 import { connect as connectMdns, disconnect as disconnectMdns } from './lib/mdns/index.js';
 import { checkDefaultBridgeOverride, getDefaultContainerParentBridge } from './lib/networking/index.js';
 import { startContainerMdnsReconciler, stopContainerMdnsReconciler } from './lib/containerMdnsReconciler.js';
+import { reconcileRunsAtBoot, detachRuns } from './lib/runners/index.js';
 import { startMdnsProbeRecovery, stopMdnsProbeRecovery } from './lib/mdnsProbeRecovery.js';
 import { startWispDiscovery, stopWispDiscovery } from './lib/wispDiscovery.js';
 
@@ -206,6 +207,10 @@ async function main() {
   // resume before autostart so the pass sees accurate states.
   await resumeStalePausedContainersAtBackendBoot(app.log);
   await startAutostartContainersAtBackendBoot(app.log);
+  // Runs a restart of Wisp or of the host left recorded as on: followed
+  // again, or ended (docs/specs/RUNNERS.md, Its states). After mDNS connects:
+  // a run that is on gets its .local name again.
+  await reconcileRunsAtBoot();
 
   // The container mDNS reconciler subscribes to
   // containerManager.subscribeContainerNetworkChange, which replays current
@@ -278,6 +283,8 @@ async function shutdown(signal) {
   stopDiskMonitor();
   stopContainerMdnsReconciler();
   stopMdnsProbeRecovery();
+  // Runs stay on through a restart of Wisp: only the following of them stops.
+  detachRuns();
   await stopWispDiscovery(); // needs the live bus — before disconnectMdns
   disconnectManagers();
   await disconnectMdns();

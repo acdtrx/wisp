@@ -40,6 +40,7 @@ export const assertContainerNameAvailable = impl.assertContainerNameAvailable;
 export const createContainer = impl.createContainer;
 export const deleteContainer = impl.deleteContainer;
 export const pullImage = impl.pullImage;
+export const ensureImage = impl.ensureImage;
 export const renameContainer = impl.renameContainer;
 
 export const createContainerBackup = impl.createContainerBackup;
@@ -91,6 +92,17 @@ export const readRunLogHistory = impl.readRunLogHistory;
 export const streamContainerRunLogs = impl.streamContainerRunLogs;
 export const resolveRunId = impl.resolveRunId;
 export const createRunLogReadStream = impl.createRunLogReadStream;
+export const readLogFileTail = impl.readLogFileTail;
+export const readLogFileHistory = impl.readLogFileHistory;
+export const followLogFile = impl.followLogFile;
+
+export const startOneOffTask = impl.startOneOffTask;
+export const getOneOffTaskLabels = impl.getOneOffTaskLabels;
+export const getOneOffTask = impl.getOneOffTask;
+export const waitForOneOffTask = impl.waitForOneOffTask;
+export const signalOneOffTask = impl.signalOneOffTask;
+export const readOneOffTaskUsage = impl.readOneOffTaskUsage;
+export const removeOneOffTask = impl.removeOneOffTask;
 
 export const planMountFileUpload = impl.planMountFileUpload;
 export const commitMountFileUpload = impl.commitMountFileUpload;

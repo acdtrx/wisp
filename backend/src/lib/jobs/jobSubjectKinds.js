@@ -8,7 +8,7 @@ const K = JOB_KIND;
  * or `null` for a kind that acts on no workload and takes no subject. A kind is
  * listed here or the backend does not start: a new kind's author decides its
  * lock, and cannot leave it out by omission.
- * @type {Record<string, { type: 'vm' | 'container', lock: string } | null>}
+ * @type {Record<string, { type: 'vm' | 'container' | 'runner', lock: string } | null>}
  */
 export const SUBJECT_KINDS = {
   [K.VM_CREATE]: { type: 'vm', lock: 'create' },
@@ -34,6 +34,9 @@ export const SUBJECT_KINDS = {
   [K.CONTAINER_IMAGE_UPDATE_CHECK]: null,
   [K.CONTAINER_IMAGE_IMPORT]: null,
   [K.CONTAINER_IMAGE_DELETE]: null,
+  [K.RUNNER_CREATE]: { type: 'runner', lock: 'create' },
+  [K.RUNNER_IMAGE_UPDATE]: { type: 'runner', lock: 'image update' },
+  [K.RUNNER_DELETE]: { type: 'runner', lock: 'delete' },
   [K.LIBRARY_DOWNLOAD]: null,
   [K.OS_UPDATE_CHECK]: null,
   [K.OS_UPGRADE]: null,

@@ -182,6 +182,8 @@ Each code a client can receive, with its status.
 | `CONTAINER_SERVICE_NOT_FOUND` | 404 | The container has no such mDNS service |
 | `CONTAINER_IMAGE_NOT_FOUND` | 404 | The image is not in containerd |
 | `CONTAINER_RUN_NOT_FOUND` | 404 | The container has no run by that id |
+| `RUNNER_NOT_FOUND` | 404 | No runner by that name |
+| `RUNNER_RUN_NOT_FOUND` | 404 | The runner holds no run by that name |
 | `LIBRARY_FILE_NOT_FOUND` | 404 | The image library has no file by that name |
 | `MOUNT_NOT_FOUND` | 404 | No host mount with that id |
 | `NETWORK_BRIDGE_NOT_FOUND` | 404 | No managed bridge by that name |
@@ -216,6 +218,9 @@ Each code a client can receive, with its status.
 | `CONTAINER_IMAGE_IN_USE` | 409 | A container uses the image |
 | `CONTAINER_SERVICE_DUPLICATE` | 409 | The container already has that mDNS service |
 | `CONTAINER_LOCAL_DNS_DISABLED` | 409 | mDNS services need the container's Local DNS on |
+| `RUNNER_EXISTS` | 409 | A runner by that name exists |
+| `RUNNER_BUSY` | 409 | A job runs on the runner (its create, its image update, its delete); the detail names it |
+| `RUNNER_RUN_NOT_ON` | 409 | A stop or a kill of a run that has ended |
 | `LIBRARY_FILE_EXISTS` | 409 | The image library has a file by that name |
 | `LIBRARY_FILE_IN_USE` | 409 | VMs use the library file; the detail names them |
 | `MOUNT_DUPLICATE` | 409 | A host mount with that path or id exists |

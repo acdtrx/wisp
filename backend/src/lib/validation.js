@@ -1,7 +1,7 @@
 /**
  * The value schemas the routes and the MCP tools both check input against
- * (lib/schemaValidation.js): one rule for a VM name, a container name and a
- * run id, wherever one arrives.
+ * (lib/schemaValidation.js): one rule for a VM name, a container name, a
+ * run id, a runner name and a run's name, wherever one arrives.
  */
 
 /*
@@ -24,3 +24,12 @@ export const containerBridgeSchema = { type: ['string', 'null'], pattern: '^[A-Z
 
 /** A container run's id, as the run log files are named (`2026-10-16T18-34-18-915Z`). */
 export const runIdSchema = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z$' };
+
+/**
+ * A runner's name: a container's rules, at most 40 characters, so that
+ * `<runner>-<run>` fits a DNS label (docs/specs/RUNNERS.md, The runner).
+ */
+export const runnerNameSchema = { type: 'string', maxLength: 40, pattern: WORKLOAD_NAME_PATTERN };
+
+/** A run's name: two lowercase words joined by a hyphen (`brave-otter`). */
+export const runNameSchema = { type: 'string', maxLength: 21, pattern: '^[a-z]+-[a-z]+$' };

@@ -20,6 +20,7 @@ export { tightenContainerFileModes, tightenContainerBackupFileModes } from '../l
 export { validateMountSegmentName, validateSubPath } from '../linux/containerMountNames.js';
 export { isLocalImageRef } from '../linux/containerImageRef.js';
 export { validateEnvPatch } from '../linux/containerEnvPatch.js';
+export { readLogFileTail, readLogFileHistory, followLogFile } from '../linux/logFiles.js';
 
 
 export { containerError };
@@ -187,6 +188,38 @@ export function subscribeContainerBackupDeleted() {
 }
 
 export async function pullImage() {
+  throw noContainerd();
+}
+
+export async function ensureImage() {
+  throw noContainerd();
+}
+
+export async function startOneOffTask() {
+  throw noContainerd();
+}
+
+export async function getOneOffTaskLabels() {
+  throw noContainerd();
+}
+
+export async function getOneOffTask() {
+  throw noContainerd();
+}
+
+export async function waitForOneOffTask() {
+  throw noContainerd();
+}
+
+export async function signalOneOffTask() {
+  throw noContainerd();
+}
+
+export async function readOneOffTaskUsage() {
+  throw noContainerd();
+}
+
+export async function removeOneOffTask() {
   throw noContainerd();
 }
 

@@ -59,6 +59,7 @@ export { assertContainerNameAvailable, createContainer } from './containerManage
 export { deleteContainer } from './containerManagerDelete.js';
 
 export { pullImage } from './containerManagerPull.js';
+export { ensureImage } from './containerManagerImageEnsure.js';
 
 export { renameContainer } from './containerManagerRename.js';
 
@@ -129,6 +130,18 @@ export {
   resolveRunId,
   createRunLogReadStream,
 } from './containerManagerLogs.js';
+
+export { readLogFileTail, readLogFileHistory, followLogFile } from './logFiles.js';
+
+export {
+  startOneOffTask,
+  getOneOffTaskLabels,
+  getOneOffTask,
+  waitForOneOffTask,
+  signalOneOffTask,
+  readOneOffTaskUsage,
+  removeOneOffTask,
+} from './containerManagerOneOffTask.js';
 
 export {
   planMountFileUpload,

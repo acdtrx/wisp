@@ -69,3 +69,6 @@ export const titleForContainerImageUpdate = (name) => `Update image of ${name}`;
 export const TITLE_LIBRARY_UBUNTU_CLOUD = 'Ubuntu Cloud Image';
 export const TITLE_LIBRARY_ARCH_CLOUD = 'Arch Linux Cloud Image';
 export const TITLE_LIBRARY_HAOS = 'Home Assistant';
+export const titleForRunnerCreate = (name) => `Create ${name}`;
+export const titleForRunnerImageUpdate = (name) => `Update image of ${name}`;
+export const titleForRunnerDelete = (name) => `Delete ${name}`;

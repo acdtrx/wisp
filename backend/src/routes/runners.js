@@ -1,0 +1,299 @@
+/**
+ * Runner API routes (docs/specs/API-RUNNERS.md): the list and a runner's
+ * record, the commands on a runner (each one of lib/runnerOperations.js),
+ * and its runs — a start, a run's record, its log stream and its log.
+ */
+import {
+  listRunners, getRunnerDetail, getRunDetail,
+  readRunLogHistory, followRunLog, runLogReadStream,
+} from '../lib/runners/index.js';
+import { startRunnerCreateJob, startRunnerRun } from '../lib/runnerOperations.js';
+import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
+import { openOnPurpose } from '../lib/schemaValidation.js';
+import { containerBridgeSchema, runNameSchema, runnerNameSchema } from '../lib/validation.js';
+import { jobAckSchema } from './schemas.js';
+
+/* ── Schemas ──────────────────────────────────────────────────────────── */
+
+const nameParams = {
+  type: 'object',
+  required: ['name'],
+  properties: { name: runnerNameSchema },
+  additionalProperties: false,
+};
+
+const runParams = {
+  type: 'object',
+  required: ['name', 'run'],
+  properties: { name: runnerNameSchema, run: runNameSchema },
+  additionalProperties: false,
+};
+
+const imageRefSchema = { type: 'string', minLength: 1, pattern: '\\S' };
+const iconIdSchema = { type: ['string', 'null'] };
+const commandSchema = { type: ['array', 'null'], items: { type: 'string' } };
+const cpuLimitSchema = { type: ['number', 'null'], exclusiveMinimum: 0 };
+const memoryLimitSchema = { type: ['integer', 'null'], minimum: 1 };
+
+/** A folder (RUNNERS.md, Folders): its name a single path segment, its path absolute. */
+const folderSchema = {
+  type: 'object',
+  required: ['name', 'containerPath'],
+  properties: {
+    name: { type: 'string', maxLength: 64, pattern: '^(?!.*\\.\\.)[a-zA-Z0-9][a-zA-Z0-9._-]*$' },
+    containerPath: { type: 'string', minLength: 2, maxLength: 4096, pattern: '^/' },
+    keep: { type: 'boolean' },
+  },
+  additionalProperties: false,
+};
+
+/** A runner's env as a create gives it: `{ KEY: { value, secret? } }`. */
+const envEntrySchema = {
+  type: 'object',
+  properties: { value: { type: 'string' }, secret: { type: 'boolean' } },
+  additionalProperties: false,
+};
+
+const createBodySchema = {
+  type: 'object',
+  required: ['name', 'image'],
+  properties: {
+    name: runnerNameSchema,
+    image: imageRefSchema,
+    command: commandSchema,
+    env: openOnPurpose({ type: 'object', additionalProperties: envEntrySchema }),
+    cpuLimit: cpuLimitSchema,
+    memoryLimitMiB: memoryLimitSchema,
+    network: {
+      type: 'object',
+      properties: { interface: containerBridgeSchema },
+      additionalProperties: false,
+    },
+    folders: { type: 'array', items: folderSchema },
+    stopGraceSeconds: { type: 'integer', minimum: 1 },
+    keepRuns: { type: 'integer', minimum: 1 },
+    iconId: iconIdSchema,
+  },
+  additionalProperties: false,
+};
+
+/** A start's env: each name to its value. */
+const startEnvSchema = openOnPurpose({ type: 'object', additionalProperties: { type: 'string' } });
+
+const startBodySchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    label: { type: 'string', maxLength: 200 },
+    env: startEnvSchema,
+  },
+  additionalProperties: false,
+};
+
+const nullableString = { type: ['string', 'null'] };
+const nullableInteger = { type: ['integer', 'null'] };
+
+const lastRunSchema = {
+  type: ['object', 'null'],
+  properties: {
+    name: { type: 'string' },
+    label: nullableString,
+    state: { type: 'string' },
+    outcome: nullableString,
+    exitCode: nullableInteger,
+    startedAt: { type: 'string' },
+    endedAt: nullableString,
+  },
+  additionalProperties: false,
+};
+
+const runnerListItemSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    type: { type: 'string' },
+    image: { type: 'string' },
+    iconId: nullableString,
+    runsOn: { type: 'integer' },
+    lastRun: lastRunSchema,
+  },
+  additionalProperties: false,
+};
+
+const maskedEnvEntrySchema = {
+  type: 'object',
+  properties: { value: nullableString, secret: { type: 'boolean' }, isSet: { type: 'boolean' } },
+  additionalProperties: false,
+};
+
+const runnerDetailSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    image: { type: 'string' },
+    imageDigest: nullableString,
+    command: commandSchema,
+    env: openOnPurpose({ type: 'object', additionalProperties: maskedEnvEntrySchema }),
+    cpuLimit: { type: ['number', 'null'] },
+    memoryLimitMiB: nullableInteger,
+    network: { type: 'object', properties: { interface: nullableString }, additionalProperties: false },
+    folders: { type: 'array', items: folderSchema },
+    stopGraceSeconds: { type: 'integer' },
+    keepRuns: { type: 'integer' },
+    iconId: nullableString,
+    createdAt: { type: 'string' },
+    runs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { ...lastRunSchema.properties, ip: nullableString },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+};
+
+/** A run's record (RUNNERS.md, The record of a run), with its runner and its log's size. */
+const runRecordSchema = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    runner: { type: 'string' },
+    label: nullableString,
+    state: { type: 'string' },
+    outcome: nullableString,
+    exitCode: nullableInteger,
+    error: {
+      type: ['object', 'null'],
+      properties: { error: { type: 'string' }, detail: { type: 'string' } },
+      additionalProperties: false,
+    },
+    startedAt: { type: 'string' },
+    endedAt: nullableString,
+    stopRequestedAt: nullableString,
+    image: { type: 'string' },
+    imageDigest: nullableString,
+    command: commandSchema,
+    cpuLimit: { type: ['number', 'null'] },
+    memoryLimitMiB: nullableInteger,
+    folders: { type: 'array', items: folderSchema },
+    env: startEnvSchema,
+    input: {
+      type: ['object', 'null'],
+      properties: { sizeBytes: { type: 'integer' } },
+      additionalProperties: false,
+    },
+    network: {
+      type: 'object',
+      properties: { interface: nullableString, mac: nullableString, ip: nullableString, ip6: nullableString },
+      additionalProperties: false,
+    },
+    mdnsHostname: nullableString,
+    usage: {
+      type: ['object', 'null'],
+      properties: { cpuSeconds: { type: 'number' }, memoryPeakBytes: { type: 'integer' }, oomKills: { type: 'integer' } },
+      additionalProperties: false,
+    },
+    outputFetchedAt: nullableString,
+    logSizeBytes: { type: 'integer' },
+  },
+  additionalProperties: false,
+};
+
+const runNameAnswerSchema = {
+  type: 'object',
+  required: ['name'],
+  properties: { name: { type: 'string' } },
+  additionalProperties: false,
+};
+
+/* ── Routes ───────────────────────────────────────────────────────────── */
+
+export default async function runnerRoutes(fastify) {
+  fastify.get('/runners', {
+    config: { auth: 'read' },
+    schema: { response: { 200: { type: 'array', items: runnerListItemSchema } } },
+    handler: async () => listRunners(),
+  });
+
+  // A job, the image pull included; the name, the folders and the env are
+  // checked first and answered at once.
+  fastify.post('/runners', {
+    config: { auth: 'agent', agentRefuses: ['network'] },
+    schema: { body: createBodySchema, response: { 202: jobAckSchema } },
+    handler: async (request, reply) => reply.code(202).send(await startRunnerCreateJob({ body: request.body, log: request.log })),
+  });
+
+  fastify.get('/runners/:name', {
+    config: { auth: 'read' },
+    schema: { params: nameParams, response: { 200: runnerDetailSchema } },
+    handler: async (request) => getRunnerDetail(request.params.name),
+  });
+
+  // 201 once the run is named and its record written; what follows is in
+  // the record, never an error of this request.
+  fastify.post('/runners/:name/runs', {
+    config: { auth: 'agent' },
+    schema: { params: nameParams, body: startBodySchema, response: { 201: runNameAnswerSchema } },
+    handler: async (request, reply) => {
+      const { label, env } = request.body ?? {};
+      return reply.code(201).send(await startRunnerRun({ name: request.params.name, label, env }));
+    },
+  });
+
+  fastify.get('/runners/:name/runs/:run', {
+    config: { auth: 'read' },
+    schema: { params: runParams, response: { 200: runRecordSchema } },
+    handler: async (request) => getRunDetail(request.params.name, request.params.run),
+  });
+
+  // The last 500 complete lines, then each new one, then `end` once the run
+  // has ended and its last line is out; the server then ends the response.
+  fastify.get('/runners/:name/runs/:run/logs', {
+    config: { auth: 'read', answers: 'sse' },
+    schema: { params: runParams },
+    handler: async (request, reply) => {
+      const { name, run } = request.params;
+      await getRunDetail(name, run);
+      setupSSE(reply);
+      let history;
+      try {
+        history = await readRunLogHistory(name, run);
+      } catch (err) {
+        writeSSEError(reply.raw, err);
+        reply.raw.end();
+        return;
+      }
+      reply.raw.write(`data: ${JSON.stringify({ type: 'history', lines: history.lines })}\n\n`);
+      const handle = followRunLog(name, run, history.offset, {
+        onLine: (line) => {
+          try {
+            reply.raw.write(`data: ${JSON.stringify({ type: 'line', line })}\n\n`);
+          } catch { /* the client disconnected: onSSEClose stops the follow */ }
+        },
+        onEnd: ({ outcome, exitCode }) => {
+          try {
+            reply.raw.write(`data: ${JSON.stringify({ type: 'end', outcome, exitCode })}\n\n`);
+            reply.raw.end();
+          } catch { /* the client disconnected: nothing is left to send */ }
+        },
+      });
+      onSSEClose(reply, () => handle.stop());
+    },
+  });
+
+  fastify.get('/runners/:name/runs/:run/log', {
+    config: { auth: 'read', answers: 'download' },
+    schema: { params: runParams },
+    handler: async (request, reply) => {
+      const { name, run } = request.params;
+      await getRunDetail(name, run);
+      const filename = encodeURIComponent(`${name}-${run}.log`);
+      reply
+        .header('Content-Type', 'text/plain; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
+      return reply.send(runLogReadStream(name, run));
+    },
+  });
+}

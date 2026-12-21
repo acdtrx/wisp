@@ -54,4 +54,7 @@ export {
   titleForZipExtract,
   titleForContainerDeploy,
   titleForContainerImageUpdate,
+  titleForRunnerCreate,
+  titleForRunnerImageUpdate,
+  titleForRunnerDelete,
 } from './backgroundJobTitles.js';

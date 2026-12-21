@@ -12,11 +12,12 @@ import { getContainersPath, getContainerDir, getContainerFilesDir, resolveMount 
 import { generateContainerMac, resolveContainerResolvConf } from './containerManagerNetwork.js';
 import { getDefaultContainerParentBridge } from '../../networking/index.js';
 import { resolveDeviceSpecs } from './containerDeviceNode.js';
-import { getImageDigest, resolveContainerImageRef } from './containerManagerImages.js';
+import { getImageDigest } from './containerManagerImages.js';
+import { ensureImage } from './containerManagerImageEnsure.js';
 import { writeContainerConfig } from './containerManagerConfigIo.js';
 import { validateAndNormalizeMounts } from './containerManagerMounts.js';
 import { validateAndNormalizeDevices } from './containerManagerDevices.js';
-import { pullImage, getImageConfig, assertImagePullable } from './containerManagerPull.js';
+import { getImageConfig } from './containerManagerPull.js';
 import { SNAPSHOTTER, prepareSnapshot, getSnapshotMounts } from './containerManagerSnapshot.js';
 
 /** The runtime every container is defined with. */
@@ -123,36 +124,9 @@ async function defineNewContainer(spec, filesDir, onStep) {
   const { name } = spec;
   await mkdir(filesDir);
 
-  // If the literal ref is already in containerd (e.g. from `ctr -n wisp image import`
-  // or an exact match picked from the image library), skip the pull and use it
-  // verbatim. This is the only way to handle local-only refs like `myapp:v1` — the
-  // normalized `docker.io/library/…` name would fail the registry pull.
-  const { ref: imageRef, local } = await resolveContainerImageRef(spec.image);
-  if (local) {
-    onStep?.({ step: 'using-local', detail: `Using local image ${imageRef}` });
-  } else {
-    assertImagePullable(imageRef);
-    // Pull image (periodic progress — containerd transfer has no %; elapsed time helps long pulls)
-    try {
-      const pullStarted = Date.now();
-      onStep?.({ step: 'pulling', detail: `Pulling ${imageRef}…` });
-      const pullProgressTimer = setInterval(() => {
-        const elapsedSec = Math.floor((Date.now() - pullStarted) / 1000);
-        onStep?.({
-          step: 'pulling',
-          detail: `Pulling ${imageRef}… (${elapsedSec}s elapsed)`,
-          elapsedSec,
-        });
-      }, 15000);
-      try {
-        await pullImage(imageRef, onStep);
-      } finally {
-        clearInterval(pullProgressTimer);
-      }
-    } catch (err) {
-      throw containerError('IMAGE_PULL_FAILED', `Failed to pull image "${imageRef}"`, err.message);
-    }
-  }
+  // A name containerd holds is used verbatim (a local-only ref like
+  // `myapp:v1`), else the normalized ref is pulled.
+  const imageRef = await ensureImage(spec.image, onStep);
 
   // Get image config for defaults
   let imageConfig = {};

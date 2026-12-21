@@ -4,6 +4,7 @@ import { listVMs, subscribeVMListChange, subscribeVMChange } from '../lib/vmMana
 import {
   listContainers, subscribeContainerListChange, subscribeContainerChange, subscribeImagesChange,
 } from '../lib/containerManager/index.js';
+import { listRunners, subscribeRunnersChange, subscribeRunnerChange } from '../lib/runners/index.js';
 import { subscribeSectionsChange } from '../lib/sections.js';
 import { subscribeHomepageChange } from '../lib/homepage.js';
 import { buildHomeEnvelope } from '../lib/homeTiles.js';
@@ -64,7 +65,7 @@ export function latestGatherSender(sendTopic, topic, gather, logFailure) {
 
 /**
  * GET /events — the single always-on SSE stream. Multiplexes every topic the
- * app needs continuously (host stats, VM list, container list, sections,
+ * app needs continuously (host stats, VM list, container list, runner list, sections,
  * discovered peers, backups, the job list, change references) as
  * `data: {"topic": <name>, "data": <payload>}` frames.
  *
@@ -114,6 +115,10 @@ export default async function eventsRoutes(fastify) {
         request.log.warn({ err: err.message }, 'events: listContainers failed');
       });
 
+      const sendRunners = latestGatherSender(sendTopic, TOPIC.RUNNERS, listRunners, (err) => {
+        request.log.warn({ err: err.message }, 'events: listRunners failed');
+      });
+
       const sendSections = latestGatherSender(sendTopic, TOPIC.SECTIONS, buildSectionsEnvelope, (err) => {
         request.log.warn({ err: err.message }, 'events: sections read failed');
       });
@@ -152,7 +157,7 @@ export default async function eventsRoutes(fastify) {
       }
 
       await Promise.all([
-        sendStats(), sendVMs(), sendContainers(), sendSections(), sendBackups(), sendHome(),
+        sendStats(), sendVMs(), sendContainers(), sendRunners(), sendSections(), sendBackups(), sendHome(),
       ]);
       sendDiscovery();
       sendJobs();
@@ -162,6 +167,8 @@ export default async function eventsRoutes(fastify) {
       const unsubscribes = [
         subscribeVMListChange(() => { sendVMs(); sendHome(); }),
         subscribeContainerListChange(() => { sendContainers(); sendHome(); }),
+        subscribeRunnersChange(() => { sendRunners(); }),
+        subscribeRunnerChange((name) => { sendChange({ kind: CHANGE_KIND.RUNNER, id: name }); }),
         subscribeSectionsChange(() => { sendSections(); }),
         subscribeHomepageChange(() => { sendHome(); }),
         subscribeDiscoveredPeersChange(() => { sendDiscovery(); }),

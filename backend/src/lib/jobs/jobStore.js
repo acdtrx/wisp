@@ -26,6 +26,7 @@ import { randomUUID } from 'node:crypto';
 import { createAppError, errorBody, isExpectedAppError } from '../appErrors.js';
 import { acquireVmOperationLock } from '../vmOperationLock.js';
 import { acquireContainerOperationLock } from '../containerOperationLock.js';
+import { acquireRunnerJobLock } from '../runnerOperationLock.js';
 import { JOB_KIND } from '../../../../shared/wireNames.js';
 import { SUBJECT_KINDS } from './jobSubjectKinds.js';
 import { createEmitter } from '../base/index.js';
@@ -35,7 +36,7 @@ const JOB_TTL_MS = 5 * 60 * 1000;
 const KNOWN_KINDS = new Set(Object.values(JOB_KIND));
 
 /**
- * @typedef {{ type: 'vm' | 'container', name: string }} JobSubject
+ * @typedef {{ type: 'vm' | 'container' | 'runner', name: string }} JobSubject
  * @typedef {'running' | 'done' | 'error' | 'cancelled'} JobStatus
  * @typedef {{ jobId: string, kind: string, title: string, subject: JobSubject | null }} JobAck
  */
@@ -215,9 +216,9 @@ function scheduleSweep({ reschedule = false } = {}) {
 }
 
 function acquireSubjectLock(subject, label) {
-  return subject.type === 'vm'
-    ? acquireVmOperationLock(subject.name, label)
-    : acquireContainerOperationLock(subject.name, label);
+  if (subject.type === 'vm') return acquireVmOperationLock(subject.name, label);
+  if (subject.type === 'runner') return acquireRunnerJobLock(subject.name, label);
+  return acquireContainerOperationLock(subject.name, label);
 }
 
 const LOG_LEVELS = ['debug', 'info', 'warn', 'error'];

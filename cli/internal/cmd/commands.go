@@ -73,6 +73,7 @@ var groups = []group{
 	{Section: "host", Title: "The whole host (start here)"},
 	{Word: "containers", Title: "Containers"},
 	{Word: "images", Title: "Images"},
+	{Word: "runners", Title: "Runners"},
 	{Word: "vms", Title: "VMs"},
 	{Word: "host", Title: "The host"},
 	{Word: "jobs", Title: "Jobs"},
@@ -410,6 +411,81 @@ func commandTable() []*command {
 			Flags:   []flagDef{noWaitFlag, jobJSONFlag},
 			Example: "wisp images check",
 			run:     runImagesCheck,
+		},
+		{
+			Path: "runners list", MaxArgs: 0,
+			Summary: "List the runners",
+			About: "Lists every runner: its name, its image, how many of its runs are on, and its last run\n" +
+				"with how it ended. A runner is an image run on demand, to its end, any number of\n" +
+				"times: each start is a run, with a fresh root filesystem, its own address and a log.",
+			Flags:   []flagDef{jsonFlag},
+			Example: "wisp runners list",
+			run:     runRunnersList,
+		},
+		{
+			Path: "runners show", Usage: "<name> [<run>]", MinArgs: 1, MaxArgs: 2,
+			Summary: "Print a runner with its runs, or one run's record",
+			About: "With a runner's name, prints its settings, its env (a secret value masked), its folders\n" +
+				"and every run the Wisp holds of it, newest first. With a run's name too, prints that\n" +
+				"run's record: its state and how it ended (its exit code, or the error of a start that\n" +
+				"failed), its times, the image and digest it started from, the settings it ran with, its\n" +
+				"address, what it used, and its log's size.",
+			Flags:   []flagDef{jsonFlag},
+			Example: "wisp runners show build\nwisp runners show build brave-otter",
+			run:     runRunnersShow,
+		},
+		{
+			Path: "runners create", Usage: "<name>", MinArgs: 1, MaxArgs: 1, TakesCommand: true,
+			Summary: "Create a runner",
+			About: "Creates a runner from --image with the settings given, on the Wisp's default bridge:\n" +
+				"one job, which pulls the image unless the Wisp holds one by that name already (an image\n" +
+				"\"wisp images push\" uploaded is under localhost/). The command prints the job's progress\n" +
+				"on standard error and ends when the job does, with the runner as \"wisp runners show\"\n" +
+				"prints it. Nothing runs until \"wisp runners run\" starts a run.\n\n" +
+				"Each run gets its own copy of every --folder, empty or filled by its start; a folder\n" +
+				"marked keep stays with the run when it ends, and is its output. An interrupt (Ctrl-C)\n" +
+				"ends the wait, never the job.",
+			Flags: []flagDef{
+				imageFlag, envFlag, secretEnvFlag, cpuFlag, memoryFlag, runnerFolderFlag, keepRunsFlag, stopGraceFlag,
+				noWaitFlag, jobJSONFlag,
+			},
+			Example: "wisp runners create hello --image busybox:1.37 -- sh -c 'echo hi; exit 3'\n" +
+				"wisp runners create build --image localhost/build:12 --folder spec:/spec --folder output:/output:keep --keep-runs 50",
+			run: runRunnersCreate,
+		},
+		{
+			Path: "runners run", Usage: "<name>", MinArgs: 1, MaxArgs: 1,
+			Summary: "Start a run of a runner",
+			About: "Starts a run and prints its name, a two-word name the Wisp picks (brave-otter), once\n" +
+				"the Wisp has named it: a run can last hours. \"wisp runners show <name> <run>\" then\n" +
+				"tells its state, its address and how it ended. The run's process sees the runner's env\n" +
+				"with each --env over it; --label is a line of text kept with the run, which the process\n" +
+				"does not see.\n\n" +
+				"--wait ends when the run does and prints its record; --follow also prints its log as it\n" +
+				"comes. With either, the exit code is 0 only for a run that exited with 0, and an\n" +
+				"interrupt (Ctrl-C) ends the wait, never the run.",
+			Flags: []flagDef{
+				{Name: "label", Value: "<text>", Usage: "A line of text kept with the run, at most 200 characters."},
+				{Name: "env", Value: "KEY=VALUE", Repeat: true, Usage: "Adds an env variable for this run, over the runner's. Kept in the run's record: a secret belongs in the runner's env. May be repeated."},
+				{Name: "wait", Usage: "Wait for the run to end, then print its record."},
+				{Name: "follow", Usage: "Print the run's log as it comes, then its record once it ends."},
+				{Name: "json", Usage: "Print the API's JSON instead of text, unchanged: { name }, or the run's record with --wait or --follow (the log then goes to standard error)."},
+			},
+			Example: "wisp runners run build --label 'nightly' --env MODE=fast\nwisp runners run hello --follow",
+			run:     runRunnersRun,
+		},
+		{
+			Path: "runners logs", Usage: "<name> <run>", MinArgs: 2, MaxArgs: 2,
+			Summary: "Print a run's log",
+			About: "Prints the last lines of the run's log, then ends; --follow keeps printing its lines as\n" +
+				"they come and ends when the run does. The Wisp keeps a run's log whole for as long as\n" +
+				"it keeps the run, and sends its last 500 lines here.",
+			Flags: []flagDef{
+				{Name: "lines", Value: "<n>", Usage: "How many of the last lines to print (default 100; at most the 500 the Wisp sends)."},
+				{Name: "follow", Usage: "Keep printing new lines as they come, until the run ends."},
+			},
+			Example: "wisp runners logs build brave-otter --lines 20\nwisp runners logs build brave-otter --follow",
+			run:     runRunnersLogs,
 		},
 		{
 			Path: "vms list", MaxArgs: 0,
