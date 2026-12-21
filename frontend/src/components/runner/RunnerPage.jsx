@@ -28,7 +28,7 @@ import RunnerNetworkGroup from './RunnerNetworkGroup.jsx';
 import RunDialog from './RunDialog.jsx';
 import RunnerRunsGroup from './RunnerRunsGroup.jsx';
 import { LATER_RUNS_NOTE } from './runnerForms.js';
-import { runIsOn, runsOnText, runStateText } from './runText.js';
+import { lastEndedRun, runIsOn, runsOnText, runStateText } from './runText.js';
 
 /**
  * The runner's figures (UI-RUNNER.md, The runner's page): how many runs are on, and
@@ -37,7 +37,7 @@ import { runIsOn, runsOnText, runStateText } from './runText.js';
 function RunnerFigures({ config, Form }) {
   const runs = config.runs ?? [];
   const on = runs.filter(runIsOn).length;
-  const last = runs.find((r) => !runIsOn(r)) ?? null;
+  const last = lastEndedRun(runs);
   return (
     <Form
       identity={[

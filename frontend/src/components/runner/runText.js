@@ -39,6 +39,16 @@ export const RUN_TONE_CLASS = {
 };
 
 /** The header's count of a runner's runs that are on: "2 runs on", "No run on". */
+/** The run that ended last, by its end (the list is by start: a long run can end after a later one), or null. */
+export function lastEndedRun(runs) {
+  let last = null;
+  for (const run of runs) {
+    if (runIsOn(run) || !run.endedAt) continue;
+    if (!last || Date.parse(run.endedAt) > Date.parse(last.endedAt)) last = run;
+  }
+  return last;
+}
+
 export function runsOnText(count) {
   if (!count) return 'No run on';
   return count === 1 ? '1 run on' : `${count} runs on`;

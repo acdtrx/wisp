@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runIsOn, runLength, runsOnText, runStateText, runStateTone } from './runText.js';
+import { lastEndedRun, runIsOn, runLength, runsOnText, runStateText, runStateTone } from './runText.js';
 
 const run = (fields) => ({ state: 'ended', outcome: null, exitCode: null, stopRequestedAt: null, ...fields });
 
@@ -26,6 +26,18 @@ test('an ended run reads as its outcome, an exit with its code, red when not 0 a
     assert.equal(runStateTone(run(fields)), tone, text);
   }
   assert.equal(runStateTone(run({ state: 'running' })), 'running');
+});
+
+test('the run that ended last is the one with the latest end, not the latest start', () => {
+  const runs = [
+    { name: 'newest', state: 'running', startedAt: '2026-12-21T10:05:00Z', endedAt: null },
+    { name: 'short', state: 'ended', startedAt: '2026-12-21T10:03:00Z', endedAt: '2026-12-21T10:03:10Z' },
+    { name: 'long', state: 'ended', startedAt: '2026-12-21T10:00:00Z', endedAt: '2026-12-21T10:04:00Z' },
+    { name: 'early', state: 'ended', startedAt: '2026-12-21T09:00:00Z', endedAt: '2026-12-21T09:01:00Z' },
+  ];
+  assert.equal(lastEndedRun(runs).name, 'long');
+  assert.equal(lastEndedRun([runs[0]]), null);
+  assert.equal(lastEndedRun([]), null);
 });
 
 test('the header counts the runs that are on', () => {

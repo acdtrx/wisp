@@ -140,13 +140,13 @@ export default function RunPage({ runner, name }) {
           </>
         )}
       >
-        {/* On a phone the tabs wrap under the names: the run's name is never cut, its runner's may be. */}
+        {/* On a phone the label and the tabs wrap under the names: the run's name is never cut, its runner's may be. */}
         <Link to={`/runner/${encodeURIComponent(runner)}`} className="min-w-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
           {runner}
         </Link>
         <span aria-hidden className="text-text-muted">/</span>
         <HeaderName whole>{name}</HeaderName>
-        {run?.label && <span className="hidden max-w-48 truncate text-xs text-text-muted sm:inline" title={run.label}>{run.label}</span>}
+        {run?.label && <span className="min-w-0 max-w-48 truncate text-xs text-text-muted" title={run.label}>{run.label}</span>}
         {run && <HeaderPill tone={STATE_PILL[tone]}>{runStateText(run)}</HeaderPill>}
         <HeaderTabs label="Run tabs">
           <Tab to={`${base}/overview`} active={activeTab === 'overview'}>Overview</Tab>
