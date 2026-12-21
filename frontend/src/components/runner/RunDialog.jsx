@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 
 import { startRun } from '../../api/runners.js';
 import { useCommand } from '../../hooks/useCommand.js';
@@ -22,17 +22,25 @@ const NO_FOLDERS = [];
  * and variables for this run, each optional. Start sends the start; while an input
  * uploads the dialog shows how much is sent and stays open. Once the server named the
  * run the dialog closes and the run's page opens; a refusal stays in the dialog. While
- * a job holds the runner Start is off, naming the job.
+ * a job holds the runner Start is off, naming the job; while the runner's folders are
+ * read it is off too, and a failed read is shown with its Retry.
  */
 export default function RunDialog({ runner, onClose }) {
   const navigate = useNavigate();
   const record = useRecord(RECORD.RUNNER, runner);
   const folders = record.data?.folders ?? NO_FOLDERS;
+  /* The runner's folders say whether a start takes an input: until they are read there
+   * is no Start; a failed read leaves a start without one. */
+  const known = record.data != null;
+  const reading = !known && (record.status === 'loading' || record.reading);
   const [draft, setDraft] = useState(defaultRunDraft);
   const [sent, setSent] = useState(null);
   const start = useCommand();
   const busy = workloadBusyReason(useWorkloadBusy({ type: 'runner', name: runner })) ?? null;
-  const blocked = busy ?? Object.values(runDraftProblems(draft))[0] ?? null;
+  const blocked = busy
+    ?? (record.status === 'gone' ? `No runner named ${runner}` : null)
+    ?? (reading ? 'Reading the runner…' : null)
+    ?? Object.values(runDraftProblems(draft))[0] ?? null;
 
   const setRow = (id, field, value) => setDraft((d) => ({ ...d, env: d.env.map((r) => (r.id === id ? { ...r, [field]: value } : r)) }));
 
@@ -78,6 +86,14 @@ export default function RunDialog({ runner, onClose }) {
         />
       </FormField>
 
+      {reading && (
+        <p className="flex items-center gap-1.5 text-xs text-text-muted" role="status">
+          <Loader2 size={12} className="animate-spin" aria-hidden /> Reading the runner&rsquo;s folders…
+        </p>
+      )}
+      {!known && record.status === 'error' && !record.reading && (
+        <p className="text-xs text-text-muted">Its folders could not be read: Retry above to give the run an input, or start it without one.</p>
+      )}
       {folders.length > 0 && (
         <FormField
           label="Input"
