@@ -1,0 +1,74 @@
+{
+  "route": "GET /api/runners/:name",
+  "status": 200,
+  "note": "A runner with a run that is stopping and one that failed to start.",
+  "body": {
+    "name": "bench",
+    "image": "docker.io/library/busybox:latest",
+    "imageDigest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "command": [
+      "sh",
+      "-c",
+      "echo hi"
+    ],
+    "env": {
+      "MODE": {
+        "value": "fast",
+        "secret": false,
+        "isSet": true
+      },
+      "TOKEN": {
+        "value": null,
+        "secret": true,
+        "isSet": true
+      }
+    },
+    "cpuLimit": 0.5,
+    "memoryLimitMiB": 256,
+    "network": {
+      "interface": "br0"
+    },
+    "folders": [
+      {
+        "name": "spec",
+        "containerPath": "/spec",
+        "keep": false
+      },
+      {
+        "name": "output",
+        "containerPath": "/output",
+        "keep": true
+      }
+    ],
+    "stopGraceSeconds": 10,
+    "keepRuns": 20,
+    "iconId": null,
+    "createdAt": "2026-12-21T09:00:00.000Z",
+    "runs": [
+      {
+        "name": "brave-otter",
+        "label": "build 12",
+        "state": "running",
+        "outcome": null,
+        "exitCode": null,
+        "startedAt": "2026-12-21T10:00:00.000Z",
+        "endedAt": null,
+        "stopRequestedAt": "2026-12-21T10:05:00.000Z",
+        "ip": "192.168.1.50",
+        "hasOutput": true
+      },
+      {
+        "name": "calm-heron",
+        "label": null,
+        "state": "ended",
+        "outcome": "failed",
+        "exitCode": null,
+        "startedAt": "2026-12-21T09:30:00.000Z",
+        "endedAt": "2026-12-21T09:30:02.000Z",
+        "stopRequestedAt": null,
+        "ip": null,
+        "hasOutput": false
+      }
+    ]
+  }
+}

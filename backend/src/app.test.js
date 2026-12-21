@@ -625,6 +625,12 @@ test('a section assignment takes a name by its kind\'s workload-name schema', as
   assert.deepEqual(container.json(), { error: 'VALIDATION_FAILED', detail: 'body/name must NOT have more than 63 characters' });
   const dots = await assign({ type: 'vm', name: 'a..b', sectionId: null });
   assert.match(dots.json().detail, /^body\/name must match pattern/);
+  const runner = await assign({ type: 'runner', name: 'r'.repeat(40), sectionId: null });
+  assert.equal(runner.statusCode, 204);
+  const longRunner = await assign({ type: 'runner', name: 'r'.repeat(41), sectionId: null });
+  assert.deepEqual(longRunner.json(), { error: 'VALIDATION_FAILED', detail: 'body/name must NOT have more than 40 characters' });
+  const other = await assign({ type: 'job', name: 'x', sectionId: null });
+  assert.equal(other.json().error, 'VALIDATION_FAILED');
 });
 
 test('a malformed run id answers the same on the run-log download and the logs stream', async () => {

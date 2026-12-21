@@ -5,7 +5,7 @@
 import { getImageDigest } from '../containerManager/index.js';
 import { createAppError } from '../appErrors.js';
 import { log } from '../log.js';
-import { runnerForApi } from './runnerRecord.js';
+import { runListItem, runnerForApi } from './runnerRecord.js';
 import { listRunnerNames, listRuns, readRun, readRunner } from './runnerStore.js';
 import { runLogSize } from './runLifecycle.js';
 
@@ -56,16 +56,7 @@ export async function getRunnerDetail(name) {
   return {
     ...runnerForApi(runner),
     imageDigest,
-    runs: runs.map((r) => ({
-      name: r.name,
-      label: r.label ?? null,
-      state: r.state,
-      outcome: r.outcome ?? null,
-      exitCode: r.exitCode ?? null,
-      startedAt: r.startedAt,
-      endedAt: r.endedAt ?? null,
-      ip: r.network?.ip ?? null,
-    })),
+    runs: runs.map(runListItem),
   };
 }
 

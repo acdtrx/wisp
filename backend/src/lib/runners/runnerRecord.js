@@ -135,3 +135,23 @@ export function runEnv(runnerEnv = {}, startEnv = {}) {
   for (const [k, v] of Object.entries(runnerEnv)) out[k] = v?.value ?? '';
   return { ...out, ...startEnv };
 }
+
+/**
+ * A run as its runner's detail lists it (API-RUNNERS.md, GET /api/runners/:name):
+ * what the Runs table shows, `hasOutput` when its record has a kept folder.
+ * @param {object} run - run.json
+ */
+export function runListItem(run) {
+  return {
+    name: run.name,
+    label: run.label ?? null,
+    state: run.state,
+    outcome: run.outcome ?? null,
+    exitCode: run.exitCode ?? null,
+    startedAt: run.startedAt,
+    endedAt: run.endedAt ?? null,
+    stopRequestedAt: run.stopRequestedAt ?? null,
+    ip: run.network?.ip ?? null,
+    hasOutput: (run.folders ?? []).some((f) => f.keep === true),
+  };
+}

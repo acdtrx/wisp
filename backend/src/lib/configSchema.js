@@ -454,8 +454,8 @@ function parseAssignments(map, sectionIds) {
   const valid = new Set(sectionIds);
   const out = {};
   for (const [key, value] of Object.entries(map)) {
-    if (!/^(vm|container):.+/.test(key)) {
-      throw configInvalid(`assignments.${key}`, 'key must be "vm:<name>" or "container:<name>"');
+    if (!/^(vm|container|runner):.+/.test(key)) {
+      throw configInvalid(`assignments.${key}`, 'key must be "vm:<name>", "container:<name>" or "runner:<name>"');
     }
     expectString(value, `assignments.${key}`);
     // An assignment to a removed section falls back to Main.

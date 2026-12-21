@@ -3,7 +3,8 @@
  * modules mocked (node --test --experimental-test-module-mocks): an upload
  * in progress never keeps a job off the runner, and a start whose runner was
  * deleted, or taken by a job, while its input came in answers as a start
- * then would, its staged input removed.
+ * then would, its staged input removed. A delete removes the runner's section
+ * assignment.
  */
 import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,7 +67,24 @@ mock.module(new URL('./containerManager/index.js', import.meta.url).href, {
   },
 });
 
-const { startRunnerRun } = await import('./runnerOperations.js');
+/** The assignments the section store removed (lib/sections.js). */
+const removedAssignments = [];
+mock.module(new URL('./sections.js', import.meta.url).href, {
+  exports: {
+    removeWorkloadAssignment: async (type, name) => { removedAssignments.push(`${type}:${name}`); },
+    renameWorkloadAssignment: async () => {},
+  },
+});
+
+mock.module(new URL('./backupStatus.js', import.meta.url).href, {
+  exports: { moveBackupStatus: async () => {}, forgetBackupStatus: async () => {} },
+});
+mock.module(new URL('./containerMdnsReconciler.js', import.meta.url).href, {
+  exports: { publishContainer: async () => {}, unpublishContainer: async () => {} },
+});
+
+const { startRunnerDeleteJob, startRunnerRun } = await import('./runnerOperations.js');
+const { whenJobEnds } = await import('./jobs/index.js');
 const { acquireRunnerJobLock } = await import('./runnerOperationLock.js');
 
 /** A start whose input comes in once `arrive()` is called; resolves to its answer or its error. */
@@ -126,4 +144,11 @@ test('a start with its input in names the run', async () => {
   const start = startWithSlowUpload();
   start.arrive();
   assert.deepEqual(await start.answer, { name: 'brave-otter' });
+});
+
+test('deleting a runner removes its section assignment, so a later runner of that name starts in Main', async () => {
+  const quiet = { info: noop, warn: noop, error: noop, debug: noop, child: () => quiet };
+  const { jobId } = await startRunnerDeleteJob({ name: 'r', log: quiet });
+  await whenJobEnds(jobId);
+  assert.deepEqual(removedAssignments, ['runner:r']);
 });

@@ -207,7 +207,9 @@ const runnerDetailSchema = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { ...lastRunSchema.properties, ip: nullableString },
+        properties: {
+          ...lastRunSchema.properties, stopRequestedAt: nullableString, ip: nullableString, hasOutput: { type: 'boolean' },
+        },
         additionalProperties: false,
       },
     },

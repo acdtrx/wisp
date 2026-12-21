@@ -17,6 +17,7 @@ import { getDefaultContainerParentBridge } from './networking/index.js';
 import { startJob, titleForRunnerCreate, titleForRunnerDelete, titleForRunnerImageUpdate } from './jobs/index.js';
 import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold, runnerCommandsSettled } from './runnerOperationLock.js';
+import { followRunnerDelete } from './workloadFollowUps.js';
 import {
   announceRunner, assertTakingRunCommands, changedRunnerRecord, checkInputArchive, createRun, endRunsOf, extractInputArchive, inputStagingPath, killRun,
   makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
@@ -185,7 +186,8 @@ export async function stopRunnerRun({ name, run, kill = false }) {
 /**
  * Delete a runner as a job (kind `runner-delete`): every run of it that is
  * on is killed and its end waited for, then its directory goes with every
- * record, log and kept folder (RUNNERS.md, Deleting a runner). `done`:
+ * record, log and kept folder, and its section assignment (RUNNERS.md,
+ * Deleting a runner). `done`:
  * `{ name }`.
  * @param {{ name: string, log: object }} args
  */
@@ -206,6 +208,7 @@ export function startRunnerDeleteJob({ name, log }) {
       report({ step: 'removing', detail: 'Removing its runs, logs and output' });
       await removeTree(runnerDir(name));
       announceRunner(name);
+      await followRunnerDelete({ name, log });
       return { name };
     },
   });

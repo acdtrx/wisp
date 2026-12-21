@@ -8,8 +8,16 @@ import {
   getAssignments,
 } from '../lib/sections.js';
 import { openOnPurpose } from '../lib/schemaValidation.js';
-import { containerNameSchema, vmNameSchema } from '../lib/validation.js';
+import { containerNameSchema, runnerNameSchema, vmNameSchema } from '../lib/validation.js';
 import { createdIdSchema, idParamsSchema, noContentSchema } from './schemas.js';
+
+/** The body's name checked by the name schema of its kind, when its type is `type`. */
+function nameOfKind(type, nameSchema) {
+  return {
+    if: openOnPurpose({ type: 'object', properties: { type: { const: type } } }),
+    then: openOnPurpose({ type: 'object', properties: { name: nameSchema } }),
+  };
+}
 
 const sectionSchema = {
   type: 'object',
@@ -121,14 +129,16 @@ export default async function sectionsRoutes(fastify) {
         type: 'object',
         required: ['type', 'name'],
         properties: {
-          type: { type: 'string', enum: ['vm', 'container'] },
+          type: { type: 'string', enum: ['vm', 'container', 'runner'] },
           name: { type: 'string' },
           sectionId: { type: ['string', 'null'] },
         },
         additionalProperties: false,
-        if: openOnPurpose({ type: 'object', properties: { type: { const: 'container' } } }),
-        then: openOnPurpose({ type: 'object', properties: { name: containerNameSchema } }),
-        else: openOnPurpose({ type: 'object', properties: { name: vmNameSchema } }),
+        allOf: [
+          nameOfKind('vm', vmNameSchema),
+          nameOfKind('container', containerNameSchema),
+          nameOfKind('runner', runnerNameSchema),
+        ],
       },
       response: { 204: noContentSchema },
     },

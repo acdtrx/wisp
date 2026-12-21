@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { changedRunnerRecord, maskEnv, newRunnerRecord, normalizeEnv, normalizeFolders, runEnv } from './runnerRecord.js';
+import {
+  changedRunnerRecord, maskEnv, newRunnerRecord, normalizeEnv, normalizeFolders, runEnv, runListItem,
+} from './runnerRecord.js';
 
 test('folders: each name and each path once, a path absolute without . or ..', () => {
   assert.deepEqual(normalizeFolders([
@@ -56,4 +58,20 @@ test('a PATCH changes what it gives: folders replaced, env patched as a containe
   assert.deepEqual(record.folders, [{ name: 'spec', containerPath: '/spec', keep: false }], 'the record given is left as it was');
   assert.throws(() => changedRunnerRecord(record, { folders: [{ name: 'a', containerPath: '/a' }, { name: 'a', containerPath: '/b' }] }), { code: 'CONFIG_ERROR' });
   assert.throws(() => changedRunnerRecord(record, { envPatch: { N: { secret: true } } }), { code: 'CONFIG_ERROR' });
+});
+
+test('a run as its runner lists it: a stop asked, its address, and whether it has an output', () => {
+  const run = {
+    name: 'brave-otter', label: 'build', state: 'running', outcome: null, exitCode: null,
+    startedAt: '2026-12-21T10:00:00.000Z', endedAt: null, stopRequestedAt: '2026-12-21T10:01:00.000Z',
+    network: { interface: 'br0', mac: '0a:00:00:00:00:01', ip: '10.0.0.5', ip6: null },
+    folders: [{ name: 'spec', containerPath: '/spec', keep: false }, { name: 'out', containerPath: '/out', keep: true }],
+  };
+  assert.deepEqual(runListItem(run), {
+    name: 'brave-otter', label: 'build', state: 'running', outcome: null, exitCode: null,
+    startedAt: '2026-12-21T10:00:00.000Z', endedAt: null, stopRequestedAt: '2026-12-21T10:01:00.000Z',
+    ip: '10.0.0.5', hasOutput: true,
+  });
+  assert.equal(runListItem({ ...run, folders: [{ name: 'spec', containerPath: '/spec', keep: false }] }).hasOutput, false);
+  assert.equal(runListItem({ ...run, folders: [] }).hasOutput, false);
 });

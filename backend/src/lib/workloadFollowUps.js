@@ -3,7 +3,9 @@
  * outside the workload's own record (app glue): for VMs and containers alike,
  * the sidebar section assignment (lib/sections.js) and the last backup attempt
  * (lib/backupStatus.js); for a container, its `.local` name too
- * (lib/containerMdnsReconciler.js) — a VM announces its own. The operation
+ * (lib/containerMdnsReconciler.js) — a VM announces its own. A runner, which
+ * has no backups and no name of its own on the LAN, has only its section
+ * assignment, removed with it. The operation
  * modules (lib/vmOperations.js, lib/containerOperations.js) call these once
  * the command itself has succeeded, under the workload's lock.
  *
@@ -74,4 +76,14 @@ export async function followWorkloadDelete({ type, name, log }) {
   }
   await bestEffort(log, 'backup status removal', fields, () => forgetBackupStatus({ type, name }));
   await bestEffort(log, 'section assignment removal', fields, () => removeWorkloadAssignment(type, name));
+}
+
+/**
+ * After a runner was deleted: its section assignment is removed, so a later
+ * runner of that name starts in Main.
+ *
+ * @param {{ name: string, log: import('fastify').FastifyBaseLogger }} opts
+ */
+export async function followRunnerDelete({ name, log }) {
+  await bestEffort(log, 'section assignment removal', { type: 'runner', name }, () => removeWorkloadAssignment('runner', name));
 }

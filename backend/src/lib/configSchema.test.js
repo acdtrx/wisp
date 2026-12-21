@@ -63,3 +63,11 @@ test('the strict read takes a token of each of the three scopes, and stops on an
   for (const scope of ['read', 'agent', 'admin']) assert.equal(parseWispConfig(token(scope)).apiTokens[0].scope, scope);
   assert.throws(() => parseWispConfig(token('owner')), /wisp-config\.json → apiTokens\[0\]\.scope: must be one of "read", "agent", "admin"/);
 });
+
+test('a section holds a VM, a container or a runner: the strict read takes each kind\'s key, and stops on another', () => {
+  const config = (key) => ({ sections: [{ id: 's1', name: 'Infra', order: 0 }], assignments: { [key]: 's1' } });
+  for (const key of ['vm:web', 'container:web', 'runner:bench']) {
+    assert.deepEqual(parseWispConfig(config(key)).assignments, { [key]: 's1' }, key);
+  }
+  assert.throws(() => parseWispConfig(config('job:bench')), /assignments\.job:bench: key must be "vm:<name>", "container:<name>" or "runner:<name>"/);
+});

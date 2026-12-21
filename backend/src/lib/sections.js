@@ -6,7 +6,7 @@ import { withSettingsWriteLock, MAIN_SECTION_ID, getSettings } from './settings.
 import { createEmitter } from './base/index.js';
 import { log } from './log.js';
 
-const VALID_TYPES = new Set(['vm', 'container']);
+const VALID_TYPES = new Set(['vm', 'container', 'runner']);
 
 /** Notified after every successful sections/assignments write. Sections are the one
  *  piece of sidebar state no libvirt or containerd event can carry, so this emitter is
@@ -166,7 +166,7 @@ export async function deleteSection(id) {
  */
 export async function assignWorkload({ type, name, sectionId }) {
   if (!VALID_TYPES.has(type)) {
-    throw createAppError('SECTION_INVALID', `type must be "vm" or "container"`);
+    throw createAppError('SECTION_INVALID', 'type must be "vm", "container" or "runner"');
   }
   // The name was checked at the boundary by its kind's workload-name schema
   // (128 characters for a VM): the 64-character limit of section names is not it.
