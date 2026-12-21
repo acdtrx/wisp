@@ -126,16 +126,19 @@ from, so it is complete: no command, flag or argument exists outside it.
 | The CLI itself | `login`, `logout`, `profiles`, `default`, `version`, `update`, `help` |
 | The whole host | `overview` |
 | `containers` | `list`, `show`, `create`, `set`, `update`, `start`, `stop`, `restart`, `logs`, `upload`, `usage` |
+| `runners` | `list`, `show`, `create`, `set`, `update`, `run`, `logs`, `stop`, `output` |
 | `images` | `list`, `push`, `check` |
 | `vms` | `list`, `show`, `start`, `stop`, `restart` |
 | `host` | `stats`, `hardware` |
 | `jobs` | `list`, `wait` |
 
+**A runner is defined and run, never deleted.** Its output is fetched as one archive.
+
 **A VM is started and stopped, never created or edited, and the host is only read.**
 The rest is not an `agent` token's to do.
 
-**`wisp overview` is where to start**: one call that maps the host, every container and
-every VM, with the address each one answers at.
+**`wisp overview` is where to start**: one call that maps the host, every container,
+VM and run that is on, with the address each one answers at.
 
 **One command reads a container and one changes it.** `containers show` prints
 everything about a container: its settings, env, mounts and, for an app container, the
@@ -146,7 +149,7 @@ env and mounts among them. There is no command group per part of a container.
 
 | Command | Request | Notes |
 |---------|---------|-------|
-| `overview` | `GET /api/overview` | Wisp's version, the host, its bridges, the certificate's domain, and every container and VM with its state and address |
+| `overview` | `GET /api/overview` | Wisp's version, the host, its bridges, the certificate's domain, every container and VM with its state and address, and every runner with its runs that are on |
 | `containers list` | `GET /api/containers` | |
 | `containers show <name>` | `GET /api/containers/:name` | Secrets masked, as the API sends them |
 | `containers create <name> --image <ref> [settings]` | `POST /api/containers/deploy` | Creates a generic container with the [settings](#the-settings-flags) given, mounts included, and starts it: one job. `--no-start` leaves it stopped, for files to be uploaded first |
@@ -156,6 +159,15 @@ env and mounts among them. There is no command group per part of a container.
 | `containers logs <name>` | `GET /api/containers/:name/logs` | The newest run's last lines (`--lines`, default 100), then ends; `--follow` keeps printing new lines; `--run <id>` picks a run |
 | `containers upload <name> <mount> <path>` | `POST …/mounts/:mountName/file` or `…/zip`; for a file, `GET /api/containers/:name` first | A file goes to a file mount. A zip or a folder goes to a folder mount and **replaces its content**. A file is sent by the mount's kind, which the CLI reads first. A folder is zipped by the CLI as it is sent: a link to a file is sent as that file, a link to anything else is refused, and so is a folder with nothing in it |
 | `containers usage <name>` | `GET /api/containers/:name/mounts/usage` | The size on disk of each mount's data. Can take seconds on a large folder |
+| `runners list` | `GET /api/runners` | Each runner with how many of its runs are on, and its last run |
+| `runners show <name> [<run>]` | `GET /api/runners/:name`; with a run, `GET …/runs/:run` | A runner with its settings and its runs, or one run's record |
+| `runners create <name> --image <ref> [settings]` | `POST /api/runners` | Creates a runner with the [settings](#a-runners-settings-flags) given: one job |
+| `runners set <name> [settings]` | `PATCH /api/runners/:name` | Changes the settings given, and leaves the rest |
+| `runners update <name> [--image <ref>]` | `POST /api/runners/:name/image-update` | Pulls the image again, or moves the runner to another |
+| `runners run <name> [--label <text>] [--env KEY=VALUE] [--folder <name>=<path>] [--input <archive>]` | `POST /api/runners/:name/runs`; with `--wait` or `--follow`, `GET …/runs/:run/logs` then `GET …/runs/:run` | Starts a run, prints its name and ends ([below](#starting-a-run)) |
+| `runners logs <name> <run>` | `GET …/runs/:run/logs` | The last lines (`--lines`, default 100), then ends; `--follow` keeps printing until the run ends |
+| `runners stop <name> <run>` | `POST …/runs/:run/stop`; with `--kill`, `…/kill` | Asks the run to stop and ends at once; the run's record says when it has ended |
+| `runners output <name> <run> [--to <file>]` | `GET …/runs/:run/output` | Saves the run's output as `<runner>-<run>.tar.gz` in the current folder, or as the file given; `--to -` writes it to standard output (`wisp runners output build brave-otter --to - \| tar xz`) |
 | `images list` | `GET /api/containers/images` | |
 | `images push <archive>` | `POST /api/containers/images/upload` | An archive file, or `-` for standard input (`docker save myapp:v1 \| wisp images push -`). Prints the `localhost/` name each image is stored under |
 | `images check` | `POST /api/containers/images/check-updates` | Checks every image for a newer one, as one job. Prints how many images were checked, how many have a newer one and how many containers run an older one; `overview` then shows which |
@@ -194,6 +206,32 @@ say otherwise.
 - **`set` may send more than one request**: the settings and env as one, then each mount
   added. The first that fails ends the command, which says what was saved before it.
 - `create` sends one request whatever it carries.
+
+### A runner's settings flags
+
+For `runners create` and `runners set`.
+
+| Flag | Sets |
+|------|------|
+| `--image <ref>` | The image. `create` only, and required by it; `runners update` changes it |
+| `--env`, `--secret-env`, `--unset-env`, `--cpu`, `--memory`, `-- <command>`, `--no-command` | As for a container |
+| `--folder <name>:<container-path>[:keep]` | A folder; may be repeated. With `set`, a name the runner has is replaced |
+| `--unset-folder <name>` | Removes a folder; may be repeated. `set` only |
+| `--keep-runs <n>` | How many ended runs are kept |
+| `--stop-grace <seconds>` | How long a stopped run has before it is killed |
+
+### Starting a run
+
+- **`--folder <name>=<path>`** fills one of the runner's folders from a folder on this
+  machine; it may be repeated. The CLI makes the archive as it sends it, with modes,
+  links and empty folders kept, and nothing is written on this machine.
+- **`--input <archive>`** sends a `.tar.gz` made beforehand, or `-` for standard input.
+  It is not given together with `--folder`.
+- **`runners run` ends when the run is named**, and prints the name: a run can last
+  hours. `--wait` ends when the run does and prints its record; `--follow` also prints
+  its log as it comes. With either, the exit code is `0` only for a run that exited
+  with `0`, and an interrupt (Ctrl-C) ends the wait, never the run.
+- `--json` prints `{ name }`, or the run's record with `--wait` or `--follow`.
 
 ### Behaviour every command shares
 

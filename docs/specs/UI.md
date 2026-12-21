@@ -37,7 +37,7 @@ The desktop shell above applies at `lg` and up. Below 1024px (phones, portrait t
 At `lg` and up, a single row containing (left to right):
 
 1. **Wisp label** + server display name. There is no logo image. When other Wisp instances are discovered on the LAN (the `discovery` topic on `/api/events`, see [DISCOVERY.md](DISCOVERY.md)), the server name becomes a dropdown trigger; the menu lists each discovered server (display name, plus the advertised URL's hostname and version muted underneath — the label reflects where the link goes, not the mDNS SRV host) and each row opens that server's URL in a **new tab**. With zero peers the name renders as plain text — no chevron, no button.
-2. **Host stats pills** — CPU, RAM, Disk I/O, Net I/O, **RUNNING** (running VM count and running container count), centered in the remaining width. Live (SSE, every 5 seconds), with color thresholds.
+2. **Host stats pills** — CPU, RAM, Disk I/O, Net I/O, **RUNNING** (running VM count, running container count and, when a runner exists, the count of runs that are on), centered in the remaining width. Live (SSE, every 5 seconds), with color thresholds.
 3. **Background jobs** — always rendered. Dimmed and non-interactive when no jobs exist; otherwise carries a badge count of *running* jobs and opens a dropdown listing in-progress and recently finished jobs — every job, whatever started it. Each row shows title, step, optional detail, and a progress bar when a numeric percent is available (running), or a full success bar when the job completed. **Dismiss** appears for completed or failed jobs. Jobs are tracked app-wide so progress continues if you navigate away from the panel that started the operation. After a full page reload, the shell loads the job list from **GET /api/jobs** and follows each job's progress again (the server is the source of truth for titles; jobs disappear after the server TTL or a process restart). A finished row leaves the tray 5 minutes after it finished — the server's TTL, measured the same way from completion — each row on its own clock.
 4. **Theme** — icon-only three-state control cycling light → dark → system ([FRONTEND-RULES.md](../FRONTEND-RULES.md), Design).
 5. **Sign out** — rightmost, icon-only. Hits `POST /api/auth/logout` and broadcasts the multi-tab logout signal.
@@ -54,11 +54,11 @@ A **Host** row appears above the workloads. It shows the label "Host", a seconda
 
 ### Workloads
 
-VMs and containers share one list.
+VMs, containers and runners ([UI-RUNNER.md](UI-RUNNER.md)) share one list.
 
-- **Header:** "Workloads" label + **New VM** and **New Container** buttons on the right (icons only, tooltips describe the action).
-- **Type filter:** All | VMs | Containers (default: All).
-- **Search:** client-side instant filtering by workload name, across both types.
+- **Header:** "Workloads" label + **New VM**, **New Container** and **New Runner** buttons on the right (icons only, tooltips describe the action).
+- **Type filter:** All | VMs | Containers | Runners (default: All).
+- **Search:** client-side instant filtering by workload name, across every type.
 - **Sort toggle:** alphabetical (default) or running first, which sorts running workloads above stopped ones, then alphabetically within each group.
 - VM list is updated by the `vms` topic of the SSE stream, sent when the list changes, not by periodic GET requests.
 - Clicking a row opens the workload's page. The selected row uses the same active styling as the Host entry.
@@ -92,6 +92,14 @@ A single full-width **Organize** button sits at the bottom of the sidebar. Toggl
 - **Subtitle**: shortened OCI image reference
 - **Hover actions**: Start (if stopped), Stop (if running, or stopped with a scheduled restart — cancels it), Restart (if running)
 
+### Runner list items
+
+- **Icon**: user-selected workload icon or the default, green while one of the runner's
+  runs is on, grey otherwise
+- **Name**: runner name, with a pill "N running" while runs are on
+- **Subtitle**: shortened OCI image reference
+- **Hover action**: Run, which opens the Run dialog ([UI-RUNNER.md](UI-RUNNER.md#the-run-dialog))
+
 ---
 
 ## View Switching
@@ -104,8 +112,11 @@ The center panel content is controlled by the URL. Refreshing the browser restor
 | `/host/:tab` | Host panel (`tab` ∈ `home`, `overview`, `host-mgmt`, `software`, `backups`, `app-config`), [UI-HOST.md](UI-HOST.md) |
 | `/vm/:name/:tab?` | The VM page, [UI-VM.md](UI-VM.md) (`tab` ∈ `overview`, `console`; default `overview`); its Console tab: [CONSOLE.md](CONSOLE.md) |
 | `/container/:name/:tab?` | The container page, [UI-CONTAINER.md](UI-CONTAINER.md) (`tab` ∈ `overview`, `logs`, `console`; default `overview`) |
+| `/runner/:name` | The runner page, [UI-RUNNER.md](UI-RUNNER.md) |
+| `/runner/:name/run/:run/:tab?` | A run's page, [UI-RUNNER.md](UI-RUNNER.md#a-runs-page) (`tab` ∈ `overview`, `logs`; default `overview`) |
 | `/create/vm` | Create VM panel ([UI-VM.md](UI-VM.md), New VM) |
 | `/create/container` | Create Container panel ([UI-CONTAINER.md](UI-CONTAINER.md)) |
+| `/create/runner` | New runner form ([UI-RUNNER.md](UI-RUNNER.md#new-runner)) |
 | `/login` | Login page |
 | `*` | Redirects to `/host/home` |
 
@@ -119,8 +130,9 @@ VM/container selection is derived from the URL. A page shows the workload its UR
 
 ## Workload pages
 
-What the VM page ([UI-VM.md](UI-VM.md)) and the container page
-([UI-CONTAINER.md](UI-CONTAINER.md)) share.
+What the VM page ([UI-VM.md](UI-VM.md)), the container page
+([UI-CONTAINER.md](UI-CONTAINER.md)) and the runner pages ([UI-RUNNER.md](UI-RUNNER.md))
+share.
 
 **Layout**
 

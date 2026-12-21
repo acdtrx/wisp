@@ -38,6 +38,7 @@ The VM list is read from libvirt when libvirt announces a change (start, stop, d
 Host statistics are pushed on the `stats` topic of `GET /api/events` every 5 seconds. The payload: [API.md](API.md#stats-topic-payload). What its fields mean:
 
 - `runningContainers` is the number of containers reported as running (same source as the workload list). It is `null` when the container list could not be read, as `runningVMs`, `cpu.allocated` and `memory.allocatedGB` are when the VM list could not (settled 2026-11-22: a manager does its job or says it could not). The top bar shows "—" for a `null` figure.
+- `runningRuns` is the number of runs that are on, over every runner ([RUNNERS.md](RUNNERS.md)); `null` when it could not be read.
 - A per-tick sensor or counter read that fails is no value, and is logged once per path, not every tick.
 - `cpuTemp` and `cpuPowerWatts` may be `null`.
 - `cpuTempThresholds` contains thresholds for the selected primary CPU sensor as `{ maxC, critC }` (or `null` when unavailable).

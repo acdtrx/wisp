@@ -25,7 +25,7 @@ User-defined groupings for the sidebar workload list. The synthetic **Main** sec
 
 Main's `order` is `null`: it sorts before every section.
 
-`assignments` keys are `"<type>:<workload-name>"` (`<type>` is `vm` or `container`); values are section ids. Missing keys mean Main.
+`assignments` keys are `"<type>:<workload-name>"` (`<type>` is `vm`, `container` or `runner`); values are section ids. Missing keys mean Main.
 
 ### GET /api/sections · `read`
 

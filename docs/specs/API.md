@@ -6,6 +6,7 @@ All routes are prefixed with `/api/` (REST) or `/ws/` (WebSocket), plus `/mcp`. 
 - [API-HOST.md](API-HOST.md) — host inventory and stats, OS and Wisp updates, power, network bridges, host storage, settings, discovery
 - [API-VMS.md](API-VMS.md) — VMs, VM stats, disks, CD-ROMs, USB, cloud-init
 - [API-CONTAINERS.md](API-CONTAINERS.md) — containers, mounts, services, logs, images, app config
+- [API-RUNNERS.md](API-RUNNERS.md) — runners and their runs
 - [API-BACKUPS.md](API-BACKUPS.md) — VM and container backups
 - [API-LIBRARY.md](API-LIBRARY.md) — the image library
 - [API-WORKSPACE.md](API-WORKSPACE.md) — sidebar sections and the home page
@@ -50,7 +51,7 @@ The new state reaches every client through the [events stream](#events-stream-ss
 
 In-memory job registry (server process only; no persistence across restart) (settled 2026-11-20: one store, one starter, one progress route). Every job, whatever started it (a route, an MCP tool, the scheduler, an hourly check), is started by the one starter, lives in the one store, is listed by `GET /api/jobs` and streams on `GET /api/jobs/:jobId/progress`; MCP's `get_job` reads the same store.
 
-**A job says what it acts on.** A job on a VM or a container carries a `subject`, `{ "type": "vm" | "container", "name" }`, and holds that workload's operation lock from its start to its end ([BACKUPS.md → Per-VM operation lock](BACKUPS.md#per-vm-operation-lock), [CONTAINERS.md → Per-container operation lock](CONTAINERS.md#per-container-operation-lock)). A job that creates a workload has the name it creates as its subject. While the lock is held, starting such a job answers the busy error (`VM_BUSY`, `CONTAINER_BUSY`) at once; no job is created. The lock is released when the job ends, before its last event. One job gives it back sooner: a VM's stop, once its request is sent ([BACKUPS.md → Per-VM operation lock](BACKUPS.md#per-vm-operation-lock)). A workload is busy while a running job has it as its subject: clients read busy from the subject, never from a title.
+**A job says what it acts on.** A job on a VM or a container carries a `subject`, `{ "type": "vm" | "container", "name" }`, and holds that workload's operation lock from its start to its end ([BACKUPS.md → Per-VM operation lock](BACKUPS.md#per-vm-operation-lock), [CONTAINERS.md → Per-container operation lock](CONTAINERS.md#per-container-operation-lock)). A job on a runner carries `{ "type": "runner", "name" }`, and while it runs every other command on that runner answers `RUNNER_BUSY` ([API-RUNNERS.md](API-RUNNERS.md#shared-by-every-route-here)). A job that creates a workload has the name it creates as its subject. While the lock is held, starting such a job answers the busy error (`VM_BUSY`, `CONTAINER_BUSY`) at once; no job is created. The lock is released when the job ends, before its last event. One job gives it back sooner: a VM's stop, once its request is sent ([BACKUPS.md → Per-VM operation lock](BACKUPS.md#per-vm-operation-lock)). A workload is busy while a running job has it as its subject: clients read busy from the subject, never from a title.
 
 **The ack names the job (settled 2026-11-20).** A start answers `{ "jobId", "kind", "title", "subject" }` — the fields of the job's [`GET /api/jobs`](#get-apijobs--read) row that never change, `subject` `{ type, name }` or `null` — as a job route's 202 body and as a job-starting MCP tool's result. A start that joins a running job (below) answers that job's ack. Clients take the kind and the subject from the ack, never supply their own.
 
@@ -69,9 +70,9 @@ In-memory job registry (server process only; no persistence across restart) (set
   "jobs": [
     {
       "jobId": "string",
-      "kind": "vm-create | vm-backup | vm-start | vm-stop | vm-force-stop | vm-delete | vm-restore | container-create | container-backup | container-restore | container-restore-new | container-start | container-stop | container-restart | container-delete | container-mount-delete | container-mount-data-delete | container-zip-extract | container-deploy | container-image-update | container-image-update-check | container-image-import | container-image-delete | library-download | os-update-check | os-upgrade | network-bridge-create | network-bridge-delete | mount-unmount | mount-delete | certificate-issue | self-update",
+      "kind": "vm-create | vm-backup | vm-start | vm-stop | vm-force-stop | vm-delete | vm-restore | container-create | container-backup | container-restore | container-restore-new | container-start | container-stop | container-restart | container-delete | container-mount-delete | container-mount-data-delete | container-zip-extract | container-deploy | container-image-update | container-image-update-check | container-image-import | container-image-delete | runner-create | runner-image-update | runner-delete | library-download | os-update-check | os-upgrade | network-bridge-create | network-bridge-delete | mount-unmount | mount-delete | certificate-issue | self-update",
       "title": "string",
-      "subject": { "type": "vm | container", "name": "string" },
+      "subject": { "type": "vm | container | runner", "name": "string" },
       "status": "running | done | error | cancelled",
       "createdAt": 1730000000000
     }
@@ -122,6 +123,7 @@ Every topic sends a snapshot frame on connect (and after every client reconnect)
 | `stats` | Host statistics (below) | Every 5 s |
 | `vms` | Same array as `GET /api/vms` | On libvirt `DomainEvent` (define/undefine/start/stop/…) and qemu binary replacement on disk |
 | `containers` | Same array as `GET /api/containers` | On containerd events, `container.json` writes, image-update completion |
+| `runners` | Same array as [`GET /api/runners`](API-RUNNERS.md#get-apirunners--read) | When a runner is created, edited or deleted, and when a run changes state |
 | `sections` | The `{ sections, assignments }` envelope (see [Sections](API-WORKSPACE.md#sections)) | After every successful section or assignment write |
 | `home` | The `{ tiles, groups }` envelope (see [Home page](API-WORKSPACE.md#home-page)) | On every VM list change, container list change, `container.json` write (so app-config edits land here) and homepage write |
 | `discovery` | Sorted peer array (see [Discovery](API-HOST.md#discovery)) | On mDNS browse events (peer appeared/left, avahi restart) |
@@ -141,6 +143,7 @@ Every topic except `discovery` and `jobs` (in-memory lists that can't fail) may 
 |--------|------|--------------|
 | `vm` | VM name | `GET /api/vms/:name` and what its detail view reads (cloud-init, USB attachments) |
 | `container` | container name | `GET /api/containers/:name` and what its detail view reads (mounts, files, services) |
+| `runner` | runner name | `GET /api/runners/:name`, and the run a page shows (`GET /api/runners/:name/runs/:run`) |
 | `settings` | — | `GET /api/settings` |
 | `host-mounts` | — | `GET /api/host/mounts`, `GET /api/host/mounts/status` |
 | `network-bridges` | — | `GET /api/host/network-bridges` |
@@ -197,6 +200,7 @@ A failed attempt carries the failure's [error body](ERROR-HANDLING.md#the-error-
   "net": { "rxMBs": 2.1, "txMBs": 0.8 },
   "runningVMs": 3,
   "runningContainers": 2,
+  "runningRuns": 0,
   "pendingUpdates": 0,
   "updatesLastChecked": "2026-04-03T12:00:00.000Z",
   "updateOperationInProgress": false,
@@ -208,6 +212,7 @@ A failed attempt carries the failure's [error body](ERROR-HANDLING.md#the-error-
 ```
 
 - `runningContainers` is the count of containers in the running state (0 on non-Linux dev hosts). It is `null` when the container list could not be read (containerd down), as `runningVMs`, `cpu.allocated` and `memory.allocatedGB` are when the VM list could not (libvirt down): a figure is never a guessed 0.
+- `runningRuns` is the count of runs that are on, over every runner ([RUNNERS.md](RUNNERS.md)); `null` when it could not be read.
 - `cpuTemp` and `cpuPowerWatts` are `null` when unavailable (e.g. non-Intel, VM, or no thermal/powercap sysfs); `cpuTempThresholds` is `null` when unavailable; `thermalZones` is an empty array when unavailable.
 - `loadAvg` is [1min, 5min, 15min].
 - `wispUpdate` is the self-update status ([UPDATES.md](UPDATES.md), API).

@@ -88,6 +88,22 @@ prints ([CLI.md](CLI.md)); the Home page's tiles are derived from the same gathe
       "ip": "192.168.1.10",
       "guestHostname": "myvm"
     }
+  ],
+  "runners": [
+    {
+      "name": "bench-build",
+      "image": "localhost/bench-build:12",
+      "runsOn": [
+        {
+          "name": "brave-otter",
+          "label": "string | null",
+          "state": "running",
+          "startedAt": "ISO time",
+          "ip": "192.168.1.87",
+          "mdnsHostname": "bench-build-brave-otter.local"
+        }
+      ]
+    }
   ]
 }
 ```
@@ -101,6 +117,8 @@ prints ([CLI.md](CLI.md)); the Home page's tiles are derived from the same gathe
   container.
 - **A VM's `ip` and `guestHostname`** come from the guest agent, and are `null` without
   it or while the VM is off. A VM's `autostart` is on `GET /api/vms/:name` only.
+- **A runner's `runsOn`** is its runs that are on ([RUNNERS.md](RUNNERS.md)), newest
+  first; a run's `ip` is `null` until it is `running`.
 - No secret is in it.
 
 ### GET /api/host/bridges · `read`

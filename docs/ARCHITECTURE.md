@@ -82,10 +82,11 @@ page. The service worker keeps the app shell so a launch always boots React.
     Wisp refuses it). An install and an update keep everything in `config/` ([`specs/UPDATES.md`](specs/UPDATES.md), the keep rule).
   - **libvirt's domain definitions**: a VM's configuration *is* its domain XML, with
     Wisp's own settings in its `wisp:prefs` metadata.
-  - **`/var/lib/wisp/`**: the image library, per-VM directories, local backups and
-    per-container directories, below.
+  - **`/var/lib/wisp/`**: the image library, per-VM directories, local backups,
+    per-container directories and per-runner directories, below.
 - **The server is the source of truth**: VM metadata lives in domain XML, a container's
-  configuration in its `container.json`, settings in `wisp-config.json` — never in the
+  configuration in its `container.json`, a runner's in its `runner.json` and a run's record
+  in its `run.json`, settings in `wisp-config.json` — never in the
   browser. containerd holds only runtime state (task status, metrics).
 - **Secrets are write-only and live in their owner's record** `[PROJECT]`: SMB passwords,
   the OIDC client secret and the certificate's Cloudflare token in `wisp-config.json`, secret env values and secret file
@@ -111,13 +112,18 @@ page. The service worker keeps the app shell so a launch always boots React.
 │       └── VARS.fd               # UEFI NVRAM (optional)
 ├── backups/                      # Local backup destination (layout: specs/BACKUPS.md)
 ├── updates/                      # Self-update staging
-└── containers/
+├── containers/
+│   └── <name>/
+│       ├── container.json        # Container config (source of truth)
+│       ├── files/                # Per-mount backing paths (see specs/CONTAINERS.md)
+│       └── runs/                 # Per-run log file + sidecar metadata
+│           ├── <runId>.log       # stdout/stderr for one task run
+│           └── <runId>.json      # run metadata (startedAt, endedAt, exitCode, imageDigest)
+└── runners/
     └── <name>/
-        ├── container.json        # Container config (source of truth)
-        ├── files/                # Per-mount backing paths (see specs/CONTAINERS.md)
-        └── runs/                 # Per-run log file + sidecar metadata
-            ├── <runId>.log       # stdout/stderr for one task run
-            └── <runId>.json      # run metadata (startedAt, endedAt, exitCode, imageDigest)
+        ├── runner.json           # Runner definition (source of truth, specs/RUNNERS.md)
+        └── runs/
+            └── <run>/            # One run: run.json, run.log, folders/<name>/
 
 /mnt/wisp/                        # Parent of the mount points (SMB shares, adopted drives)
 ```

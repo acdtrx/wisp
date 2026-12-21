@@ -72,7 +72,7 @@ The header must carry `alg === 'HS256'` — any other value (including `none`) i
 | `public` | anyone | `POST /api/auth/login`, the three OIDC routes, the CLI's downloads (`/api/cli`, [CLI.md](CLI.md#getting-it)), static assets + SPA shell |
 | `session` | browser session only — API tokens get **403** `SESSION_REQUIRED` | the rest of `/api/auth/*` (logout, change-password, token management), `PATCH /api/settings/oidc`, the `/ws` consoles |
 | `read` | session, or an API token of any scope | GETs whose response carries no secret material (lists, masked details, stats/progress/log streams) |
-| `agent` | session, or an `agent`- or `admin`-scoped API token; a `read` token gets **403** `SCOPE_INSUFFICIENT` | what building, running and updating a container takes ([§ The `agent` scope](#the-agent-scope)): create, lifecycle, config, the mounts kept on this host and their content, services, a container's backup, the image update check; and a VM's start and stop |
+| `agent` | session, or an `agent`- or `admin`-scoped API token; a `read` token gets **403** `SCOPE_INSUFFICIENT` | what building, running and updating a container takes ([§ The `agent` scope](#the-agent-scope)): create, lifecycle, config, the mounts kept on this host and their content, services, a container's backup, the image update check; a runner and its runs; and a VM's start and stop |
 | `admin` | session, or an `admin`-scoped API token; a `read` or `agent` token gets **403** `SCOPE_INSUFFICIENT` | every other mutation, plus GETs that make outbound requests |
 | `mcp` | API token only (any scope) — cookies ignored; per-tool scope in the MCP layer | `/mcp` |
 
@@ -162,13 +162,15 @@ For a coding agent that builds, runs and updates containers, and starts and stop
 | Services | Add, edit and remove the names a container announces |
 | Images | Upload an image; check for updates; point a container at another image |
 | Backups | Take a backup of a container |
+| Runners | Create a runner (it lands on the default bridge) and change its settings, env and folders; update its image; start, stop and kill its runs; fetch a run's output ([API-RUNNERS.md](API-RUNNERS.md)) |
 | VMs | Start, stop, restart and force stop |
 
 | Area | Stays `admin` |
 |------|---------------|
-| Every delete | Containers, mounts, a mount's data, images, backups |
+| Every delete | Containers, mounts, a mount's data, images, backups, runners |
 | Restores and eject | Restoring a backup, ejecting an app |
 | A container's reach into the host | A mount backed by a storage share or drive, devices, running as root, the bridge and the MAC |
+| A runner's reach into the host | The bridge |
 | Containers | Renaming one; creating one from an app; an app's other fields |
 | VMs | Creating, editing, renaming and deleting one; its disks, CD-ROMs, USB devices and first boot setup; pause and resume; its backups |
 | The host | Storage, bridges, power, OS updates, Wisp updates, settings, the certificate, the library, sections, the Home page |

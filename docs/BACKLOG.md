@@ -271,6 +271,17 @@ bound on a VM that did go off.
 
 ## Containers and apps
 
+**A run has no console.** A container's page has a Console tab, a shell in the container
+from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
+interactive session: start a run with a project folder, open a shell in it. Left as a
+feature of its own after runners (2026-12-21). **Revisit trigger:** runners are merged.
+
+**A container's folder mount takes only a zip.** A runner's input and output are `.tar.gz`
+both ways ([RUNNERS.md](specs/RUNNERS.md)), while a folder mount's upload is a zip and nothing
+downloads a folder. The user wants `.tar.gz` for a container's folders too (2026-12-21).
+**Revisit trigger:** the next change to the mount upload, or a need to fetch a
+container's folder.
+
 **A Samba server run as a Wisp container never answers SMB.** Both
 `dperson/samba` and `ghcr.io/servercontainers/samba` (run as root) accept the TCP
 connection and the negotiate, then never reply, from the host and from the LAN alike; a
