@@ -10,8 +10,8 @@
  * owner-only: runner.json holds secret env values.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, chmod } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 
 import { writeJsonAtomic } from '../base/index.js';
 import { createAppError } from '../appErrors.js';
@@ -249,12 +249,21 @@ export async function removeTree(path) {
   await rm(path, { recursive: true, force: true });
 }
 
-/** Give the owner rwx on `failed`'s folder and each folder above it, up to `top`. */
+/**
+ * Give the owner rwx on `failed`'s folder and each folder above it, up to
+ * `top`: only on a real folder inside `top`, never through a symbolic link,
+ * which chmod would follow to whatever it names.
+ */
 async function openUp(failed, top) {
   let dir = failed;
   for (;;) {
-    await chmod(dir, 0o700).catch(() => { /* not a folder, or gone: the parent's mode is what matters */ });
-    if (dir === top || dir.length <= top.length) return;
-    dir = join(dir, '..');
+    const rel = relative(top, dir);
+    if (rel.startsWith('..') || isAbsolute(rel)) return;
+    const st = await lstat(dir).catch(() => null /* gone: the parent's mode is what matters */);
+    if (st?.isDirectory()) {
+      await chmod(dir, 0o700).catch(() => { /* gone meanwhile: the parent's mode is what matters */ });
+    }
+    if (rel === '') return;
+    dir = dirname(dir);
   }
 }

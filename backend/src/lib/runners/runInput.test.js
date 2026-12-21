@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
-  chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -256,4 +256,63 @@ test('an output with no kept folder is an empty archive', async () => {
   const entries = [];
   for await (const ev of readTar(Readable.from([gunzipSync(Buffer.concat(chunks))]))) entries.push(ev);
   assert.deepEqual(entries, []);
+});
+
+test('an output holds a file and a folder of mode 000 whole, each with the mode the run left, and leaves their modes as they were', async () => {
+  await makeRunDir('r', 'shut-door');
+  const out = runFolderPath('r', 'shut-door', 'output');
+  mkdirSync(path.join(out, 'closed'), { recursive: true });
+  writeFileSync(path.join(out, 'closed', 'inside'), 'kept inside');
+  writeFileSync(path.join(out, 'unreadable'), 'kept too');
+  chmodSync(path.join(out, 'unreadable'), 0o000);
+  chmodSync(path.join(out, 'closed'), 0o000);
+  await writeRun('r', 'shut-door', { name: 'shut-door', state: 'ended', folders: FOLDERS, outputFetchedAt: null });
+  try {
+    // Two fetches at once: each sees the modes as the run left them.
+    const fetchOutput = async () => {
+      const chunks = [];
+      const { stream } = await openRunOutput('r', 'shut-door');
+      for await (const c of stream) chunks.push(c);
+      const entries = new Map();
+      let current = null;
+      for await (const ev of readTar(Readable.from([gunzipSync(Buffer.concat(chunks))]))) {
+        if (ev.type === 'entry') {
+          current = { mode: ev.entry.mode & 0o7777, kind: ev.entry.kind, data: '' };
+          entries.set(ev.entry.path.replace(/\/$/, ''), current);
+        } else if (ev.type === 'data') {
+          current.data += ev.chunk.toString();
+        }
+      }
+      return entries;
+    };
+    const [a, b] = await Promise.all([fetchOutput(), fetchOutput()]);
+    for (const entries of [a, b]) {
+      assert.equal(entries.get('output/unreadable').mode, 0);
+      assert.equal(entries.get('output/unreadable').data, 'kept too');
+      assert.equal(entries.get('output/closed').mode, 0);
+      assert.equal(entries.get('output/closed').kind, 'directory');
+      assert.equal(entries.get('output/closed/inside').data, 'kept inside');
+    }
+    assert.equal(lstatSync(path.join(out, 'unreadable')).mode & 0o7777, 0);
+    assert.equal(lstatSync(path.join(out, 'closed')).mode & 0o7777, 0);
+  } finally {
+    chmodSync(path.join(out, 'closed'), 0o755);
+  }
+});
+
+test('removing a run\'s tree opens up its closed folders, and never changes the mode of what a link points to', async () => {
+  const outside = path.join(scratch(), 'outside');
+  mkdirSync(outside);
+  chmodSync(outside, 0o755);
+  await makeRunDir('r', 'link-trap');
+  const out = runFolderPath('r', 'link-trap', 'output');
+  mkdirSync(path.join(out, 'closed', 'deeper'), { recursive: true });
+  // The link alone in a folder it cannot be removed from: the removal's first refusal names the link.
+  symlinkSync(outside, path.join(out, 'closed', 'deeper', 'to-outside'));
+  chmodSync(path.join(out, 'closed', 'deeper'), 0o500);
+  chmodSync(path.join(out, 'closed'), 0o000);
+  const { removeTree, runDir } = await import('./runnerStore.js');
+  await removeTree(runDir('r', 'link-trap'));
+  assert.equal(existsSync(runDir('r', 'link-trap')), false);
+  assert.equal(lstatSync(outside).mode & 0o7777, 0o755, 'the folder the link names is not touched');
 });
