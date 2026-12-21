@@ -79,13 +79,13 @@ Replace the persisted ordering of user-defined sections. The body must list ever
 
 Move a workload to a section.
 
-- **Body:** `{ "type": "vm" | "container", "name": "string", "sectionId": "string | null" }`
+- **Body:** `{ "type": "vm" | "container" | "runner", "name": "string", "sectionId": "string | null" }`
 - `sectionId === null` (or `"main"`) drops the explicit assignment — the workload returns to Main.
 - **204:** Assigned.
 - **404 (`SECTION_NOT_FOUND`):** Target sectionId doesn't exist.
-- **400 (`VALIDATION_FAILED`):** A `type` other than `vm` / `container`, a `name` that breaks its kind's [name rules](ERROR-HANDLING.md#name-validation) (a VM's up to 128 characters, a container's up to 63), or an unknown key.
+- **400 (`VALIDATION_FAILED`):** A `type` other than `vm` / `container` / `runner`, a `name` that breaks its kind's [name rules](ERROR-HANDLING.md#name-validation) (a VM's up to 128 characters, a container's up to 63, a runner's up to 40), or an unknown key.
 
-The workload itself isn't validated — assignments are pure metadata, so referencing an unknown VM/container name is a no-op (the entry is ignored on the next list read).
+The workload itself isn't validated — assignments are pure metadata, so referencing an unknown VM, container or runner name is a no-op (the entry is ignored on the next list read).
 
 > Section info is **not** embedded in the VM/container list payloads or their live topics: libvirt and containerd announce no assignment change, so those lists could stay stale until the next workload event. Sections have their own topic, `sections` on `GET /api/events`; `GET /api/sections` remains for API clients.
 

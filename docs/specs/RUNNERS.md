@@ -214,8 +214,8 @@ runs/<run>/
 ## Deleting a runner
 
 Deleting a runner kills every run of it that is on, then removes the runner's directory
-with every record, log and kept folder. It is the only way a runner's history is
-removed at once.
+with every record, log and kept folder, and its place in a section. It is the only way
+a runner's history is removed at once.
 
 ## What a runner is not
 

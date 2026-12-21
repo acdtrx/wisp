@@ -16,7 +16,8 @@ in [UI.md](UI.md); the three shapes (view, edit, act) are in `FRONTEND-RULES.md`
   the shortened image under it. Its hover action is **Run**, which opens the Run dialog
   (below). "Running first" sorts a runner with a run on among the running.
 - **The top bar's Running pill** counts the runs that are on, after the VMs and the
-  containers ("1 VM · 4 containers · 2 runs").
+  containers, as a third icon and number; its tooltip names the three counts
+  ("1 VM · 4 containers · 2 runs").
 - **URLs**: `/runner/:name` is the runner's page; `/runner/:name/run/:run/:tab?` a run's
   page (`tab` ∈ `overview`, `logs`; default `overview`); `/create/runner` the New runner
   form.

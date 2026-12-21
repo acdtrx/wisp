@@ -120,7 +120,7 @@ The center panel content is controlled by the URL. Refreshing the browser restor
 | `/login` | Login page |
 | `*` | Redirects to `/host/home` |
 
-`/host/home` is the app's landing page: `/`, a bare `/host`, and any unknown path all land there, as does a host tab id that doesn't exist. The top-bar brand (glyph + wordmark) is a button back to `/host/home` from anywhere. Escape from a VM/container view and the "back to host" actions still go to `/host/overview` — those mean "leave this workload", not "go home"; the left panel's Host row likewise opens `/host/overview`, the host's own page.
+`/host/home` is the app's landing page: `/`, a bare `/host`, and any unknown path all land there, as does a host tab id that doesn't exist. The top-bar brand (glyph + wordmark) is a button back to `/host/home` from anywhere. Escape from a VM, container or runner view and the "back to host" actions still go to `/host/overview` — those mean "leave this workload", not "go home"; the left panel's Host row likewise opens `/host/overview`, the host's own page.
 
 VM/container selection is derived from the URL. A page shows the workload its URL names, so switching quickly from A to B always ends on B (see [ERROR-HANDLING.md](ERROR-HANDLING.md) § Stale responses).
 
@@ -274,5 +274,5 @@ Empty texts:
 
 ## Keyboard Shortcuts
 
-- **Escape:** While a VM or container view is open (`/vm/:name/...` or `/container/:name/...`), navigates back to `/host/overview`. Does **not** close tabs within the Host panel.
+- **Escape:** While a VM, container or runner view is open (`/vm/:name/...`, `/container/:name/...` or `/runner/:name/...`, a run's page included), navigates back to `/host/overview`. Does **not** close tabs within the Host panel.
 - **Escape in modals:** an open modal, popover or drawer takes Escape first: it closes the top layer, and the route-level handler stands down while any layer is open (`docs/FRONTEND-RULES.md`, Modals and dialogs).

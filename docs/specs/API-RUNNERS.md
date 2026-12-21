@@ -60,7 +60,9 @@ folders?, stopGraceSeconds?, keepRuns?, iconId? }`, each as
 
 - `env` has a container's shape: a secret entry is `{ value: null, secret: true, isSet }`.
 - `runs`: every run Wisp holds for the runner, newest first, each
-  `{ name, label, state, outcome, exitCode, startedAt, endedAt, ip }`.
+  `{ name, label, state, outcome, exitCode, startedAt, endedAt, stopRequestedAt, ip,
+  hasOutput }`. `hasOutput` is true when the run has a kept folder, so that its output
+  is more than an empty archive.
 
 A change to the runner or to one of its runs is announced on the
 [`changes`](API.md#changes-topic-payload) topic as `{ kind: "runner", id: <name> }`.
