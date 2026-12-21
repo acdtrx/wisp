@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import { NOTHING_CHANGED } from '../../hooks/editorValues.js';
@@ -18,8 +18,9 @@ const FOLDER_KEY = 'folder:';
  * The folders each run gets (UI-RUNNER.md, Folders): its name, its path in the
  * container, and whether it is kept once the run ended. Add and Edit open its editor;
  * Remove acts at once and deletes nothing, the runs that had it keep theirs. Every
- * change sends the whole list, so while one Remove runs every folder control is off: the
- * next change starts from the list the server holds.
+ * change sends the whole list, so while one Remove runs every folder control is off, and
+ * the next change starts from the list the server took: the one last sent, until the
+ * record is read again.
  */
 export default function RunnerFoldersGroup({ config, busy, act, update }) {
   /* The open editor: the name of the folder it edits (null: a new one). */
@@ -27,7 +28,16 @@ export default function RunnerFoldersGroup({ config, busy, act, update }) {
   const folders = config.folders ?? [];
   const removing = act.running.some((key) => typeof key === 'string' && key.startsWith(FOLDER_KEY));
 
-  const remove = (name) => act.run(() => update({ folders: foldersWithout(folders, name) }), {
+  /* The list the server took last, until the record brings the server's own. */
+  const tookRef = useRef(null);
+  useEffect(() => { tookRef.current = null; }, [config.folders]);
+  const send = async (change) => {
+    const list = change(tookRef.current ?? folders);
+    await update({ folders: list });
+    tookRef.current = list;
+  };
+
+  const remove = (name) => act.run(() => send((list) => foldersWithout(list, name)), {
     key: `${FOLDER_KEY}${name}`, about: `Couldn't remove the folder ${name}`,
   });
 
@@ -70,14 +80,17 @@ export default function RunnerFoldersGroup({ config, busy, act, update }) {
         </div>
       )}
       {editing !== undefined && (
-        <FolderEditor config={config} name={editing} update={update} onClose={() => setEditing(undefined)} />
+        <FolderEditor config={config} name={editing} send={send} onClose={() => setEditing(undefined)} />
       )}
     </Card>
   );
 }
 
-/** A folder's editor, by its `name` (null: a new one). Its folder removed while it is open, its Save is off. */
-function FolderEditor({ config, name, update, onClose }) {
+/**
+ * A folder's editor, by its `name` (null: a new one); `send` applies its change to the
+ * list the server holds. Its folder removed while it is open, its Save is off.
+ */
+function FolderEditor({ config, name, send, onClose }) {
   const folders = config.folders ?? [];
   const folder = name == null ? null : folders.find((f) => f.name === name) ?? null;
   const { form, setField, dirty } = useEditor(() => folderForm(folder));
@@ -92,7 +105,7 @@ function FolderEditor({ config, name, update, onClose }) {
       save={save}
       blocked={blocked}
       onClose={onClose}
-      onSubmit={() => save.run(() => update({ folders: foldersWith(folders, name, folderSent(form)) }))
+      onSubmit={() => save.run(() => send((list) => foldersWith(list, name, folderSent(form))))
         .then((ok) => { if (ok) onClose(); })}
     >
       <p className="text-xs text-text-muted">{LATER_RUNS_NOTE}</p>
