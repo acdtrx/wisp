@@ -3,8 +3,6 @@
  * (each one an operation of lib/containerOperations.js), mounts, services,
  * run logs, images and the stats and logs streams.
  */
-import { createWriteStream } from 'node:fs';
-import { pipeline } from 'node:stream/promises';
 
 import {
   getContainerConfig, getContainerMountUsage,
@@ -48,6 +46,7 @@ import {
 import { startImageUpdateCheckJob } from '../lib/updateChecks.js';
 import { startContainerImageImportJob } from '../lib/containerImageImport.js';
 import { watchRequestBody, bodyWatchHooks } from '../lib/requestBodyWatch.js';
+import { stageSingleMultipartFile } from '../lib/multipartUpload.js';
 import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
 import { createAppError } from '../lib/appErrors.js';
 import { callerScope } from '../lib/auth.js';
@@ -263,58 +262,6 @@ const imageRefSchema = { type: 'string', minLength: 1, pattern: '\\S' };
 
 /** A deploy's env: each name to its value. */
 const envMapSchema = openOnPurpose({ type: 'object', additionalProperties: { type: 'string' } });
-
-/* ── Multipart staging ────────────────────────────────────────────────── */
-
-/**
- * Stream the request's single file part to `stagingPath` while iterating the
- * parts, and resolve with the file name the client gave it; a request without
- * one answers UPLOAD_NO_FILE. The caller owns (and always removes) the staging
- * file.
- *
- * The file must be consumed as it arrives. busboy finishes the multipart body
- * only after every file stream has been read to its end, and @fastify/multipart
- * >= 10.1 ends the parts iterator only when busboy finishes — so holding a file
- * part unread while looking for more parts never completes.
- *
- * Staging, rather than streaming straight into the mount, keeps rejections
- * deterministic: fields are ignored, a second file part is drained and answers
- * BAD_MULTIPART_TOO_MANY_FILES once the body is read, and an upload over the
- * multipart fileSize limit answers UPLOAD_TOO_LARGE — in each case before the
- * mount is touched.
- */
-async function stageSingleMultipartFile(request, stagingPath, { mode = 0o600, what = 'file' } = {}) {
-  let staged = false;
-  let fileName = null;
-  let extraFiles = false;
-  try {
-    for await (const part of request.parts()) {
-      if (part.type !== 'file') continue;
-      if (staged) {
-        extraFiles = true;
-        part.file.resume();
-        continue;
-      }
-      staged = true;
-      fileName = part.filename ?? null;
-      await pipeline(part.file, createWriteStream(stagingPath, { mode, flags: 'wx' }));
-      if (part.file.truncated) throw uploadTooLargeError();
-    }
-  } catch (err) {
-    // An over-limit extra file part surfaces as the iterator's own error.
-    if (err.code === 'FST_REQ_FILE_TOO_LARGE') throw uploadTooLargeError();
-    throw err;
-  }
-  if (extraFiles) {
-    throw createAppError('BAD_MULTIPART_TOO_MANY_FILES', 'Only one file upload is allowed per request');
-  }
-  if (!staged) throw createAppError('UPLOAD_NO_FILE', `The request must include a ${what} upload`);
-  return fileName;
-}
-
-function uploadTooLargeError() {
-  return createAppError('UPLOAD_TOO_LARGE', 'File too large', 'Upload exceeded the configured size limit');
-}
 
 /* ── Routes ───────────────────────────────────────────────────────────── */
 

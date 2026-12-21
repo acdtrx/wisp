@@ -221,6 +221,7 @@ Each code a client can receive, with its status.
 | `RUNNER_EXISTS` | 409 | A runner by that name exists |
 | `RUNNER_BUSY` | 409 | A job runs on the runner (its create, its image update, its delete); the detail names it |
 | `RUNNER_RUN_NOT_ON` | 409 | A stop or a kill of a run that has ended |
+| `RUNNER_RUN_STILL_ON` | 409 | The output of a run that has not ended was asked for |
 | `LIBRARY_FILE_EXISTS` | 409 | The image library has a file by that name |
 | `LIBRARY_FILE_IN_USE` | 409 | VMs use the library file; the detail names them |
 | `MOUNT_DUPLICATE` | 409 | A host mount with that path or id exists |
@@ -289,6 +290,9 @@ Each code a client can receive, with its status.
 | `CONTAINER_MOUNT_SOURCE_MISSING` | 422 | The mount's host source does not exist |
 | `CONTAINER_MOUNT_SOURCE_WRONG_TYPE` | 422 | The mount's host source is not the expected file or directory |
 | `CONTAINER_MOUNT_SOURCE_UNSAFE` | 422 | The mount's host source resolves outside its storage |
+| `RUNNER_INPUT_INVALID` | 422 | The input is not a `.tar.gz` that can be read |
+| `RUNNER_INPUT_UNSAFE` | 422 | The input holds an entry with an absolute path, a path that leaves its folder, or a kind that is not allowed; the detail names it |
+| `RUNNER_INPUT_FOLDER_UNKNOWN` | 422 | The input holds an entry at its top level that is not one of the runner's folders; the detail names it |
 | `CONTAINER_MOUNT_FILE_TOO_LARGE` | 422 | The mount file exceeds the content cap |
 | `CONTAINER_MOUNT_FILE_NOT_UTF8` | 422 | The mount file is not UTF-8 text |
 | `MOUNT_INVALID` | 422 | The host mount's settings are invalid |

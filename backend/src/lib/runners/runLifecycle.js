@@ -143,10 +143,11 @@ function newRunRecord(runner, name, { label, env, input }) {
  * Name a run of `runner` (its record as read under the caller's hold) and
  * write its record, `starting`; then launch it in the background. Answers
  * the run's name once the record is written: what follows is in the record.
- * `prepareFolders(handle, record)` fills the run's folders (an input's
- * extract) as the launch's first step.
+ * An `input` fills the run's folders as the launch's first step
+ * (`extract(folderDir)`), and is let go of (`discard()`) once the launch is
+ * done with it, however it ends.
  * @param {object} runner - runner.json
- * @param {{ label?: string, env?: Record<string, string>, input?: { sizeBytes: number } | null, prepareFolders?: (dir: (folder: string) => string) => Promise<void> }} start
+ * @param {{ label?: string, env?: Record<string, string>, input?: { sizeBytes: number, extract: (folderDir: (folder: string) => string) => Promise<void>, discard: () => Promise<void> } | null }} start
  * @returns {Promise<string>}
  */
 export async function createRun(runner, start) {
@@ -163,19 +164,21 @@ export async function createRun(runner, start) {
   await writeRun(runner.name, name, record);
   const handle = newHandle(runner.name, name);
   announceRunner(runner.name);
-  launch(handle, runner, record, start.prepareFolders).catch((err) => {
+  launch(handle, runner, record, start.input ?? null).catch((err) => {
     log().error({ err: err?.message || err, runner: runner.name, run: name }, '[runners] launch handler threw');
   });
   return name;
 }
 
-/** Make each of the run's folders, empty, then let the start fill them. */
-async function makeFolders(handle, record, prepareFolders) {
+/** Make each of the run's folders, empty, then fill them from the start's input. */
+async function makeFolders(handle, record, input) {
   await mkdir(`${runDir(handle.runner, handle.run)}/folders`, { mode: 0o700 });
   for (const f of record.folders) {
     await mkdir(runFolderPath(handle.runner, handle.run, f.name), { mode: 0o755 });
   }
-  if (prepareFolders) await prepareFolders((folder) => runFolderPath(handle.runner, handle.run, folder));
+  if (!input) return;
+  await input.extract((folder) => runFolderPath(handle.runner, handle.run, folder));
+  await input.discard();
 }
 
 /**
@@ -230,53 +233,59 @@ async function publishRunName(runner, run, ip, ip6) {
   return `${host}.local`;
 }
 
-async function launch(handle, runner, record, prepareFolders) {
-  const { signal } = handle.abort;
+async function launch(handle, runner, record, input) {
   try {
-    const imageDigest = await getImageDigest(record.image);
-    if (!imageDigest) {
-      throw createAppError('CONTAINER_IMAGE_NOT_FOUND', `No image ${record.image} on this host: "wisp runners update" pulls it again`);
-    }
-    const bridge = record.network.interface ?? await getDefaultContainerParentBridge();
-    if (!bridge) throw createAppError('CONFIG_ERROR', 'The runner names no bridge, and the host has no default bridge');
-    handle.bridge = bridge;
-    await updateRun(handle.runner, handle.run, (r) => ({ ...r, imageDigest, network: { ...r.network, interface: bridge } }));
-    signal.throwIfAborted();
-    await makeFolders(handle, record, prepareFolders);
-    signal.throwIfAborted();
-    const { pid, ip } = await startUnderPoolMac(handle, {
-      image: record.image,
-      command: record.command,
-      env: runEnv(runner.env, record.env),
-      hostname: handle.run,
-      cpuLimit: record.cpuLimit,
-      memoryLimitMiB: record.memoryLimitMiB,
-      binds: record.folders.map((f) => ({
-        name: f.name, containerPath: f.containerPath, source: runFolderPath(handle.runner, handle.run, f.name),
-      })),
-      bridge,
-      logPath: runLogPath(handle.runner, handle.run),
-      labels: { [RUNNER_LABEL]: handle.runner, [RUN_LABEL]: handle.run },
-      signal,
-    });
-    handle.pid = pid;
-    handle.phase = 'running';
-    const ip4 = stripCidr(ip) || null;
-    const { ip6 } = await readAddresses(pid);
-    const mdnsHostname = await publishRunName(handle.runner, handle.run, ip4, ip6);
-    await updateRun(handle.runner, handle.run, (r) => ({
-      ...r, state: 'running', network: { ...r.network, ip: ip4, ip6 }, mdnsHostname,
-    }));
-    announceRunner(handle.runner);
-    ensureAddressProbe();
-    // A stop or a kill that came while the task was being made: carried out now.
-    if (handle.intent === 'kill' || handle.intent === 'delete') await signalOneOffTask(taskIdForMac(handle.mac), 'SIGKILL');
-    else if (handle.intent === 'stop') await sendStop(handle, runner.stopGraceSeconds);
+    await launchTask(handle, runner, record, input);
   } catch (err) {
     await endUnstarted(handle, err);
     return;
+  } finally {
+    await input?.discard();
   }
   await followToEnd(handle);
+}
+
+async function launchTask(handle, runner, record, input) {
+  const { signal } = handle.abort;
+  const imageDigest = await getImageDigest(record.image);
+  if (!imageDigest) {
+    throw createAppError('CONTAINER_IMAGE_NOT_FOUND', `No image ${record.image} on this host: "wisp runners update" pulls it again`);
+  }
+  const bridge = record.network.interface ?? await getDefaultContainerParentBridge();
+  if (!bridge) throw createAppError('CONFIG_ERROR', 'The runner names no bridge, and the host has no default bridge');
+  handle.bridge = bridge;
+  await updateRun(handle.runner, handle.run, (r) => ({ ...r, imageDigest, network: { ...r.network, interface: bridge } }));
+  signal.throwIfAborted();
+  await makeFolders(handle, record, input);
+  signal.throwIfAborted();
+  const { pid, ip } = await startUnderPoolMac(handle, {
+    image: record.image,
+    command: record.command,
+    env: runEnv(runner.env, record.env),
+    hostname: handle.run,
+    cpuLimit: record.cpuLimit,
+    memoryLimitMiB: record.memoryLimitMiB,
+    binds: record.folders.map((f) => ({
+      name: f.name, containerPath: f.containerPath, source: runFolderPath(handle.runner, handle.run, f.name),
+    })),
+    bridge,
+    logPath: runLogPath(handle.runner, handle.run),
+    labels: { [RUNNER_LABEL]: handle.runner, [RUN_LABEL]: handle.run },
+    signal,
+  });
+  handle.pid = pid;
+  handle.phase = 'running';
+  const ip4 = stripCidr(ip) || null;
+  const { ip6 } = await readAddresses(pid);
+  const mdnsHostname = await publishRunName(handle.runner, handle.run, ip4, ip6);
+  await updateRun(handle.runner, handle.run, (r) => ({
+    ...r, state: 'running', network: { ...r.network, ip: ip4, ip6 }, mdnsHostname,
+  }));
+  announceRunner(handle.runner);
+  ensureAddressProbe();
+  // A stop or a kill that came while the task was being made: carried out now.
+  if (handle.intent === 'kill' || handle.intent === 'delete') await signalOneOffTask(taskIdForMac(handle.mac), 'SIGKILL');
+  else if (handle.intent === 'stop') await sendStop(handle, runner.stopGraceSeconds);
 }
 
 /**

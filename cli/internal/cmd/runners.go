@@ -5,13 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/acdtrx/wisp/cli/internal/api"
+	"github.com/acdtrx/wisp/cli/internal/foldertar"
+	"github.com/acdtrx/wisp/cli/internal/term"
 )
 
 // runnerPath is the API path of a runner's route, each segment escaped.
@@ -532,10 +537,66 @@ func followRun(ctx context.Context, client *api.Client, runner, run string, w fu
 	return ended, err
 }
 
+// runInput reads --folder <name>=<path> and --input: the writer of the
+// start's archive and its file name, or nil for a start with none. A folder
+// that cannot be sent whole is refused here, before anything is sent.
+func (c *call) runInput() (func(ctx context.Context, w io.Writer) error, string, error) {
+	specs, input := c.lists["folder"], c.values["input"]
+	_, hasInput := c.values["input"]
+	switch {
+	case len(specs) > 0 && hasInput:
+		return nil, "", usagef(c.cmd.Path, "--folder and --input cannot both be given: the input is one archive")
+	case hasInput && input == "-":
+		return func(ctx context.Context, w io.Writer) error {
+			if _, err := io.Copy(w, term.ReaderWithin(ctx, c.env.Stdin, c.env.UploadIdle)); err != nil {
+				return fmt.Errorf("read the archive on standard input: %w", err)
+			}
+			return nil
+		}, "stdin.tar.gz", nil
+	case hasInput:
+		if _, err := os.Stat(input); err != nil {
+			return nil, "", usagef(c.cmd.Path, "%s", err)
+		}
+		return c.copyFile(input), filepath.Base(input), nil
+	case len(specs) == 0:
+		return nil, "", nil
+	}
+	var folders []foldertar.Folder
+	paths := map[string]string{}
+	for _, spec := range specs {
+		name, path, ok := strings.Cut(spec, "=")
+		if !ok || name == "" || path == "" {
+			return nil, "", usagef(c.cmd.Path, "--folder takes <name>=<path>, not %q", spec)
+		}
+		if _, dup := paths[name]; dup {
+			return nil, "", usagef(c.cmd.Path, "--folder %s is given twice", name)
+		}
+		if info, err := os.Stat(path); err != nil {
+			return nil, "", usagef(c.cmd.Path, "%s", err)
+		} else if !info.IsDir() {
+			return nil, "", usagef(c.cmd.Path, "--folder %s=%s: %s is not a folder (a single file travels inside one)", name, path, path)
+		}
+		fsys := os.DirFS(path)
+		entries, err := foldertar.List(fsys)
+		if err != nil {
+			return nil, "", fmt.Errorf("nothing sent: %w", err)
+		}
+		paths[name] = path
+		folders = append(folders, foldertar.Folder{Name: name, FS: fsys, Entries: entries})
+	}
+	write := func(ctx context.Context, w io.Writer) error {
+		return foldertar.Write(w, folders, func(f foldertar.Folder, rel string) io.Reader {
+			return c.fileSource(ctx, filepath.Join(paths[f.Name], filepath.FromSlash(rel)))
+		})
+	}
+	return write, "input.tar.gz", nil
+}
+
 func runRunnersRun(ctx context.Context, c *call) error {
 	name := c.args[0]
 	body := map[string]any{}
-	if label, ok := c.values["label"]; ok {
+	label, hasLabel := c.values["label"]
+	if hasLabel {
 		body["label"] = label
 	}
 	env, err := c.keyValues("env", map[string]string{})
@@ -545,12 +606,29 @@ func runRunnersRun(ctx context.Context, c *call) error {
 	if env != nil {
 		body["env"] = env
 	}
+	write, fileName, err := c.runInput()
+	if err != nil {
+		return err
+	}
 	wait, follow := c.switches["wait"], c.switches["follow"]
 	client, err := c.client()
 	if err != nil {
 		return err
 	}
-	answer, err := client.Send(ctx, http.MethodPost, runnerPath(name, "runs"), body)
+	var answer []byte
+	if write == nil {
+		answer, err = client.Send(ctx, http.MethodPost, runnerPath(name, "runs"), body)
+	} else {
+		var fields []api.Field
+		if hasLabel {
+			fields = append(fields, api.Field{Name: "label", Value: label})
+		}
+		if env != nil {
+			text, _ := json.Marshal(env) // a map of strings always encodes
+			fields = append(fields, api.Field{Name: "env", Value: string(text)})
+		}
+		answer, err = client.UploadWithFields(ctx, runnerPath(name, "runs"), fields, fileName, write)
+	}
 	if err != nil {
 		return err
 	}
@@ -637,4 +715,51 @@ func runRunnersLogs(ctx context.Context, c *call) error {
 		return fmt.Errorf("the Wisp ended the log stream before the run's end: run the command again to follow it")
 	}
 	return err
+}
+
+func runRunnersOutput(ctx context.Context, c *call) error {
+	runner, run := c.args[0], c.args[1]
+	to, ok := c.values["to"]
+	if !ok {
+		to = runner + "-" + run + ".tar.gz"
+	}
+	client, err := c.client()
+	if err != nil {
+		return err
+	}
+	path := runnerPath(runner, "runs", run, "output")
+	if to == "-" {
+		_, err := client.Download(ctx, path, c.env.Stdout)
+		return err
+	}
+	if info, err := os.Stat(to); err == nil && !info.Mode().IsRegular() {
+		// A device or a pipe (/dev/null, a FIFO) is written as it is.
+		f, err := os.OpenFile(to, os.O_WRONLY, 0)
+		if err != nil {
+			return fmt.Errorf("nothing fetched: %w", err)
+		}
+		defer f.Close()
+		_, err = client.Download(ctx, path, f)
+		return err
+	}
+	// Written beside the file, then put in its place: a fetch that fails
+	// leaves no half archive, and an earlier file as it was.
+	dir := filepath.Dir(to)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(to)+".*")
+	if err != nil {
+		return fmt.Errorf("nothing fetched: %w", err)
+	}
+	n, err := client.Download(ctx, path, tmp)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), to)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	fmt.Fprintf(c.env.Stdout, "Saved the output of %s to %s (%s).\n", run, to, bytesText(float64(n)))
+	return nil
 }

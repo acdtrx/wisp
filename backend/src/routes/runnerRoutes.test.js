@@ -9,7 +9,7 @@
 import { after, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -32,7 +32,19 @@ writeFileSync(path.join(dir, 'wisp-config.json'), JSON.stringify({
 process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 
 const calls = [];
-const record = (name) => async (...args) => { calls.push([name, ...args]); return name === 'startRunnerRun' ? { name: 'brave-otter' } : { jobId: 'j', kind: JOB_KIND.RUNNER_CREATE, title: 't', subject: { type: 'runner', name: 'hello' } }; };
+const received = [];
+let staging = 0;
+const record = (name) => async (...args) => {
+  calls.push([name, ...args]);
+  if (name !== 'startRunnerRun') return { jobId: 'j', kind: JOB_KIND.RUNNER_CREATE, title: 't', subject: { type: 'runner', name: 'hello' } };
+  const { receive } = args[0];
+  if (receive) {
+    const stagingPath = path.join(dir, `staged-${(staging += 1)}`);
+    const start = await receive(stagingPath);
+    received.push({ ...start, content: start.staged ? readFileSync(stagingPath, 'utf8') : null });
+  }
+  return { name: 'brave-otter' };
+};
 mock.module(new URL('../lib/runnerOperations.js', import.meta.url).href, {
   exports: { startRunnerCreateJob: record('startRunnerCreateJob'), startRunnerRun: record('startRunnerRun') },
 });
@@ -52,6 +64,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     readRunLogHistory: async () => ({ lines: [], offset: 0 }),
     followRunLog: () => ({ stop() {} }),
     runLogReadStream: () => Readable.from(['hi\n']),
+    openRunOutput: async () => ({ stream: Readable.from([]), markFetched: async () => {} }),
     subscribeRunnersChange: () => () => {},
     subscribeRunnerChange: () => () => {},
   },
@@ -69,7 +82,7 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-beforeEach(() => { calls.length = 0; });
+beforeEach(() => { calls.length = 0; received.length = 0; });
 
 const as = (token) => ({ authorization: `Bearer ${token}` });
 
@@ -131,4 +144,44 @@ test('a name that breaks its rules is 400 before anything runs', async () => {
   });
   assert.equal(folders.statusCode, 400);
   assert.equal(calls.length, 0);
+});
+
+/** A multipart body of parts, in order: [name, value] text parts, [name, value, filename] file parts. */
+function multipart(parts) {
+  const boundary = 'wispboundary';
+  const chunks = parts.map(([name, value, filename]) => (filename
+    ? `--${boundary}\r\nContent-Disposition: form-data; name="${name}"; filename="${filename}"\r\nContent-Type: application/gzip\r\n\r\n${value}\r\n`
+    : `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
+  return { payload: `${chunks.join('')}--${boundary}--\r\n`, headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
+}
+
+const start = (parts) => {
+  const { payload, headers } = multipart(parts);
+  return app.inject({ method: 'POST', url: '/api/runners/hello/runs', headers: { ...as(AGENT_TOKEN), ...headers }, payload });
+};
+
+test('a multipart start gives the operation its label, its env and the staged file', async () => {
+  const res = await start([['label', 'nightly'], ['env', '{"A":"b"}'], ['input', 'ARCHIVE', 'in.tar.gz']]);
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual(received, [{ label: 'nightly', env: { A: 'b' }, staged: true, content: 'ARCHIVE' }]);
+  const bare = await start([['label', 'no input']]);
+  assert.equal(bare.statusCode, 201);
+  assert.deepEqual(received[1], { label: 'no input', env: undefined, staged: false, content: null });
+});
+
+test('a multipart start refuses a part after the file, an unknown part, two files, a long label and an env that is not an object', async () => {
+  const cases = [
+    [[['input', 'A', 'in.tar.gz'], ['label', 'late']], 400, 'VALIDATION_FAILED'],
+    [[['other', 'x'], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
+    [[['input', 'A', 'a.tar.gz'], ['input2', 'B', 'b.tar.gz']], 400, 'BAD_MULTIPART_TOO_MANY_FILES'],
+    [[['label', 'x'.repeat(201)], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
+    [[['env', 'not json'], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
+    [[['env', '{"A":1}'], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
+  ];
+  for (const [parts, status, code] of cases) {
+    const res = await start(parts);
+    assert.equal(res.statusCode, status, `${JSON.stringify(parts).slice(0, 80)} ${res.body}`);
+    assert.equal(res.json().error, code, JSON.stringify(parts).slice(0, 80));
+  }
+  assert.equal(received.length, 0);
 });

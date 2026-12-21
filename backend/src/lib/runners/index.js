@@ -6,8 +6,10 @@
 export { subscribeRunnersChange, subscribeRunnerChange, announceRunner } from './runnerEvents.js';
 export { isRunnerName, isRunName } from './runnerNames.js';
 export {
-  readRunner, writeRunner, makeRunnerDir, runnerDirExists,
+  readRunner, writeRunner, makeRunnerDir, runnerDirExists, inputStagingPath,
 } from './runnerStore.js';
+export { checkInputArchive, extractInputArchive } from './runInput.js';
+export { openRunOutput } from './runOutput.js';
 export { newRunnerRecord, normalizeFolders, normalizeEnv } from './runnerRecord.js';
 export { listRunners, getRunnerDetail, getRunDetail } from './runnerViews.js';
 export {

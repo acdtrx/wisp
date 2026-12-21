@@ -461,18 +461,24 @@ func commandTable() []*command {
 				"tells its state, its address and how it ended. The run's process sees the runner's env\n" +
 				"with each --env over it; --label is a line of text kept with the run, which the process\n" +
 				"does not see.\n\n" +
+				"Each --folder fills one of the runner's folders from a folder here; --input sends a .tar.gz\n" +
+				"whose top-level folders are the runner's. The Wisp checks the whole archive before it\n" +
+				"names the run: one it refuses makes no run.\n\n" +
 				"--wait ends when the run does and prints its record; --follow also prints its log as it\n" +
 				"comes. With either, the exit code is 0 only for a run that exited with 0, and an\n" +
 				"interrupt (Ctrl-C) ends the wait, never the run.",
 			Flags: []flagDef{
+				{Name: "folder", Value: "<name>=<path>", Repeat: true, Usage: "Fills the runner's folder <name> from a folder on this machine, its modes, links and empty folders kept; the archive is made as it is sent. May be repeated."},
+				{Name: "input", Value: "<archive>", Usage: "Sends a .tar.gz made beforehand, each runner's folder at its top level (an output another run left, for one), or - for standard input. Not with --folder."},
 				{Name: "label", Value: "<text>", Usage: "A line of text kept with the run, at most 200 characters."},
 				{Name: "env", Value: "KEY=VALUE", Repeat: true, Usage: "Adds an env variable for this run, over the runner's. Kept in the run's record: a secret belongs in the runner's env. May be repeated."},
 				{Name: "wait", Usage: "Wait for the run to end, then print its record."},
 				{Name: "follow", Usage: "Print the run's log as it comes, then its record once it ends."},
 				{Name: "json", Usage: "Print the API's JSON instead of text, unchanged: { name }, or the run's record with --wait or --follow (the log then goes to standard error)."},
 			},
-			Example: "wisp runners run build --label 'nightly' --env MODE=fast\nwisp runners run hello --follow",
-			run:     runRunnersRun,
+			Example: "wisp runners run build --label 'nightly' --env MODE=fast --folder spec=./spec\n" +
+				"wisp runners run build --input build-brave-otter.tar.gz\nwisp runners run hello --follow",
+			run: runRunnersRun,
 		},
 		{
 			Path: "runners logs", Usage: "<name> <run>", MinArgs: 2, MaxArgs: 2,
@@ -486,6 +492,19 @@ func commandTable() []*command {
 			},
 			Example: "wisp runners logs build brave-otter --lines 20\nwisp runners logs build brave-otter --follow",
 			run:     runRunnersLogs,
+		},
+		{
+			Path: "runners output", Usage: "<name> <run>", MinArgs: 2, MaxArgs: 2,
+			Summary: "Save a run's output",
+			About: "Saves the output of a run that has ended, its kept folders each under its name, as\n" +
+				"<runner>-<run>.tar.gz in the current folder, or as the file --to names; --to - writes it\n" +
+				"to standard output. The archive is the shape --input takes, so an output can start\n" +
+				"another run. The Wisp records when it was fetched, and keeps it until the run is removed.",
+			Flags: []flagDef{
+				{Name: "to", Value: "<file>", Usage: "Where to save it, or - for standard output."},
+			},
+			Example: "wisp runners output build brave-otter\nwisp runners output build brave-otter --to - | tar tz",
+			run:     runRunnersOutput,
 		},
 		{
 			Path: "vms list", MaxArgs: 0,

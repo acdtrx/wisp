@@ -9,6 +9,7 @@
  * (`updateRunner`, `updateRun`). Writes are atomic (lib/base) and
  * owner-only: runner.json holds secret env values.
  */
+import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -115,6 +116,20 @@ export async function runnerDirExists(name) {
   } catch (err) {
     if (err.code === 'ENOENT') return false;
     throw err;
+  }
+}
+
+const INPUT_STAGING_PREFIX = '.input-';
+
+/** A new path, in the runner's directory, for a start's input to be staged at while it is received and checked. */
+export function inputStagingPath(runner) {
+  return join(runnerDir(runner), `${INPUT_STAGING_PREFIX}${randomBytes(6).toString('hex')}.tar.gz`);
+}
+
+/** Remove the inputs a start was staging when Wisp stopped (Wisp's start: nothing is receiving one). */
+export async function removeInputLeftovers(runner) {
+  for (const entry of await readdir(runnerDir(runner))) {
+    if (entry.startsWith(INPUT_STAGING_PREFIX)) await rm(join(runnerDir(runner), entry), { force: true });
   }
 }
 

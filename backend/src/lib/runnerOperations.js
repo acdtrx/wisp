@@ -7,14 +7,16 @@
  * every one of them is refused RUNNER_BUSY while a job runs. No route takes
  * a lock itself.
  */
+import { rm, stat } from 'node:fs/promises';
+
 import { createAppError } from './appErrors.js';
 import { ensureImage, validateEnvPatch } from './containerManager/index.js';
 import { getDefaultContainerParentBridge } from './networking/index.js';
 import { startJob, titleForRunnerCreate } from './jobs/index.js';
 import { acquireRunnerSharedHold } from './runnerOperationLock.js';
 import {
-  announceRunner, createRun, makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders,
-  readRunner, runnerDirExists, writeRunner,
+  announceRunner, checkInputArchive, createRun, extractInputArchive, inputStagingPath, makeRunnerDir,
+  newRunnerRecord, normalizeEnv, normalizeFolders, readRunner, runnerDirExists, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -68,21 +70,60 @@ function checkStartEnv(env = {}) {
 }
 
 /**
+ * A staged input, handed to the run: unpacked into its folders by its
+ * launch, then removed (`discard`, once, however the launch ends).
+ */
+async function stagedInput(stagingPath) {
+  const { size } = await stat(stagingPath);
+  let discarded = false;
+  return {
+    sizeBytes: size,
+    extract: (folderDir) => extractInputArchive(stagingPath, folderDir),
+    discard: async () => {
+      if (discarded) return;
+      discarded = true;
+      await rm(stagingPath, { force: true });
+    },
+  };
+}
+
+/**
  * Start a run of the runner `name` (POST …/runs): answers the run's name once
  * it is named and its record written, `starting`; what follows is in its
  * record. Refused RUNNER_BUSY while a job holds the runner,
  * RUNNER_NOT_FOUND for a runner that is not there.
- * @param {{ name: string, label?: string, env?: Record<string, string> }} args
+ *
+ * A start with an input gives `receive(stagingPath)`, which reads the
+ * request (its label, its env, then the archive, staged at `stagingPath`)
+ * and answers `{ label, env, staged }`: the archive is checked whole against
+ * the runner's folders before the run is named (RUNNER_INPUT_*), and a start
+ * it refuses makes no run.
+ * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (stagingPath: string) => Promise<{ label?: string, env?: Record<string, string>, staged: boolean }> }} args
  * @returns {Promise<{ name: string }>}
  */
-export async function startRunnerRun({ name, label, env }) {
+export async function startRunnerRun({ name, label, env, receive }) {
   const release = acquireRunnerSharedHold(name);
+  let stagingPath = null;
+  let input = null;
   try {
-    const startEnv = checkStartEnv(env);
     const runner = await readRunner(name);
-    const run = await createRun(runner, { label, env: startEnv, input: null });
+    let start = { label, env };
+    if (receive) {
+      stagingPath = inputStagingPath(name);
+      const received = await receive(stagingPath);
+      start = received;
+      if (!received.staged) stagingPath = null;
+    }
+    const startEnv = checkStartEnv(start.env);
+    if (stagingPath) {
+      await checkInputArchive(stagingPath, runner.folders);
+      input = await stagedInput(stagingPath);
+    }
+    const run = await createRun(runner, { label: start.label, env: startEnv, input });
+    stagingPath = null; // the run's launch has it now
     return { name: run };
   } finally {
+    if (stagingPath) await rm(stagingPath, { force: true });
     release();
   }
 }

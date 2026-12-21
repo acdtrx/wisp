@@ -5,8 +5,11 @@
  */
 import {
   listRunners, getRunnerDetail, getRunDetail,
-  readRunLogHistory, followRunLog, runLogReadStream,
+  readRunLogHistory, followRunLog, runLogReadStream, openRunOutput,
 } from '../lib/runners/index.js';
+import { createAppError } from '../lib/appErrors.js';
+import { stageFieldsThenFile } from '../lib/multipartUpload.js';
+import { watchRequestBody } from '../lib/requestBodyWatch.js';
 import { startRunnerCreateJob, startRunnerRun } from '../lib/runnerOperations.js';
 import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
 import { openOnPurpose } from '../lib/schemaValidation.js';
@@ -77,6 +80,8 @@ const createBodySchema = {
   additionalProperties: false,
 };
 
+const LABEL_MAX_CHARS = 200;
+
 /** A start's env: each name to its value. */
 const startEnvSchema = openOnPurpose({ type: 'object', additionalProperties: { type: 'string' } });
 
@@ -84,11 +89,30 @@ const startBodySchema = {
   type: 'object',
   nullable: true,
   properties: {
-    label: { type: 'string', maxLength: 200 },
+    label: { type: 'string', maxLength: LABEL_MAX_CHARS },
     env: startEnvSchema,
   },
   additionalProperties: false,
 };
+
+/** A multipart start's text parts, checked as the JSON body's schema checks them. */
+function startFromParts(fields) {
+  const { label } = fields;
+  if (label != null && label.length > LABEL_MAX_CHARS) {
+    throw createAppError('VALIDATION_FAILED', `label must NOT have more than ${LABEL_MAX_CHARS} characters`);
+  }
+  if (fields.env == null) return { label, env: undefined };
+  let env;
+  try {
+    env = JSON.parse(fields.env);
+  } catch (err) {
+    throw createAppError('VALIDATION_FAILED', 'env must be a JSON object, as text', err.message);
+  }
+  if (env === null || typeof env !== 'object' || Array.isArray(env) || Object.values(env).some((v) => typeof v !== 'string')) {
+    throw createAppError('VALIDATION_FAILED', 'env must be a JSON object of names to text values');
+  }
+  return { label, env };
+}
 
 const nullableString = { type: ['string', 'null'] };
 const nullableInteger = { type: ['integer', 'null'] };
@@ -232,13 +256,32 @@ export default async function runnerRoutes(fastify) {
   });
 
   // 201 once the run is named and its record written; what follows is in
-  // the record, never an error of this request.
+  // the record, never an error of this request. JSON for a start with no
+  // input; multipart (label, env, then the .tar.gz) for one with an input,
+  // the archive staged and checked before the run is named.
   fastify.post('/runners/:name/runs', {
     config: { auth: 'agent' },
     schema: { params: nameParams, body: startBodySchema, response: { 201: runNameAnswerSchema } },
     handler: async (request, reply) => {
-      const { label, env } = request.body ?? {};
-      return reply.code(201).send(await startRunnerRun({ name: request.params.name, label, env }));
+      const { name } = request.params;
+      if (!request.isMultipart()) {
+        const { label, env } = request.body ?? {};
+        return reply.code(201).send(await startRunnerRun({ name, label, env }));
+      }
+      const bodyWatch = watchRequestBody(request);
+      try {
+        const answer = await startRunnerRun({
+          name,
+          receive: async (stagingPath) => {
+            const { fields, staged } = await stageFieldsThenFile(request, stagingPath, ['label', 'env']);
+            bodyWatch.stop();
+            return { ...startFromParts(fields), staged };
+          },
+        });
+        return reply.code(201).send(answer);
+      } finally {
+        bodyWatch.stop();
+      }
     },
   });
 
@@ -294,6 +337,25 @@ export default async function runnerRoutes(fastify) {
         .header('Content-Type', 'text/plain; charset=utf-8')
         .header('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
       return reply.send(runLogReadStream(name, run));
+    },
+  });
+
+  // Made as it is sent; outputFetchedAt is set once all of it was.
+  fastify.get('/runners/:name/runs/:run/output', {
+    config: { auth: 'agent', answers: 'download' },
+    schema: { params: runParams },
+    handler: async (request, reply) => {
+      const { name, run } = request.params;
+      const { stream, markFetched } = await openRunOutput(name, run);
+      reply.raw.once('finish', () => {
+        markFetched().catch((err) => request.log.warn({ err: err?.message || err, runner: name, run }, '[runners] recording that the output was fetched failed'));
+      });
+      stream.once('error', (err) => request.log.warn({ err: err?.message || err, runner: name, run }, '[runners] sending the output failed'));
+      const filename = encodeURIComponent(`${name}-${run}.tar.gz`);
+      reply
+        .header('Content-Type', 'application/gzip')
+        .header('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
+      return reply.send(stream);
     },
   });
 }

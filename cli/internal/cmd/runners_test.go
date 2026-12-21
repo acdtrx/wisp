@@ -1,7 +1,13 @@
 package cmd
 
 import (
+	"archive/tar"
+	"compress/gzip"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -140,5 +146,95 @@ func TestRunnersShowAndLogs(t *testing.T) {
 	r.do("runners", "logs", "hello", "brave-otter", "--follow").wantCode(0)
 	if r.stdout.String() != "one\ntwo\nthree\nfour\n" {
 		t.Fatalf("--follow stdout %q", r.stdout.String())
+	}
+}
+
+func TestRunnersRunWithFoldersSendsLabelEnvThenTheArchive(t *testing.T) {
+	a, r := newAgentWisp(t)
+	var parts []string
+	var names []string
+	a.routes["POST /api/runners/build/runs"] = func(w http.ResponseWriter, req *http.Request) {
+		mr, err := req.MultipartReader()
+		if err != nil {
+			refuse(w, 400, "NOT_MULTIPART", err.Error())
+			return
+		}
+		for {
+			p, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			if p.FileName() == "" {
+				v, _ := io.ReadAll(p)
+				parts = append(parts, p.FormName()+"="+string(v))
+				continue
+			}
+			parts = append(parts, "file")
+			gz, err := gzip.NewReader(p)
+			if err != nil {
+				refuse(w, 422, "RUNNER_INPUT_INVALID", err.Error())
+				return
+			}
+			tr := tar.NewReader(gz)
+			for {
+				h, err := tr.Next()
+				if err != nil {
+					break
+				}
+				names = append(names, h.Name)
+			}
+		}
+		writeJSON(w, 201, map[string]string{"name": "brave-otter"})
+	}
+	spec := t.TempDir()
+	os.WriteFile(filepath.Join(spec, "run.json"), []byte("{}"), 0o644)
+	os.Mkdir(filepath.Join(spec, "empty"), 0o755)
+	r.do("runners", "run", "build", "--folder", "spec="+spec, "--label", "x", "--env", "A=b").wantCode(0)
+	if strings.Join(parts, " ") != `label=x env={"A":"b"} file` {
+		t.Fatalf("parts %q", parts)
+	}
+	sort.Strings(names)
+	if strings.Join(names, " ") != "spec/ spec/empty/ spec/run.json" {
+		t.Fatalf("archive %q", names)
+	}
+	if r.stdout.String() != "brave-otter\n" {
+		t.Fatalf("stdout %q", r.stdout.String())
+	}
+
+	before := a.requestCount()
+	r.do("runners", "run", "build", "--folder", "spec="+spec, "--input", "x.tar.gz").wantCode(2)
+	r.do("runners", "run", "build", "--folder", "spec").wantCode(2)
+	r.do("runners", "run", "build", "--folder", "spec="+filepath.Join(spec, "run.json")).wantCode(2)
+	if a.requestCount() != before {
+		t.Error("a wrong line sent a request")
+	}
+}
+
+func TestRunnersOutputSavesTheArchiveOrWritesItToStandardOutput(t *testing.T) {
+	a, r := newAgentWisp(t)
+	a.routes["GET /api/runners/build/runs/brave-otter/output"] = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/gzip")
+		w.Write([]byte("ARCHIVE"))
+	}
+	a.routes["GET /api/runners/build/runs/eager-fox/output"] = func(w http.ResponseWriter, _ *http.Request) {
+		refuse(w, 409, "RUNNER_RUN_STILL_ON", "Run eager-fox has not ended")
+	}
+	dir := t.TempDir()
+	to := filepath.Join(dir, "out.tar.gz")
+	r.do("runners", "output", "build", "brave-otter", "--to", to).wantCode(0)
+	if got, _ := os.ReadFile(to); string(got) != "ARCHIVE" {
+		t.Fatalf("saved %q", got)
+	}
+	r.do("runners", "output", "build", "brave-otter", "--to", "-").wantCode(0)
+	if r.stdout.String() != "ARCHIVE" {
+		t.Fatalf("stdout %q", r.stdout.String())
+	}
+	other := filepath.Join(dir, "still-on.tar.gz")
+	r.do("runners", "output", "build", "eager-fox", "--to", other).wantCode(1)
+	if !strings.Contains(r.stderr.String(), "RUNNER_RUN_STILL_ON") {
+		t.Errorf("stderr %q", r.stderr.String())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("a refused fetch left a file: %v", entries)
 	}
 }

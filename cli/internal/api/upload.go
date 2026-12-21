@@ -25,6 +25,16 @@ var errAnswered = errors.New("the request ended")
 // and an error of write's own (a file that cannot be read) is answered as it
 // is.
 func (c *Client) Upload(ctx context.Context, path, fileName string, write func(ctx context.Context, w io.Writer) error) ([]byte, error) {
+	return c.UploadWithFields(ctx, path, nil, fileName, write)
+}
+
+// Field is one text part of an upload, sent before its file part.
+type Field struct {
+	Name, Value string
+}
+
+// UploadWithFields is Upload, with text parts sent first, in order.
+func (c *Client) UploadWithFields(ctx context.Context, path string, fields []Field, fileName string, write func(ctx context.Context, w io.Writer) error) ([]byte, error) {
 	u := c.url(path, nil)
 	ctx, watch, stop := watchIdle(ctx, c.uploadIdle)
 	defer stop()
@@ -38,6 +48,11 @@ func (c *Client) Upload(ctx context.Context, path, fileName string, write func(c
 	go func() {
 		defer wg.Done()
 		err := func() error {
+			for _, f := range fields {
+				if err := mw.WriteField(f.Name, f.Value); err != nil {
+					return err
+				}
+			}
 			part, err := mw.CreateFormFile("file", fileName)
 			if err != nil {
 				return err
