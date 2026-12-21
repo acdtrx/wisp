@@ -133,6 +133,11 @@ test('a file given again, then as a link, is replaced by the link when unpacked'
   assert.equal(readlinkSync(path.join(spec, 'b')), 'a');
 });
 
+test('an input that is gone when it is read is an error to its caller, never an uncaught one', async () => {
+  const err = await refusal(path.join(dir, 'no-such-input.tar.gz'));
+  assert.equal(err?.code, 'ENOENT');
+});
+
 test('what is not a .tar.gz answers RUNNER_INPUT_INVALID', async () => {
   const d = scratch();
   const plain = path.join(d, 'plain.txt');

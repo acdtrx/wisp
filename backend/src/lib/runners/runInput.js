@@ -57,8 +57,12 @@ export function entryRelativePath(raw) {
   return normalized;
 }
 
+/** The archive's tar events; the file's own errors (gone, unreadable) reach the reader, never go uncaught. */
 function readEvents(archivePath) {
-  return readTar(createReadStream(archivePath).pipe(createGunzip()));
+  const file = createReadStream(archivePath);
+  const gunzip = createGunzip();
+  file.on('error', (err) => gunzip.destroy(err));
+  return readTar(file.pipe(gunzip));
 }
 
 function asInputError(err) {

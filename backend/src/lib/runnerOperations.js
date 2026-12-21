@@ -125,18 +125,19 @@ export async function startRunnerRun({ name, label, env, receive }) {
     acquireRunnerSharedHold(name)();
     assertContainerdConnected();
     let start = { label, env };
-    if (receive) {
-      stagingPath = inputStagingPath(name);
-      try {
+    try {
+      if (receive) {
+        stagingPath = inputStagingPath(name);
         start = await receive(stagingPath);
-      } catch (err) {
-        await readRunner(name); // a runner deleted while its input came in: RUNNER_NOT_FOUND, not the upload's own failure
-        throw err;
+        if (!start.staged) stagingPath = null;
       }
-      if (!start.staged) stagingPath = null;
+      if (stagingPath) await checkInputArchive(stagingPath, checkedAgainst.folders);
+    } catch (err) {
+      // A runner deleted while its input came in (its staged input with it): RUNNER_NOT_FOUND, not what that did to the upload.
+      await readRunner(name);
+      throw err;
     }
     const startEnv = checkStartEnv(start.env);
-    if (stagingPath) await checkInputArchive(stagingPath, checkedAgainst.folders);
     const release = acquireRunnerSharedHold(name);
     try {
       assertTakingRunCommands();

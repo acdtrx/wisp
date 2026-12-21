@@ -29,7 +29,10 @@ mock.module(new URL('./runners/index.js', import.meta.url).href, {
       return runner;
     },
     inputStagingPath: () => path.join(dir, `.input-${(staged += 1)}.tar.gz`),
-    checkInputArchive: async () => {},
+    checkInputArchive: async (p) => {
+      // The delete takes the staged input with the runner's directory.
+      if (runnerGone) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${p}'`), { code: 'ENOENT' });
+    },
     createRun: async () => { created.push(1); return 'brave-otter'; },
     removeRunsPastRetention: async () => {},
     assertTakingRunCommands: noop,
