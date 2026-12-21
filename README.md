@@ -32,6 +32,7 @@ The philosophy: direct flows and clear choices instead of a setting for everythi
 
 - **An image run on demand, to its end**, any number of times: a runner holds the image, command, env, limits and folders; each run gets its own name, its own LAN address and `.local` name while it is on, and a record of how it ended (exit code, stopped, killed, failed), its times and what it used.
 - **Folders in and out**: a start can send a folder's files into the run, and the folders the runner keeps come back as one archive after its end. The newest runs are kept, as many as the runner says.
+- **In the browser**: runners sit in the workload list beside VMs and containers, each with its page of settings and runs; a run's page follows it live — its address, CPU and memory, its log — then shows how it ended, what it used and its output to download.
 - **From the CLI, the API and MCP**: `wisp runners run --follow` starts a run and follows its log to its end, with its exit code as the command's; an agent starts, reads and stops runs.
 
 ### Networking

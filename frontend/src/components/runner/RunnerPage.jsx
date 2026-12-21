@@ -40,7 +40,7 @@ function RunnerFigures({ config, Form }) {
   return (
     <Form
       identity={[
-        { label: 'Runs on', value: on > 0 ? String(on) : 'None', keep: true },
+        { label: 'Runs', value: runsOnText(on), keep: true },
         { label: 'Last ended', value: last ? `${last.name} · ${runStateText(last)}` : 'None yet' },
       ]}
     />

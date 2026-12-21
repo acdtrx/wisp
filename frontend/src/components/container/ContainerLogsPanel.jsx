@@ -1,22 +1,13 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { ArrowDown, Circle, Download, Eraser, MapPin, RefreshCw, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Circle, RefreshCw } from 'lucide-react';
 
-import { openStream } from '../../api/sse.js';
-import { randomId } from '../../utils/randomId.js';
-import ConfirmDialog from '../shared/ConfirmDialog.jsx';
-import { autoFocusField } from '../../lib/focus.js';
-import { errorText } from '../../api/errors.js';
-import { isErrorFrame } from '../../store/streamStore.js';
 import { RECORD } from '../../store/records.js';
 import { useRecord } from '../../hooks/useRecord.js';
+import IconButton from '../shared/IconButton.jsx';
+import LogViewer from '../shared/LogViewer.jsx';
 import RecordError from '../shared/RecordError.jsx';
-import ErrorBanner from '../shared/ErrorBanner.jsx';
-import IconButton, { IconLink } from '../shared/IconButton.jsx';
 
 const NO_RUNS = [];
-
-const CLIENT_BUFFER_HARD_LIMIT = 5000;
-const CLIENT_BUFFER_TRIM_TO = 4000;
 
 /** Format `YYYY-MM-DDTHH-MM-SS-mmmZ` → `HH:MM:SS` (local time). */
 function formatRunTime(startedAt) {
@@ -51,11 +42,10 @@ function runLabel(run) {
   return `${when} · ${dur}${code}`;
 }
 
-/** Clock time — used on clear/mark dividers so the user can orient in the stream. */
-function nowClock() {
-  return new Date().toLocaleTimeString([], { hour12: false });
-}
-
+/**
+ * A container's Logs tab (docs/specs/UI-CONTAINER.md, Logs): the log viewer over the
+ * run picked, the newest by default and followed to the next run while it is picked.
+ */
 export default function ContainerLogsPanel({ containerName }) {
   /* The runs are a record: read again when the container's state changes (a run
    * starts or ends with it), and on Refresh. */
@@ -64,18 +54,10 @@ export default function ContainerLogsPanel({ containerName }) {
   /* Refresh joins a read on its way, and spins while one is. */
   const runsLoading = runsRecord.reading;
   const refetchRuns = runsRecord.reload;
-  /** The selected run's log stream: 'connecting' until its first frame, 'ready', or 'error'. */
-  const [streamState, setStreamState] = useState('connecting');
-  const [streamError, setStreamError] = useState(null);
   const [selectedRunId, setSelectedRunId] = useState(null);
   /** True while the user is on the newest run — follow new runs automatically on next start. */
   const [followLatest, setFollowLatest] = useState(true);
-  const [entries, setEntries] = useState([]);
-  const [filter, setFilter] = useState('');
-  const [autoScroll, setAutoScroll] = useState(true);
 
-  const logRef = useRef(null);
-  const closeSseRef = useRef(null);
   // Pick the newest run when the list updates, provided the user hasn't pinned an older one.
   useEffect(() => {
     if (!runs.length) {
@@ -91,85 +73,10 @@ export default function ContainerLogsPanel({ containerName }) {
     }
   }, [runs, followLatest, selectedRunId]);
 
-  // Tail (and replay history for) the selected run.
-  useEffect(() => {
-    setEntries([]);
-    setStreamState('connecting');
-    setStreamError(null);
-    if (closeSseRef.current) {
-      closeSseRef.current();
-      closeSseRef.current = null;
-    }
-    if (!selectedRunId) return undefined;
-
-    const q = `?runId=${encodeURIComponent(selectedRunId)}`;
-    closeSseRef.current = openStream(
-      `/api/containers/${encodeURIComponent(containerName)}/logs${q}`,
-      (data) => {
-        if (isErrorFrame(data)) {
-          setStreamState('error');
-          setStreamError(errorText(data));
-          return;
-        }
-        setStreamState('ready');
-        setStreamError(null);
-        if (data.type === 'history' && Array.isArray(data.lines)) {
-          setEntries(data.lines.map((text) => ({ id: randomId(), kind: 'line', text })));
-        } else if (data.type === 'line' && data.line) {
-          setEntries((prev) => {
-            const next = [...prev, { id: randomId(), kind: 'line', text: data.line }];
-            if (next.length > CLIENT_BUFFER_HARD_LIMIT) return next.slice(-CLIENT_BUFFER_TRIM_TO);
-            return next;
-          });
-        }
-      },
-      {
-        onDown: (err) => {
-          // An error: the stream was refused (the run is gone, a bad query) and has ended.
-          // None: the connection dropped, and openStream reconnects: a status, not an error.
-          if (!err) {
-            setStreamState('dropped');
-            return;
-          }
-          setStreamState('error');
-          setStreamError(errorText(err));
-        },
-      },
-    );
-
-    return () => {
-      if (closeSseRef.current) {
-        closeSseRef.current();
-        closeSseRef.current = null;
-      }
-    };
-  }, [containerName, selectedRunId]);
-
-  useEffect(() => {
-    if (autoScroll && logRef.current) {
-      logRef.current.scrollTop = logRef.current.scrollHeight;
-    }
-  }, [entries, autoScroll]);
-
-  const handleScroll = useCallback(() => {
-    if (!logRef.current) return;
-    const { scrollTop, scrollHeight, clientHeight } = logRef.current;
-    setAutoScroll(scrollHeight - scrollTop - clientHeight < 50);
-  }, []);
-
   const selectedRun = useMemo(
     () => runs.find((r) => r.runId === selectedRunId) || null,
     [runs, selectedRunId],
   );
-
-  const filtered = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    if (!f) return entries;
-    return entries.filter((e) => {
-      if (e.kind !== 'line') return true; // keep dividers visible while filtering
-      return typeof e.text === 'string' && e.text.toLowerCase().includes(f);
-    });
-  }, [entries, filter]);
 
   const onPickRun = useCallback((e) => {
     const runId = e.target.value;
@@ -177,161 +84,52 @@ export default function ContainerLogsPanel({ containerName }) {
     setFollowLatest(runs.length > 0 && runId === runs[0].runId);
   }, [runs]);
 
-  const onClear = useCallback(() => {
-    setEntries([{ id: randomId(), kind: 'divider', text: `— cleared ${nowClock()} —` }]);
-  }, []);
+  const base = `/api/containers/${encodeURIComponent(containerName)}`;
+  const url = selectedRunId ? `${base}/logs?runId=${encodeURIComponent(selectedRunId)}` : null;
+  const download = selectedRunId
+    ? { href: `${base}/runs/${encodeURIComponent(selectedRunId)}/log`, name: `${containerName}-${selectedRunId}.log`, label: "Download this run's log" }
+    : null;
 
-  /** Mark-label dialog: null when closed, the label being typed when open. */
-  const [markLabel, setMarkLabel] = useState(null);
-  const onMark = useCallback(() => setMarkLabel(''), []);
-  const onMarkCancel = useCallback(() => setMarkLabel(null), []);
-  const onMarkConfirm = useCallback(() => {
-    const trimmed = (markLabel ?? '').trim();
-    const text = trimmed ? `— mark: ${trimmed} @ ${nowClock()} —` : `— mark @ ${nowClock()} —`;
-    setEntries((prev) => [...prev, { id: randomId(), kind: 'divider', text }]);
-    setMarkLabel(null);
-  }, [markLabel]);
-
-  // Plain link — the wisp_session cookie is sent natively on same-origin
-  // navigation, so the backend's auth hook accepts it just like an API call.
-  const downloadHref = useMemo(() => {
-    if (!selectedRunId) return null;
-    return `/api/containers/${encodeURIComponent(containerName)}/runs/${encodeURIComponent(selectedRunId)}/log`;
-  }, [containerName, selectedRunId]);
+  const picker = (
+    <div className="flex min-w-0 items-center gap-1.5">
+      {selectedRun && (
+        <Circle
+          size={8}
+          aria-hidden
+          className={
+            !selectedRun.endedAt
+              ? 'fill-status-running text-status-running'
+              : (typeof selectedRun.exitCode === 'number' && selectedRun.exitCode !== 0)
+                ? 'fill-status-stopped text-status-stopped'
+                : 'fill-text-muted text-text-muted'
+          }
+        />
+      )}
+      <select
+        value={selectedRunId || ''}
+        onChange={onPickRun}
+        disabled={runs.length === 0}
+        title="Select a run"
+        className="max-w-88 truncate rounded-md border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-text-primary outline-hidden focus:border-accent transition-colors duration-150 disabled:opacity-50"
+      >
+        {runs.length === 0 && (
+          <option value="">{runsRecord.error ? 'Runs unavailable' : runsLoading ? 'Loading runs…' : 'No runs yet'}</option>
+        )}
+        {runs.map((r) => (
+          <option key={r.runId} value={r.runId}>{runLabel(r)}</option>
+        ))}
+      </select>
+      <IconButton icon={RefreshCw} label="Refresh run list" size="sm" busy={runsLoading} onClick={refetchRuns} />
+    </div>
+  );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 border-b border-surface-border px-4 py-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          {selectedRun && (
-            <Circle
-              size={8}
-              aria-hidden
-              className={
-                !selectedRun.endedAt
-                  ? 'fill-status-running text-status-running'
-                  : (typeof selectedRun.exitCode === 'number' && selectedRun.exitCode !== 0)
-                    ? 'fill-status-stopped text-status-stopped'
-                    : 'fill-text-muted text-text-muted'
-              }
-            />
-          )}
-          <select
-            value={selectedRunId || ''}
-            onChange={onPickRun}
-            disabled={runs.length === 0}
-            title="Select a run"
-            className="max-w-88 truncate rounded-md border border-surface-border bg-surface-card px-2 py-1.5 text-xs text-text-primary outline-hidden focus:border-accent transition-colors duration-150 disabled:opacity-50"
-          >
-            {runs.length === 0 && (
-              <option value="">{runsRecord.error ? 'Runs unavailable' : runsLoading ? 'Loading runs…' : 'No runs yet'}</option>
-            )}
-            {runs.map((r) => (
-              <option key={r.runId} value={r.runId}>{runLabel(r)}</option>
-            ))}
-          </select>
-          <IconButton icon={RefreshCw} label="Refresh run list" size="sm" busy={runsLoading} onClick={refetchRuns} />
-        </div>
-
-        <div className="relative min-w-0 flex-1">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-          <input
-            type="text"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter logs…"
-            className="w-full rounded-md border border-surface-border bg-surface-card pl-8 pr-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted outline-hidden focus:border-accent transition-colors duration-150"
-          />
-        </div>
-
-        <IconButton icon={Eraser} label="Clear viewer" title="Clear viewer (does not touch log files)" size="sm" onClick={onClear} />
-        <IconButton icon={MapPin} label="Insert a marker line" size="sm" onClick={onMark} />
-        {downloadHref ? (
-          <IconLink
-            href={downloadHref}
-            download={`${containerName}-${selectedRunId}.log`}
-            icon={Download}
-            label="Download this run's log"
-            size="sm"
-          />
-        ) : null}
-        <IconButton
-          icon={ArrowDown}
-          label="Auto-scroll"
-          size="sm"
-          pressed={autoScroll}
-          onClick={() => {
-            /* A toggle: on follows the end (scrolling up turns it off, scrolling to
-               the end turns it on again). */
-            if (autoScroll) {
-              setAutoScroll(false);
-              return;
-            }
-            setAutoScroll(true);
-            if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-          }}
-        />
-        <span className="text-[10px] text-text-muted">{filtered.length} lines</span>
-      </div>
-
-      <div
-        ref={logRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto bg-surface-sidebar p-4 font-mono text-xs leading-5 text-text-primary"
-      >
-        <RecordError record={runsRecord} what="runs" className="mb-2 font-sans" />
-        {streamState === 'error' && (
-          <ErrorBanner className="mb-2 font-sans" error={streamError} onDismiss={entries.length > 0 ? () => setStreamError(null) : undefined} />
-        )}
-        {streamState === 'dropped' && (
-          <p className="mb-2 font-sans text-text-muted" role="status">The log stream was interrupted — reconnecting…</p>
-        )}
-        {filtered.length === 0 ? (
-          <span className="text-text-muted">
-            {!selectedRunId
-              ? (runsRecord.error ? null : runsLoading ? 'Loading runs…' : 'No logs available.')
-              : streamState === 'connecting' ? 'Loading logs…'
-                : streamState === 'error' || streamState === 'dropped' ? null
-                  : 'No logs for this run.'}
-          </span>
-        ) : (
-          filtered.map((e) => (
-            e.kind === 'divider' ? (
-              <div key={e.id} className="my-1 select-none text-center text-[10px] uppercase tracking-wider text-text-muted">
-                {e.text}
-              </div>
-            ) : (
-              <div key={e.id} className="whitespace-pre-wrap break-all hover:bg-surface-card/50">
-                {e.text}
-              </div>
-            )
-          ))
-        )}
-      </div>
-      <ConfirmDialog
-        open={markLabel !== null}
-        title="Insert marker line"
-        confirmLabel="Insert"
-        variant="primary"
-        onConfirm={onMarkConfirm}
-        onCancel={onMarkCancel}
-      >
-        <form
-          onSubmit={(e) => { e.preventDefault(); onMarkConfirm(); }}
-        >
-          <label htmlFor="log-mark-label" className="mb-1 block text-xs text-text-muted">
-            Label (optional)
-          </label>
-          <input
-            id="log-mark-label"
-            type="text"
-            value={markLabel ?? ''}
-            onChange={(e) => setMarkLabel(e.target.value)}
-            className="input-field w-full"
-            ref={autoFocusField}
-          />
-        </form>
-      </ConfirmDialog>
-    </div>
+    <LogViewer
+      url={url}
+      toolbarStart={picker}
+      notice={<RecordError record={runsRecord} what="runs" className="mb-2 font-sans" />}
+      idleText={runsRecord.error ? null : runsLoading ? 'Loading runs…' : 'No logs available.'}
+      download={download}
+    />
   );
 }

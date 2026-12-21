@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Loader2, Square, Zap } from 'lucide-react';
 
-import { killRun, stopRun } from '../../api/runners.js';
+import { killRun, runLogDownloadUrl, runLogsUrl, stopRun } from '../../api/runners.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import { useNow } from '../../hooks/useNow.js';
 import { useRecord } from '../../hooks/useRecord.js';
@@ -15,6 +15,7 @@ import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
 import { PERCENT_SLOT } from '../shared/FiguresRow.jsx';
 import IconButton from '../shared/IconButton.jsx';
+import LogViewer from '../shared/LogViewer.jsx';
 import MoreMenu from '../shared/MoreMenu.jsx';
 import RecordError from '../shared/RecordError.jsx';
 import RecordGate from '../shared/RecordGate.jsx';
@@ -27,6 +28,9 @@ import {
 import { runIsOn, runLength, runStateText, runStateTone } from './runText.js';
 
 const MEMORY_SLOT = '999 / 999 MB';
+
+/** The log stream's last frame says how the run ended: the divider the viewer shows for it. */
+const logEnd = (frame) => (frame?.type === 'end' ? `the run ended: ${runStateText({ state: 'ended', ...frame })}` : null);
 
 const STATE_PILL = {
   running: 'bg-status-running-soft text-status-running',
@@ -114,12 +118,13 @@ export default function RunPage({ runner, name }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-surface-border bg-surface-card px-4 py-1 lg:flex-nowrap lg:py-0">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Link to={`/runner/${encodeURIComponent(runner)}`} className="shrink-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
+        {/* On a phone the tabs wrap under the names: the run's name is never cut, its runner's may be. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <Link to={`/runner/${encodeURIComponent(runner)}`} className="min-w-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
             {runner}
           </Link>
           <span aria-hidden className="text-text-muted">/</span>
-          <h1 className="truncate font-mono text-sm font-semibold text-text-primary">{name}</h1>
+          <h1 className="shrink-0 font-mono text-sm font-semibold text-text-primary">{name}</h1>
           {run?.label && <span className="hidden max-w-48 truncate text-xs text-text-muted sm:inline" title={run.label}>{run.label}</span>}
           {run && (
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATE_PILL[tone]}`}>{runStateText(run)}</span>
@@ -154,7 +159,13 @@ export default function RunPage({ runner, name }) {
 
       {activeTab === 'logs' ? (
         <RecordGate record={record} what="run" loading={<Loader2 size={20} className="m-8 animate-spin text-text-muted" />}>
-          {() => <div className="flex min-h-0 flex-1 flex-col" />}
+          {() => (
+            <LogViewer
+              url={runLogsUrl(runner, name)}
+              endLine={logEnd}
+              download={{ href: runLogDownloadUrl(runner, name), name: `${runner}-${name}.log`, label: "Download the run's log" }}
+            />
+          )}
         </RecordGate>
       ) : (
         <WorkloadBody figures={(Form) => (run ? <RunFigures run={run} Form={Form} /> : <Form />)}>

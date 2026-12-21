@@ -66,3 +66,9 @@ export const runStatsUrl = (name, run, intervalMs) => `${runPath(name, run)}/sta
 
 /** The output, the kept folders as one `.tar.gz`, as a download. */
 export const runOutputUrl = (name, run) => `${runPath(name, run)}/output`;
+
+/** The run's log, a scoped stream that ends with the run. */
+export const runLogsUrl = (name, run) => `${runPath(name, run)}/logs`;
+
+/** The whole log, as a download named `<runner>-<run>.log`. */
+export const runLogDownloadUrl = (name, run) => `${runPath(name, run)}/log`;
