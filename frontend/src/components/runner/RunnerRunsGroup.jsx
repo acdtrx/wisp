@@ -90,13 +90,14 @@ export default function RunnerRunsGroup({ config, busy, act }) {
                 onClick={() => open(run)}
               >
                 <DataTableTd>
-                  <a
-                    href={runPath(config.name, run.name)}
-                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(run); }}
+                  {/* A link like any: a modified click opens a new tab, and the row's own click stays out of it. */}
+                  <Link
+                    to={runPath(config.name, run.name)}
+                    onClick={(e) => e.stopPropagation()}
                     className="font-mono text-[13px] font-medium text-text-primary hoverable:hover:underline"
                   >
                     {run.name}
-                  </a>
+                  </Link>
                   {run.label && <div className="max-w-56 truncate text-[11px] text-text-muted" title={run.label}>{run.label}</div>}
                 </DataTableTd>
                 <DataTableTd className={`whitespace-nowrap ${RUN_TONE_CLASS[runStateTone(run)]}`}>{runStateText(run)}</DataTableTd>
