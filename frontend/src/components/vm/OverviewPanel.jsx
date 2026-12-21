@@ -38,7 +38,9 @@ import VmUsbGroup from './VmUsbGroup.jsx';
 import { profileText, takesFirstBootSetup } from './vmForms.js';
 import TabSpinner from '../shared/TabSpinner.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
-import IconButton from '../shared/IconButton.jsx';
+import WorkloadHeader, {
+  HeaderAction, HeaderIcon, HeaderKind, HeaderName, HeaderPill, HeaderTabs,
+} from '../shared/WorkloadHeader.jsx';
 import { ButtonLink } from '../shared/Button.jsx';
 import Tab from '../shared/Tab.jsx';
 
@@ -68,13 +70,6 @@ const STATE_PILL = {
 const STATE_TEXT = { shutoff: 'Stopped', nostate: 'Stopped', shutdown: 'Shutting down', pmsuspended: 'Suspended', blocked: 'Running' };
 
 const LOCKED = 'stop the VM first';
-
-/** A header action: an icon, busy while its command runs. */
-function HeaderAction({ icon: Icon, label, onClick, reason, loading, primary = false }) {
-  return (
-    <IconButton icon={Icon} label={label} reason={reason} busy={loading} variant={primary ? 'primary' : 'neutral'} size="lg" onClick={onClick} />
-  );
-}
 
 /**
  * A VM's page (docs/specs/UI-VM.md): the header with its state and actions, the figures
@@ -172,45 +167,42 @@ export default function OverviewPanel({ name }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-surface-border bg-surface-card px-4 py-1 lg:flex-nowrap lg:py-0">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className={`shrink-0 ${STATE_ICON_COLOR[state] || STATE_ICON_COLOR.nostate}`} aria-hidden>
-            {iconChanging ? <Loader2 size={18} className="animate-spin" /> : <IconComp size={18} className={isRunning ? 'wisp-lit-glyph' : undefined} />}
-          </span>
-          <h1 className="truncate text-sm font-semibold text-text-primary">{name}</h1>
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${STATE_PILL[state] ?? 'bg-surface text-text-muted'}`}>
-            {STATE_TEXT[state] ?? state ?? 'unknown'}
-          </span>
-          <span className="hidden shrink-0 text-xs text-text-muted sm:inline">{`${profileText(config.profile)} VM`}</span>
-          {/* The console is desktop-only: below lg Overview is the one tab, so none shows. */}
-          <nav className="hidden border-l border-surface-border pl-2 lg:flex" aria-label="VM tabs">
-            {tabButton('overview', 'Overview')}
-            {tabButton('console', 'Console')}
-          </nav>
-        </div>
-        <div className="flex w-full shrink-0 items-center justify-end gap-1.5 pb-1 lg:w-auto lg:pb-0">
-          {needsStart && (
-            <span
-              className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1"
-              title={staleBinary && !config.pendingRestart
-                ? 'QEMU was updated since the VM started: stop and start it to run the new one. A reboot keeps the running QEMU.'
-                : 'Saved changes apply when the VM is stopped and started again. A reboot from the guest or Restart keeps the running settings.'}
-            >
-              Stop and start to apply
-            </span>
-          )}
-          {isStopped && (
-            <HeaderAction icon={Play} label="Start" primary onClick={() => store().startVM(name)} reason={busy} loading={actionLoading === 'start'} />
-          )}
-          {!isStopped && (
-            <>
-              <HeaderAction icon={Square} label="Stop" onClick={() => store().stopVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'stop' || actionLoading === 'force-stop'} />
-              <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().rebootVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'reboot'} />
-            </>
-          )}
-          <MoreMenu items={moreItems} />
-        </div>
-      </div>
+      <WorkloadHeader
+        actions={(
+          <>
+            {needsStart && (
+              <span
+                className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1"
+                title={staleBinary && !config.pendingRestart
+                  ? 'QEMU was updated since the VM started: stop and start it to run the new one. A reboot keeps the running QEMU.'
+                  : 'Saved changes apply when the VM is stopped and started again. A reboot from the guest or Restart keeps the running settings.'}
+              >
+                Stop and start to apply
+              </span>
+            )}
+            {isStopped && (
+              <HeaderAction icon={Play} label="Start" primary onClick={() => store().startVM(name)} reason={busy} loading={actionLoading === 'start'} />
+            )}
+            {!isStopped && (
+              <>
+                <HeaderAction icon={Square} label="Stop" onClick={() => store().stopVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'stop' || actionLoading === 'force-stop'} />
+                <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().rebootVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'reboot'} />
+              </>
+            )}
+            <MoreMenu items={moreItems} />
+          </>
+        )}
+      >
+        <HeaderIcon icon={IconComp} colorClass={STATE_ICON_COLOR[state] || STATE_ICON_COLOR.nostate} lit={isRunning} changing={iconChanging} />
+        <HeaderName>{name}</HeaderName>
+        <HeaderPill tone={STATE_PILL[state]} capitalize>{STATE_TEXT[state] ?? state ?? 'unknown'}</HeaderPill>
+        <HeaderKind>{`${profileText(config.profile)} VM`}</HeaderKind>
+        {/* The console is desktop-only: below lg Overview is the one tab, so none shows. */}
+        <HeaderTabs label="VM tabs" from="lg">
+          {tabButton('overview', 'Overview')}
+          {tabButton('console', 'Console')}
+        </HeaderTabs>
+      </WorkloadHeader>
 
       {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
         <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">

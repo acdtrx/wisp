@@ -9,25 +9,23 @@ import { useRecord } from '../../hooks/useRecord.js';
 import { RECORD } from '../../store/records.js';
 import { useRunStatsStore } from '../../store/runnerStore.js';
 import { liveData } from '../../store/streamStore.js';
-import { formatDecimal, formatMemory, formatMemoryOf, formatUptimeMs } from '../../utils/formatters.js';
 import CommandErrors from '../shared/CommandErrors.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
-import { PERCENT_SLOT } from '../shared/FiguresRow.jsx';
 import IconButton from '../shared/IconButton.jsx';
 import LogViewer from '../shared/LogViewer.jsx';
 import MoreMenu from '../shared/MoreMenu.jsx';
 import RecordError from '../shared/RecordError.jsx';
 import RecordGate from '../shared/RecordGate.jsx';
 import Tab from '../shared/Tab.jsx';
+import UsageFigures from '../shared/UsageFigures.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
 import WorkloadGone from '../shared/WorkloadGone.jsx';
+import WorkloadHeader, { HeaderName, HeaderPill, HeaderTabs } from '../shared/WorkloadHeader.jsx';
 import {
   DownloadOutputLink, RunFoldersGroup, RunNetworkGroup, RunRunGroup, RunStartedFromGroup, RunUsageGroup, runHasOutput,
 } from './RunGroups.jsx';
 import { runIsOn, runLength, runStateText, runStateTone } from './runText.js';
-
-const MEMORY_SLOT = '999 / 999 MB';
 
 /** The log stream's last frame says how the run ended: the divider the viewer shows for it. */
 const logEnd = (frame) => (frame?.type === 'end' ? `the run ended: ${runStateText({ state: 'ended', ...frame })}` : null);
@@ -39,9 +37,9 @@ const STATE_PILL = {
 };
 
 /**
- * The run's figures (UI-RUNNER.md, A run's page): while it is on, its address, LAN name
- * and how long it has been on from its record and its stream, then CPU and memory from
- * its stream, laid out as a container's; once it ended, how it ended.
+ * The run's figures (UI-RUNNER.md, A run's page): while it is on, its address and LAN
+ * name from its record, and how long it has been on, CPU and memory from its stream,
+ * laid out as a container's; once it ended, how it ended.
  */
 function RunFigures({ run, Form }) {
   const stats = useRunStatsStore(liveData);
@@ -49,27 +47,12 @@ function RunFigures({ run, Form }) {
   if (!runIsOn(run)) return <Form stoppedText={`${runStateText(run)}${run.endedAt ? ` after ${runLength(run)}` : ''}`} />;
   if (error) return <ErrorBanner error={error} prefix="Figures unavailable" />;
   if (run.state === 'starting') return <Form stoppedText="Starting…" />;
-  const running = stats?.state === 'running' ? stats : null;
-  const cpu = running?.cpuPercent ?? null;
-  const used = running?.memoryUsageMiB ?? null;
-  const limit = running?.memoryLimitMiB || null;
-  const uptime = running ? formatUptimeMs(running.uptime) : '—';
   return (
-    <Form
-      identity={[
-        { label: 'Address', value: run.network?.ip || null, mono: true, copy: true },
-        { label: 'Local name', value: run.mdnsHostname || null },
-        { label: 'Uptime', value: uptime === '—' ? null : uptime, prefix: 'up', keep: true },
-      ]}
-      live={[
-        { label: 'CPU', value: cpu == null ? null : `${formatDecimal(cpu)}%`, slot: PERCENT_SLOT, percent: cpu },
-        {
-          label: 'Memory',
-          value: used == null ? null : limit ? formatMemoryOf(used, limit) : formatMemory(used),
-          slot: MEMORY_SLOT,
-          percent: used != null && limit ? (used / limit) * 100 : null,
-        },
-      ]}
+    <UsageFigures
+      address={run.network?.ip}
+      localName={run.mdnsHostname}
+      stats={stats?.state === 'running' ? stats : null}
+      Form={Form}
     />
   );
 }
@@ -118,38 +101,38 @@ export default function RunPage({ runner, name }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-surface-border bg-surface-card px-4 py-1 lg:flex-nowrap lg:py-0">
+      <WorkloadHeader
+        wrap
+        actions={(
+          <>
+            {on && (
+              <IconButton
+                icon={Square}
+                label={stopping ? 'Stopping' : 'Stop'}
+                variant="neutral"
+                size="lg"
+                busy={act.isBusy('stop') || stopping}
+                onClick={() => act.run(() => stopRun(runner, name), { key: 'stop', about: "Couldn't stop the run" })}
+              />
+            )}
+            {run && !on && runHasOutput(run) && <DownloadOutputLink run={run} size="lg" variant="neutral" />}
+            <MoreMenu items={moreItems} />
+          </>
+        )}
+      >
         {/* On a phone the tabs wrap under the names: the run's name is never cut, its runner's may be. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-          <Link to={`/runner/${encodeURIComponent(runner)}`} className="min-w-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
-            {runner}
-          </Link>
-          <span aria-hidden className="text-text-muted">/</span>
-          <h1 className="shrink-0 font-mono text-sm font-semibold text-text-primary">{name}</h1>
-          {run?.label && <span className="hidden max-w-48 truncate text-xs text-text-muted sm:inline" title={run.label}>{run.label}</span>}
-          {run && (
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${STATE_PILL[tone]}`}>{runStateText(run)}</span>
-          )}
-          <nav className="flex border-l border-surface-border pl-2" aria-label="Run tabs">
-            <Tab to={`${base}/overview`} active={activeTab === 'overview'}>Overview</Tab>
-            <Tab to={`${base}/logs`} active={activeTab === 'logs'}>Logs</Tab>
-          </nav>
-        </div>
-        <div className="flex w-full shrink-0 items-center justify-end gap-1.5 pb-1 lg:w-auto lg:pb-0">
-          {on && (
-            <IconButton
-              icon={Square}
-              label={stopping ? 'Stopping' : 'Stop'}
-              variant="neutral"
-              size="lg"
-              busy={act.isBusy('stop') || stopping}
-              onClick={() => act.run(() => stopRun(runner, name), { key: 'stop', about: "Couldn't stop the run" })}
-            />
-          )}
-          {run && !on && runHasOutput(run) && <DownloadOutputLink run={run} size="lg" variant="neutral" />}
-          <MoreMenu items={moreItems} />
-        </div>
-      </div>
+        <Link to={`/runner/${encodeURIComponent(runner)}`} className="min-w-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
+          {runner}
+        </Link>
+        <span aria-hidden className="text-text-muted">/</span>
+        <HeaderName whole>{name}</HeaderName>
+        {run?.label && <span className="hidden max-w-48 truncate text-xs text-text-muted sm:inline" title={run.label}>{run.label}</span>}
+        {run && <HeaderPill tone={STATE_PILL[tone]}>{runStateText(run)}</HeaderPill>}
+        <HeaderTabs label="Run tabs">
+          <Tab to={`${base}/overview`} active={activeTab === 'overview'}>Overview</Tab>
+          <Tab to={`${base}/logs`} active={activeTab === 'logs'}>Logs</Tab>
+        </HeaderTabs>
+      </WorkloadHeader>
 
       {(act.errors.length > 0 || (run != null && record.error)) && (
         <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">

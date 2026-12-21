@@ -39,7 +39,9 @@ import ContainerStorageGroup from './ContainerStorageGroup.jsx';
 import ScheduledRestartBadge from './ScheduledRestartBadge.jsx';
 import TabSpinner from '../shared/TabSpinner.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
-import IconButton from '../shared/IconButton.jsx';
+import WorkloadHeader, {
+  HeaderAction, HeaderIcon, HeaderKind, HeaderName, HeaderPill, HeaderTabs,
+} from '../shared/WorkloadHeader.jsx';
 import { ButtonLink } from '../shared/Button.jsx';
 import Tab from '../shared/Tab.jsx';
 
@@ -51,13 +53,6 @@ const STATE_PILL = {
   paused: 'bg-status-warning-soft text-status-warning',
   pausing: 'bg-status-warning-soft text-status-warning',
 };
-
-/** A header action: an icon, busy while its command runs. */
-function HeaderAction({ icon: Icon, label, onClick, reason, loading, primary = false }) {
-  return (
-    <IconButton icon={Icon} label={label} reason={reason} busy={loading} variant={primary ? 'primary' : 'neutral'} size="lg" onClick={onClick} />
-  );
-}
 
 /**
  * A container's page (docs/specs/UI-CONTAINER.md): the header with its state and
@@ -161,48 +156,45 @@ export default function ContainerOverviewPanel({ name }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-surface-border bg-surface-card px-4 py-1 lg:flex-nowrap lg:py-0">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className={`shrink-0 ${iconColor}`} aria-hidden>
-            {iconChanging ? <Loader2 size={18} className="animate-spin" /> : <IconComp size={18} className={state === 'running' ? 'wisp-lit-glyph' : undefined} />}
-          </span>
-          <h1 className="truncate text-sm font-semibold text-text-primary">{name}</h1>
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${STATE_PILL[state] ?? 'bg-surface text-text-muted'}`}>
-            {state ?? 'unknown'}
-          </span>
-          <span className="hidden shrink-0 text-xs text-text-muted sm:inline">{appEntry ? appEntry.label : 'Container'}</span>
-          <nav className="flex border-l border-surface-border pl-2" aria-label="Container tabs">
-            {tabButton('overview', 'Overview')}
-            {tabButton('logs', 'Logs')}
-            {/* The console is desktop-only. */}
-            {tabButton('console', 'Console', 'lg')}
-          </nav>
-        </div>
-        <div className="flex w-full shrink-0 items-center justify-end gap-1.5 pb-1 lg:w-auto lg:pb-0">
-          {config.pendingRestart && (
-            <span className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1">
-              Restart to apply
-            </span>
-          )}
-          {restartScheduled && <ScheduledRestartBadge scheduledRestart={config.scheduledRestart} className="mr-1" />}
-          {isStopped && (
-            <HeaderAction icon={Play} label="Start" primary onClick={() => store().startContainer(name)} reason={busy} loading={actionLoading === 'start'} />
-          )}
-          {(isRunning || restartScheduled) && (
-            <HeaderAction
-              icon={Square}
-              label={restartScheduled ? 'Stop (cancel the scheduled restart)' : 'Stop'}
-              onClick={() => store().stopContainer(name)}
-              reason={busy}
-              loading={actionLoading === 'stop'}
-            />
-          )}
-          {isRunning && (
-            <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().restartContainer(name)} reason={busy} loading={actionLoading === 'restart'} />
-          )}
-          <MoreMenu items={moreItems} />
-        </div>
-      </div>
+      <WorkloadHeader
+        actions={(
+          <>
+            {config.pendingRestart && (
+              <span className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1">
+                Restart to apply
+              </span>
+            )}
+            {restartScheduled && <ScheduledRestartBadge scheduledRestart={config.scheduledRestart} className="mr-1" />}
+            {isStopped && (
+              <HeaderAction icon={Play} label="Start" primary onClick={() => store().startContainer(name)} reason={busy} loading={actionLoading === 'start'} />
+            )}
+            {(isRunning || restartScheduled) && (
+              <HeaderAction
+                icon={Square}
+                label={restartScheduled ? 'Stop (cancel the scheduled restart)' : 'Stop'}
+                onClick={() => store().stopContainer(name)}
+                reason={busy}
+                loading={actionLoading === 'stop'}
+              />
+            )}
+            {isRunning && (
+              <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().restartContainer(name)} reason={busy} loading={actionLoading === 'restart'} />
+            )}
+            <MoreMenu items={moreItems} />
+          </>
+        )}
+      >
+        <HeaderIcon icon={IconComp} colorClass={iconColor} lit={state === 'running'} changing={iconChanging} />
+        <HeaderName>{name}</HeaderName>
+        <HeaderPill tone={STATE_PILL[state]} capitalize>{state ?? 'unknown'}</HeaderPill>
+        <HeaderKind>{appEntry ? appEntry.label : 'Container'}</HeaderKind>
+        <HeaderTabs label="Container tabs">
+          {tabButton('overview', 'Overview')}
+          {tabButton('logs', 'Logs')}
+          {/* The console is desktop-only. */}
+          {tabButton('console', 'Console', 'lg')}
+        </HeaderTabs>
+      </WorkloadHeader>
 
       {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
         <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">

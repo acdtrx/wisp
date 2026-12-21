@@ -16,6 +16,7 @@ import IconPickerModal from '../shared/IconPickerModal.jsx';
 import MoreMenu from '../shared/MoreMenu.jsx';
 import RecordError from '../shared/RecordError.jsx';
 import RecordGate from '../shared/RecordGate.jsx';
+import WorkloadHeader, { HeaderIcon, HeaderKind, HeaderName, HeaderPill } from '../shared/WorkloadHeader.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
 import WorkloadGone from '../shared/WorkloadGone.jsx';
 import { getDefaultContainerIconId, getVmIcon } from '../shared/vmIcons.jsx';
@@ -102,26 +103,24 @@ export default function RunnerPage({ name }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-surface-border bg-surface-card px-4 py-1 lg:flex-nowrap lg:py-0">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className={`shrink-0 ${runsOn > 0 ? CONTAINER_STATE_ICON_COLOR.running : CONTAINER_STATE_ICON_COLOR.stopped}`} aria-hidden>
-            {iconChanging ? <Loader2 size={18} className="animate-spin" /> : <IconComp size={18} className={runsOn > 0 ? 'wisp-lit-glyph' : undefined} />}
-          </span>
-          <h1 className="truncate text-sm font-semibold text-text-primary">{name}</h1>
-          <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${runsOn > 0
-              ? 'bg-status-running-soft text-status-running'
-              : 'bg-surface text-text-muted'}`}
-          >
-            {runsOnText(runsOn)}
-          </span>
-          <span className="hidden shrink-0 text-xs text-text-muted sm:inline">Runner</span>
-        </div>
-        <div className="flex w-full shrink-0 items-center justify-end gap-1.5 pb-1 lg:w-auto lg:pb-0">
-          <IconButton icon={Play} label="Run" variant="primary" size="lg" reason={busy ?? undefined} onClick={() => setDialog('run')} />
-          <MoreMenu items={moreItems} />
-        </div>
-      </div>
+      <WorkloadHeader
+        actions={(
+          <>
+            <IconButton icon={Play} label="Run" variant="primary" size="lg" reason={busy ?? undefined} onClick={() => setDialog('run')} />
+            <MoreMenu items={moreItems} />
+          </>
+        )}
+      >
+        <HeaderIcon
+          icon={IconComp}
+          colorClass={runsOn > 0 ? CONTAINER_STATE_ICON_COLOR.running : CONTAINER_STATE_ICON_COLOR.stopped}
+          lit={runsOn > 0}
+          changing={iconChanging}
+        />
+        <HeaderName>{name}</HeaderName>
+        <HeaderPill tone={runsOn > 0 ? 'bg-status-running-soft text-status-running' : undefined}>{runsOnText(runsOn)}</HeaderPill>
+        <HeaderKind>Runner</HeaderKind>
+      </WorkloadHeader>
 
       {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
         <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
