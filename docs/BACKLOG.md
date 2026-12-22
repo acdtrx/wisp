@@ -304,6 +304,21 @@ stays as the run left it, with only a line in Wisp's log, and a later fetch of a
 owner cannot read answers 500. Passing over the entry that fails, and logging it, would
 open the rest.
 
+**A run's folders cannot be removed when runc made a folder two levels deep in one.**
+With a runner's folder mounted more than one level inside another (`project` at
+`/workspace`, `out` at `/workspace/deep/out`), runc, as root, makes `deep` and
+`deep/out` in the run's `project` folder. `deep` is root's and not empty, so Wisp cannot
+remove it: the folder that is not kept stays after the run, the retention fails on that
+run and keeps it, and deleting the runner ends in `INTERNAL_ERROR` with its directory
+left (seen on tini, 2026-12-22; v3.1.0-beta.1's removal reads the same). One level deep
+is removed: the folder runc made is empty, and its parent is Wisp's. An image whose
+`WORKDIR` is two levels inside a folder should do the same (not run). Related: a run
+cannot write in its own `WORKDIR` when runc made it (`permission denied`, seen with
+`WORKDIR /workspace/app`). The fix that removes both: before a run starts, Wisp makes
+these folders itself, as the deploy user, the mount points inside another folder and the
+image's `WORKDIR`, following no link the input sent, so that runc has nothing to make.
+A run already on disk with such a folder needs `sudo rm`.
+
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
 interactive session: start a run with a project folder, open a shell in it. Left as a
