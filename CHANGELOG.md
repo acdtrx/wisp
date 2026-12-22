@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23
+
+### Bug Fixes
+- **A runner's folder inside another's path is refused** — `/workspace` with `/workspace/cache` answers an error that names both when the runner is made or changed: a run with such folders could leave a directory Wisp cannot remove.
+
 ## 2026-12-22
 
 ### New Features

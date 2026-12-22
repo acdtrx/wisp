@@ -52,8 +52,8 @@ export const folderSent = (form) => ({ name: form.name.trim(), containerPath: fo
 
 /**
  * What keeps a folder from being saved, beside its field: a name, and a path in the
- * container. Two folders with one name or one path are the server's to refuse: its
- * message stays in the form.
+ * container. Two folders with one name or one path, or one inside another's path, are
+ * the server's to refuse: its message stays in the form.
  */
 export function folderProblems(form) {
   const problems = {};

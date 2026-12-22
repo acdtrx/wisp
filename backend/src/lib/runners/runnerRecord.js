@@ -11,14 +11,15 @@ export const DEFAULT_KEEP_RUNS = 20;
 
 /**
  * The folders' rules beyond their form (which the schema checks): each name
- * and each `containerPath` once, a path absolute with no `.` or `..` segment.
+ * and each `containerPath` once, a path absolute with no `.` or `..` segment,
+ * and none inside another's.
  * Returns the folders as stored, each path without a trailing slash.
  * @param {{ name: string, containerPath: string, keep?: boolean }[]} folders
  */
 export function normalizeFolders(folders = []) {
   const names = new Set();
   const paths = new Set();
-  return folders.map((f) => {
+  const normalized = folders.map((f) => {
     const segments = f.containerPath.split('/').filter((s) => s.length > 0);
     if (!f.containerPath.startsWith('/') || segments.length === 0 || segments.some((s) => s === '.' || s === '..')) {
       throw createAppError('CONFIG_ERROR', `Folder "${f.name}": its path must be an absolute path in the container, not "${f.containerPath}"`);
@@ -30,6 +31,13 @@ export function normalizeFolders(folders = []) {
     paths.add(containerPath);
     return { name: f.name, containerPath, keep: f.keep === true };
   });
+  for (const inner of normalized) {
+    const outer = normalized.find((f) => inner.containerPath.startsWith(`${f.containerPath}/`));
+    if (outer) {
+      throw createAppError('CONFIG_ERROR', `Folder "${inner.name}" at "${inner.containerPath}" is inside folder "${outer.name}" at "${outer.containerPath}": give it a path outside it`);
+    }
+  }
+  return normalized;
 }
 
 /**

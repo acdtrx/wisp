@@ -19,6 +19,22 @@ test('folders: each name and each path once, a path absolute without . or ..', (
   assert.throws(() => normalizeFolders([{ name: 'a', containerPath: '//' }]), { code: 'CONFIG_ERROR' });
 });
 
+test('folders: none inside another\'s path, by whole segments, whichever comes first', () => {
+  const at = (...paths) => paths.map((containerPath, i) => ({ name: `f${i}`, containerPath }));
+  for (const inner of ['/workspace/cache', '/workspace/a/b', '/workspace//cache/']) {
+    for (const folders of [at('/workspace', inner), at(inner, '/workspace')]) {
+      assert.throws(() => normalizeFolders(folders), (err) => {
+        assert.equal(err.code, 'CONFIG_ERROR');
+        assert.match(err.message, /"f0"/);
+        assert.match(err.message, /"f1"/);
+        return true;
+      }, `${folders.map((f) => f.containerPath)}`);
+    }
+  }
+  assert.equal(normalizeFolders(at('/work', '/workspace')).length, 2);
+  assert.equal(normalizeFolders(at('/a/b', '/a/c')).length, 2);
+});
+
 test('env: stored in a container\'s shape, a secret with its value; masked as the API shows it', () => {
   const env = normalizeEnv({ A: { value: 'b' }, ' KEY ': { value: 's3cret', secret: true } });
   assert.deepEqual(env, { A: { value: 'b' }, KEY: { value: 's3cret', secret: true } });
@@ -57,6 +73,7 @@ test('a PATCH changes what it gives: folders replaced, env patched as a containe
   assert.equal(next.image, record.image);
   assert.deepEqual(record.folders, [{ name: 'spec', containerPath: '/spec', keep: false }], 'the record given is left as it was');
   assert.throws(() => changedRunnerRecord(record, { folders: [{ name: 'a', containerPath: '/a' }, { name: 'a', containerPath: '/b' }] }), { code: 'CONFIG_ERROR' });
+  assert.throws(() => changedRunnerRecord(record, { folders: [{ name: 'a', containerPath: '/a' }, { name: 'b', containerPath: '/a/b' }] }), { code: 'CONFIG_ERROR' });
   assert.throws(() => changedRunnerRecord(record, { envPatch: { N: { secret: true } } }), { code: 'CONFIG_ERROR' });
 });
 
