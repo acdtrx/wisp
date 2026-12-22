@@ -1,10 +1,11 @@
 /**
- * Reading a multipart upload as it arrives (app glue for the routes): the
- * file part streamed to a staging file the caller owns, with the answers
- * every upload gives — one file part only (BAD_MULTIPART_TOO_MANY_FILES), the
- * multipart size limit (UPLOAD_TOO_LARGE), no file (UPLOAD_NO_FILE).
+ * Reading a multipart upload as it arrives (app glue for the routes): its one
+ * file part, or its several, streamed to staging files the caller owns, with
+ * the answers every upload gives: more file parts than it takes, a file over
+ * the multipart size limit (UPLOAD_TOO_LARGE), no file (UPLOAD_NO_FILE).
  */
 import { createWriteStream } from 'node:fs';
+import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { createAppError } from './appErrors.js';
@@ -60,43 +61,39 @@ export function uploadTooLargeError() {
 }
 
 /**
- * Read an upload of text parts first, then at most one file part, streamed
- * to `stagingPath` (made only when a file part comes): a start that says in
- * its fields what the file is for. A field not in `fieldNames`, or one that
- * comes after the file part, answers VALIDATION_FAILED once the body is read;
- * a second file part answers as `stageSingleMultipartFile` does.
+ * Read an upload of text parts first, then any number of file parts up to
+ * `maxFiles`, each streamed to a file of its own in `stagingDir` as it comes.
+ * A text part not in `fieldNames`, or one that comes after a file part,
+ * answers VALIDATION_FAILED once the body is read; a file part past
+ * `maxFiles`, PAYLOAD_TOO_LARGE.
  * @param {import('fastify').FastifyRequest} request
- * @param {string} stagingPath
- * @param {string[]} fieldNames
- * @returns {Promise<{ fields: Record<string, string>, staged: boolean }>}
+ * @param {string} stagingDir - an empty directory, the caller's
+ * @param {{ fieldNames: string[], maxFiles: number }} takes
+ * @returns {Promise<{ fields: Record<string, string>, files: { name: string, file: string, sizeBytes: number }[] }>}
+ *   `files` in the order sent, each with its part's name and where it is staged
  */
-export async function stageFieldsThenFile(request, stagingPath, fieldNames, { mode = 0o600 } = {}) {
+export async function stageFieldsThenFiles(request, stagingDir, { fieldNames, maxFiles }) {
   const fields = {};
-  let staged = false;
-  let extraFiles = false;
+  const files = [];
   let misplaced = null;
   try {
-    for await (const part of request.parts()) {
+    for await (const part of request.parts({ limits: { files: maxFiles } })) {
       if (part.type === 'file') {
-        if (staged) {
-          extraFiles = true;
-          part.file.resume();
-          continue;
-        }
-        staged = true;
-        await pipeline(part.file, createWriteStream(stagingPath, { mode, flags: 'wx' }));
+        const file = join(stagingDir, String(files.length));
+        await pipeline(part.file, createWriteStream(file, { mode: 0o600, flags: 'wx' }));
         if (part.file.truncated) throw uploadTooLargeError();
+        files.push({ name: part.fieldname ?? '', file, sizeBytes: part.file.bytesRead });
         continue;
       }
-      if (staged) misplaced ??= `The part "${part.fieldname}" comes after the file: the text parts come first`;
-      else if (!fieldNames.includes(part.fieldname)) misplaced ??= `The part "${part.fieldname}" is not one this upload takes (${fieldNames.join(', ')})`;
+      if (!fieldNames.includes(part.fieldname)) misplaced ??= `The text part "${part.fieldname}" is not one this upload takes (${fieldNames.join(', ')}): send a file as a file part, with a file name`;
+      else if (files.length > 0) misplaced ??= `The part "${part.fieldname}" comes after a file: the text parts come first`;
       else fields[part.fieldname] = String(part.value);
     }
   } catch (err) {
     if (err.code === 'FST_REQ_FILE_TOO_LARGE') throw uploadTooLargeError();
+    if (err.code === 'FST_FILES_LIMIT') throw createAppError('PAYLOAD_TOO_LARGE', `An upload takes at most ${maxFiles} file parts`);
     throw err;
   }
-  if (extraFiles) throw createAppError('BAD_MULTIPART_TOO_MANY_FILES', 'Only one file upload is allowed per request');
   if (misplaced) throw createAppError('VALIDATION_FAILED', misplaced);
-  return { fields, staged };
+  return { fields, files };
 }

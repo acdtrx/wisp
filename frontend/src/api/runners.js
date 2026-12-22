@@ -1,5 +1,5 @@
 import { api } from './client.js';
-import { postMultipartFile } from './upload.js';
+import { postMultipart } from './upload.js';
 
 /*
  * The runner routes (docs/specs/API-RUNNERS.md). The list is the `runners` topic; a
@@ -36,15 +36,17 @@ const runPath = (name, run) => `${runnerPath(name)}/runs/${encodeURIComponent(ru
 
 /**
  * Start a run (`POST …/runs`): JSON without an input, multipart with one, its text
- * parts before the file. `onProgress` gets how much of the input is sent (0–100).
- * Answers `{ name }`, the run's.
+ * parts before its files. `parts` is the input, each `{ name, file }`, `name` where the
+ * file goes, sent in their order. `onProgress` gets how much of the input is sent
+ * (0–100). Answers `{ name }`, the run's.
  */
-export function startRun(name, { label, env, input }, { onProgress } = {}) {
-  if (!input) return api(`${runnerPath(name)}/runs`, { method: 'POST', body: { label, env } });
-  const fields = {};
-  if (label !== undefined) fields.label = label;
-  if (env !== undefined) fields.env = JSON.stringify(env);
-  return postMultipartFile(`${runnerPath(name)}/runs`, input, { fields, onProgress });
+export function startRun(name, { label, env, parts }, { onProgress } = {}) {
+  if (!parts) return api(`${runnerPath(name)}/runs`, { method: 'POST', body: { label, env } });
+  const body = [];
+  if (label !== undefined) body.push(['label', label]);
+  if (env !== undefined) body.push(['env', JSON.stringify(env)]);
+  for (const part of parts) body.push([part.name, part.file]);
+  return postMultipart(`${runnerPath(name)}/runs`, body, { onProgress });
 }
 
 export function getRun(name, run, { signal } = {}) {

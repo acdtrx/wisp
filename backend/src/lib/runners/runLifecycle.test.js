@@ -326,7 +326,7 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
   const base = {
     label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
     stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
-    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: null, mdnsHostname: null, usage: null, outputFetchedAt: null,
+    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: [], mdnsHostname: null, usage: null, outputFetchedAt: null,
   };
   const make = async (name, state, mac) => {
     mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'spec'), { recursive: true });
@@ -467,7 +467,7 @@ test('at Wisp\'s start: a starting run whose own task runs is followed as runnin
   const base = {
     label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
     stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
-    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: null, mdnsHostname: null, usage: null, outputFetchedAt: null,
+    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: [], mdnsHostname: null, usage: null, outputFetchedAt: null,
   };
   const make = async (name, state, mac) => {
     mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output'), { recursive: true });

@@ -10,19 +10,22 @@ import { ApiError, CLIENT_CODES, errorFromBody, isSessionLost } from './errors.j
 const UPLOAD_IDLE_MS = 60_000;
 const REPLY_TIMEOUT_MS = API_TIMEOUT_MS;
 
+/** POST a single file as multipart field `file`; as `postMultipart`. */
+export function postMultipartFile(url, file, options) {
+  return postMultipart(url, [['file', file]], options);
+}
+
 /**
- * POST a single file as multipart field `file` with optional upload progress (0–100).
- * `fields`, text parts, come before the file, in their order: a route that reads its
- * fields first has them before the file arrives. Parses JSON success body; fails with
- * an ApiError, as `api()` does.
+ * POST a multipart body of `parts`, each `[name, text or File]`, sent in their order,
+ * with optional upload progress (0–100, of the whole body). Parses JSON success body;
+ * fails with an ApiError, as `api()` does.
  */
-export function postMultipartFile(url, file, options = {}) {
+export function postMultipart(url, parts, options = {}) {
   const onProgress = typeof options.onProgress === 'function' ? options.onProgress : undefined;
 
   return new Promise((resolve, reject) => {
     const formData = new FormData();
-    for (const [name, value] of Object.entries(options.fields ?? {})) formData.append(name, value);
-    formData.append('file', file);
+    for (const [name, value] of parts) formData.append(name, value);
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);

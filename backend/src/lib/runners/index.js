@@ -6,9 +6,9 @@
 export { subscribeRunnersChange, subscribeRunnerChange, announceRunner } from './runnerEvents.js';
 export { isRunnerName, isRunName } from './runnerNames.js';
 export {
-  readRunner, readRun, writeRunner, updateRunner, makeRunnerDir, runnerDirExists, inputStagingPath, runnerDir, removeTree,
+  readRunner, readRun, writeRunner, updateRunner, makeRunnerDir, runnerDirExists, makeInputStagingDir, runnerDir, removeTree,
 } from './runnerStore.js';
-export { checkInputArchive, extractInputArchive } from './runInput.js';
+export { INPUT_MAX_PARTS, checkInput, unpackInput } from './runInput.js';
 export { openRunOutput } from './runOutput.js';
 export { newRunnerRecord, changedRunnerRecord, normalizeFolders, normalizeEnv } from './runnerRecord.js';
 export {

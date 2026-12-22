@@ -121,15 +121,17 @@ export async function runnerDirExists(name) {
 
 const INPUT_STAGING_PREFIX = '.input-';
 
-/** A new path, in the runner's directory, for a start's input to be staged at while it is received and checked. */
-export function inputStagingPath(runner) {
-  return join(runnerDir(runner), `${INPUT_STAGING_PREFIX}${randomBytes(6).toString('hex')}.tar.gz`);
+/** Make a directory, in the runner's, for a start's parts to be staged in while they are received and checked. */
+export async function makeInputStagingDir(runner) {
+  const dir = join(runnerDir(runner), `${INPUT_STAGING_PREFIX}${randomBytes(6).toString('hex')}`);
+  await mkdir(dir, 0o700);
+  return dir;
 }
 
 /** Remove the inputs a start was staging when Wisp stopped (Wisp's start: nothing is receiving one). */
 export async function removeInputLeftovers(runner) {
   for (const entry of await readdir(runnerDir(runner))) {
-    if (entry.startsWith(INPUT_STAGING_PREFIX)) await rm(join(runnerDir(runner), entry), { force: true });
+    if (entry.startsWith(INPUT_STAGING_PREFIX)) await rm(join(runnerDir(runner), entry), { recursive: true, force: true });
   }
 }
 

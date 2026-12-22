@@ -111,7 +111,7 @@ export function RunFoldersGroup({ run }) {
   );
 }
 
-/** The image and its digest, the command, the limits, the start's variables and its input. */
+/** The image and its digest, the command, the limits, the start's variables and its input's parts, in the order sent. */
 export function RunStartedFromGroup({ run }) {
   const command = Array.isArray(run.command) && run.command.length > 0 ? formatCommandLine(run.command.map(String)) : null;
   const env = Object.entries(run.env ?? {});
@@ -133,7 +133,16 @@ export function RunStartedFromGroup({ run }) {
               </span>
             ),
           },
-          { label: 'Input', value: run.input ? formatBytes(run.input.sizeBytes) : 'None' },
+          {
+            label: 'Input',
+            value: run.input.length === 0 ? 'None' : (
+              <span className="block space-y-0.5">
+                {run.input.map((part, i) => (
+                  <span key={i} className="block"><span className="font-mono text-[13px]">{part.name}</span> · {formatBytes(part.sizeBytes)}</span>
+                ))}
+              </span>
+            ),
+          },
         ]}
       />
     </Card>

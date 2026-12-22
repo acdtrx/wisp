@@ -168,7 +168,7 @@ function newRunRecord(runner, name, { label, env, input }) {
     stopGraceSeconds: runner.stopGraceSeconds,
     folders: (runner.folders ?? []).map((f) => ({ name: f.name, containerPath: f.containerPath, keep: f.keep === true })),
     env: env ?? {},
-    input: input ? { sizeBytes: input.sizeBytes } : null,
+    input: input?.parts ?? [],
     network: { interface: runner.network?.interface ?? null, mac: null, ip: null, ip6: null },
     mdnsHostname: null,
     usage: null,
@@ -181,10 +181,10 @@ function newRunRecord(runner, name, { label, env, input }) {
  * write its record, `starting`; then launch it in the background. Answers
  * the run's name once the record is written: what follows is in the record.
  * An `input` fills the run's folders as the launch's first step
- * (`extract(folderDir)`), and is let go of (`discard()`) once the launch is
+ * (`unpack(folderDir)`), and is let go of (`discard()`) once the launch is
  * done with it, however it ends.
  * @param {object} runner - runner.json
- * @param {{ label?: string, env?: Record<string, string>, input?: { sizeBytes: number, extract: (folderDir: (folder: string) => string) => Promise<void>, discard: () => Promise<void> } | null }} start
+ * @param {{ label?: string, env?: Record<string, string>, input?: { parts: { name: string, sizeBytes: number }[], unpack: (folderDir: (folder: string) => string) => Promise<void>, discard: () => Promise<void> } | null }} start
  * @returns {Promise<string>}
  */
 export async function createRun(runner, start) {
@@ -215,7 +215,7 @@ async function makeFolders(handle, record, input) {
     await mkdir(runFolderPath(handle.runner, handle.run, f.name), { mode: 0o755 });
   }
   if (!input) return;
-  await input.extract((folder) => runFolderPath(handle.runner, handle.run, folder));
+  await input.unpack((folder) => runFolderPath(handle.runner, handle.run, folder));
   await input.discard();
 }
 

@@ -5,11 +5,11 @@
  * live figures.
  */
 import {
-  listRunners, getRunnerDetail, getRunDetail,
+  INPUT_MAX_PARTS, listRunners, getRunnerDetail, getRunDetail,
   readRunLogHistory, followRunLog, runLogReadStream, openRunOutput, sampleRunStats,
 } from '../lib/runners/index.js';
 import { createAppError } from '../lib/appErrors.js';
-import { stageFieldsThenFile } from '../lib/multipartUpload.js';
+import { stageFieldsThenFiles } from '../lib/multipartUpload.js';
 import { watchRequestBody } from '../lib/requestBodyWatch.js';
 import {
   editRunner, startRunnerCreateJob, startRunnerDeleteJob, startRunnerImageUpdateJob, startRunnerRun, stopRunnerRun,
@@ -245,9 +245,13 @@ const runRecordSchema = {
     folders: { type: 'array', items: folderSchema },
     env: startEnvSchema,
     input: {
-      type: ['object', 'null'],
-      properties: { sizeBytes: { type: 'integer' } },
-      additionalProperties: false,
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['name', 'sizeBytes'],
+        properties: { name: { type: 'string' }, sizeBytes: { type: 'integer' } },
+        additionalProperties: false,
+      },
     },
     network: {
       type: 'object',
@@ -298,8 +302,9 @@ export default async function runnerRoutes(fastify) {
 
   // 201 once the run is named and its record written; what follows is in
   // the record, never an error of this request. JSON for a start with no
-  // input; multipart (label, env, then the .tar.gz) for one with an input,
-  // the archive staged and checked before the run is named.
+  // input; multipart (label, env, then the file parts, each named for where
+  // it goes) for one with an input, every part staged and checked before the
+  // run is named.
   fastify.post('/runners/:name/runs', {
     config: { auth: 'agent' },
     schema: { params: nameParams, body: startBodySchema, response: { 201: runNameAnswerSchema } },
@@ -313,10 +318,10 @@ export default async function runnerRoutes(fastify) {
       try {
         const answer = await startRunnerRun({
           name,
-          receive: async (stagingPath) => {
-            const { fields, staged } = await stageFieldsThenFile(request, stagingPath, ['label', 'env']);
+          receive: async (stagingDir) => {
+            const { fields, files } = await stageFieldsThenFiles(request, stagingDir, { fieldNames: ['label', 'env'], maxFiles: INPUT_MAX_PARTS });
             bodyWatch.stop();
-            return { ...startFromParts(fields), staged };
+            return { ...startFromParts(fields), parts: files };
           },
         });
         return reply.code(201).send(answer);

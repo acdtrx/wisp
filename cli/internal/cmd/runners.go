@@ -17,7 +17,6 @@ import (
 
 	"github.com/acdtrx/wisp/cli/internal/api"
 	"github.com/acdtrx/wisp/cli/internal/foldertar"
-	"github.com/acdtrx/wisp/cli/internal/term"
 )
 
 // runnerPath is the API path of a runner's route, each segment escaped.
@@ -145,7 +144,8 @@ type runRecord struct {
 	MemoryLimitMiB  *float64          `json:"memoryLimitMiB"`
 	Folders         []runnerFolder    `json:"folders"`
 	Env             map[string]string `json:"env"`
-	Input           *struct {
+	Input           []struct {
+		Name      string  `json:"name"`
 		SizeBytes float64 `json:"sizeBytes"`
 	} `json:"input"`
 	Network struct {
@@ -337,11 +337,6 @@ func printRun(c *call, r *runRecord) {
 	if r.MDNSHostname != nil {
 		l.line("Local DNS", *r.MDNSHostname)
 	}
-	if r.Input != nil {
-		l.line("Input", bytesText(r.Input.SizeBytes))
-	} else {
-		l.line("Input", "none")
-	}
 	if r.Usage != nil {
 		l.line("Usage", fmt.Sprintf("%.1f s of CPU, %s of memory at most, %d killed for memory",
 			r.Usage.CPUSeconds, bytesText(r.Usage.MemoryPeakBytes), r.Usage.OOMKills))
@@ -364,6 +359,16 @@ func printRun(c *call, r *runRecord) {
 		for _, k := range keys {
 			fmt.Fprintf(w, "  %s=%s\n", k, r.Env[k])
 		}
+	}
+	fmt.Fprintln(w, "\nInput:")
+	if len(r.Input) == 0 {
+		fmt.Fprintln(w, "  none")
+	} else {
+		t := newTable(w, "  PART", "SIZE")
+		for _, p := range r.Input {
+			t.row("  "+p.Name, bytesText(p.SizeBytes))
+		}
+		t.flush()
 	}
 	fmt.Fprintln(w, "\nFolders:")
 	printFolders(c, r.Folders)
@@ -601,59 +606,60 @@ func followRun(ctx context.Context, client *api.Client, runner, run string, w fu
 	}
 }
 
-// runInput reads --folder <name>=<path> and --input: the writer of the
-// start's archive and its file name, or nil for a start with none. A folder
-// that cannot be sent whole is refused here, before anything is sent.
-func (c *call) runInput() (func(ctx context.Context, w io.Writer) error, string, error) {
-	specs, input := c.lists["folder"], c.values["input"]
-	_, hasInput := c.values["input"]
-	switch {
-	case len(specs) > 0 && hasInput:
-		return nil, "", usagef(c.cmd.Path, "--folder and --input cannot both be given: the input is one archive")
-	case hasInput && input == "-":
-		return func(ctx context.Context, w io.Writer) error {
-			if _, err := io.Copy(w, term.ReaderWithin(ctx, c.env.Stdin, c.env.UploadIdle)); err != nil {
-				return fmt.Errorf("read the archive on standard input: %w", err)
-			}
-			return nil
-		}, "stdin.tar.gz", nil
-	case hasInput:
-		if _, err := os.Stat(input); err != nil {
-			return nil, "", usagef(c.cmd.Path, "%s", err)
-		}
-		return c.copyFile(input), filepath.Base(input), nil
-	case len(specs) == 0:
-		return nil, "", nil
-	}
-	var folders []foldertar.Folder
-	paths := map[string]string{}
-	for _, spec := range specs {
+// runInput reads --folder <name>=<path> into the start's file parts, in the
+// order given: a folder here is sent as the archive of its content, a file
+// or standard input (-) as it is. A folder that cannot be sent whole is
+// refused here, before anything is sent.
+func (c *call) runInput() ([]api.Part, error) {
+	var parts []api.Part
+	stdin := false
+	for _, spec := range c.lists["folder"] {
 		name, path, ok := strings.Cut(spec, "=")
 		if !ok || name == "" || path == "" {
-			return nil, "", usagef(c.cmd.Path, "--folder takes <name>=<path>, not %q", spec)
+			return nil, usagef(c.cmd.Path, "--folder takes <name>=<path>, not %q", spec)
 		}
-		if _, dup := paths[name]; dup {
-			return nil, "", usagef(c.cmd.Path, "--folder %s is given twice", name)
+		if path == "-" {
+			if stdin {
+				return nil, usagef(c.cmd.Path, "standard input (-) is given twice: one flag of a command can read it")
+			}
+			stdin = true
+			parts = append(parts, api.Part{Name: name, FileName: "stdin", Write: c.copyStdin})
+			continue
 		}
-		if info, err := os.Stat(path); err != nil {
-			return nil, "", usagef(c.cmd.Path, "%s", err)
-		} else if !info.IsDir() {
-			return nil, "", usagef(c.cmd.Path, "--folder %s=%s: %s is not a folder (a single file travels inside one)", name, path, path)
-		}
-		fsys := os.DirFS(path)
-		entries, err := foldertar.List(fsys)
+		info, err := os.Stat(path)
 		if err != nil {
-			return nil, "", fmt.Errorf("nothing sent: %w", err)
+			return nil, usagef(c.cmd.Path, "%s", err)
 		}
-		paths[name] = path
-		folders = append(folders, foldertar.Folder{Name: name, FS: fsys, Entries: entries})
+		if !info.IsDir() {
+			parts = append(parts, api.Part{Name: name, FileName: filepath.Base(path), Write: c.copyFile(path)})
+			continue
+		}
+		write, err := c.folderArchive(path)
+		if err != nil {
+			return nil, fmt.Errorf("nothing sent: %w", err)
+		}
+		parts = append(parts, api.Part{Name: name, FileName: name + ".tar.gz", Write: write})
 	}
-	write := func(ctx context.Context, w io.Writer) error {
-		return foldertar.Write(w, folders, func(f foldertar.Folder, rel string) io.Reader {
-			return c.fileSource(ctx, filepath.Join(paths[f.Name], filepath.FromSlash(rel)))
+	return parts, nil
+}
+
+// folderArchive is a part's writer for the folder at path: its content as a
+// .tar.gz, made as it is sent.
+func (c *call) folderArchive(path string) (func(context.Context, io.Writer) error, error) {
+	fsys := os.DirFS(path)
+	entries, err := foldertar.List(fsys)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return func(ctx context.Context, w io.Writer) error {
+		err := foldertar.Write(w, fsys, entries, func(rel string) io.Reader {
+			return c.fileSource(ctx, filepath.Join(path, filepath.FromSlash(rel)))
 		})
-	}
-	return write, "input.tar.gz", nil
+		if err != nil {
+			return fmt.Errorf("send %s: %w", path, err)
+		}
+		return nil
+	}, nil
 }
 
 func runRunnersRun(ctx context.Context, c *call) error {
@@ -670,7 +676,7 @@ func runRunnersRun(ctx context.Context, c *call) error {
 	if env != nil {
 		body["env"] = env
 	}
-	write, fileName, err := c.runInput()
+	parts, err := c.runInput()
 	if err != nil {
 		return err
 	}
@@ -680,7 +686,7 @@ func runRunnersRun(ctx context.Context, c *call) error {
 		return err
 	}
 	var answer []byte
-	if write == nil {
+	if len(parts) == 0 {
 		answer, err = client.Send(ctx, http.MethodPost, runnerPath(name, "runs"), body)
 	} else {
 		var fields []api.Field
@@ -691,7 +697,7 @@ func runRunnersRun(ctx context.Context, c *call) error {
 			text, _ := json.Marshal(env) // a map of strings always encodes
 			fields = append(fields, api.Field{Name: "env", Value: string(text)})
 		}
-		answer, err = client.UploadWithFields(ctx, runnerPath(name, "runs"), fields, fileName, write)
+		answer, err = client.UploadParts(ctx, runnerPath(name, "runs"), fields, parts)
 	}
 	if err != nil {
 		return err

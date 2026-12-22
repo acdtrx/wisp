@@ -1,7 +1,8 @@
-// Package foldertar writes folders as one .tar.gz, as they are read, each
-// under its name at the top level: the input of a run (docs/specs/CLI.md,
-// Starting a run). Modes, symbolic links and empty folders are kept; a link
-// is sent as a link, never followed.
+// Package foldertar writes a folder's content as a .tar.gz, as it is read:
+// what a start takes for a runner's folder (docs/specs/CLI.md, Starting a
+// run). The entries are what is in the folder, never its own name. Modes,
+// symbolic links and empty folders are kept; a link is sent as a link, never
+// followed.
 package foldertar
 
 import (
@@ -17,14 +18,6 @@ import (
 type Entry struct {
 	Path string      // slash-separated, relative to the folder
 	Mode fs.FileMode // its type and permission bits
-}
-
-// Folder is one folder sent: its name in the archive, the folder itself,
-// and what List found in it.
-type Folder struct {
-	Name    string
-	FS      fs.FS
-	Entries []Entry
 }
 
 // List walks fsys, a folder, and answers what its archive holds: every
@@ -52,23 +45,15 @@ func List(fsys fs.FS) ([]Entry, error) {
 	return entries, err
 }
 
-// Write writes the folders to w as one .tar.gz, each file's content read
-// from what read answers for its folder and path, as it is written.
-func Write(w io.Writer, folders []Folder, read func(folder Folder, path string) io.Reader) error {
+// Write writes the content of fsys to w as one .tar.gz: the entries List
+// answered for it, each file's content read from what read answers for its
+// path, as it is written.
+func Write(w io.Writer, fsys fs.FS, entries []Entry, read func(path string) io.Reader) error {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
-	for _, f := range folders {
-		info, err := fs.Stat(f.FS, ".")
-		if err != nil {
-			return fmt.Errorf("%s: %w", f.Name, err)
-		}
-		if err := tw.WriteHeader(header(f.Name+"/", tar.TypeDir, info, "")); err != nil {
+	for _, e := range entries {
+		if err := writeEntry(tw, fsys, e, read); err != nil {
 			return err
-		}
-		for _, e := range f.Entries {
-			if err := writeEntry(tw, f, e, read); err != nil {
-				return err
-			}
 		}
 	}
 	if err := tw.Close(); err != nil {
@@ -97,31 +82,30 @@ func header(name string, kind byte, info fs.FileInfo, link string) *tar.Header {
 	return h
 }
 
-func writeEntry(tw *tar.Writer, f Folder, e Entry, read func(folder Folder, path string) io.Reader) error {
-	name := f.Name + "/" + e.Path
-	info, err := fs.Lstat(f.FS, e.Path)
+func writeEntry(tw *tar.Writer, fsys fs.FS, e Entry, read func(path string) io.Reader) error {
+	info, err := fs.Lstat(fsys, e.Path)
 	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return fmt.Errorf("%s: %w", e.Path, err)
 	}
 	switch {
 	case e.Mode.IsDir():
-		return tw.WriteHeader(header(name+"/", tar.TypeDir, info, ""))
+		return tw.WriteHeader(header(e.Path+"/", tar.TypeDir, info, ""))
 	case e.Mode&fs.ModeSymlink != 0:
-		link, err := fs.ReadLink(f.FS, e.Path)
+		link, err := fs.ReadLink(fsys, e.Path)
 		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+			return fmt.Errorf("%s: %w", e.Path, err)
 		}
-		return tw.WriteHeader(header(name, tar.TypeSymlink, info, link))
+		return tw.WriteHeader(header(e.Path, tar.TypeSymlink, info, link))
 	}
-	if err := tw.WriteHeader(header(name, tar.TypeReg, info, "")); err != nil {
+	if err := tw.WriteHeader(header(e.Path, tar.TypeReg, info, "")); err != nil {
 		return err
 	}
-	n, err := io.Copy(tw, read(f, e.Path))
+	n, err := io.Copy(tw, read(e.Path))
 	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return fmt.Errorf("%s: %w", e.Path, err)
 	}
 	if n != info.Size() {
-		return fmt.Errorf("%s changed while it was sent: %d bytes read of %d", name, n, info.Size())
+		return fmt.Errorf("%s changed while it was sent: %d bytes read of %d", e.Path, n, info.Size())
 	}
 	return nil
 }

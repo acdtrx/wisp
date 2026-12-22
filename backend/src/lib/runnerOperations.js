@@ -7,7 +7,7 @@
  * every one of them is refused RUNNER_BUSY while a job runs. No route takes
  * a lock itself.
  */
-import { rm, stat } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 
 import { createAppError } from './appErrors.js';
 import {
@@ -19,9 +19,9 @@ import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold, runnerCommandsSettled } from './runnerOperationLock.js';
 import { followRunnerDelete } from './workloadFollowUps.js';
 import {
-  announceRunner, assertTakingRunCommands, changedRunnerRecord, checkInputArchive, createRun, endRunsOf, extractInputArchive, inputStagingPath, killRun,
-  makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
-  removeTree, runnerDir, runnerDirExists, stopRun, updateRunner, writeRunner,
+  announceRunner, assertTakingRunCommands, changedRunnerRecord, checkInput, createRun, endRunsOf, killRun,
+  makeInputStagingDir, makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
+  removeTree, runnerDir, runnerDirExists, stopRun, unpackInput, updateRunner, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -76,19 +76,19 @@ function checkStartEnv(env = {}) {
 }
 
 /**
- * A staged input, handed to the run: unpacked into its folders by its
- * launch, then removed (`discard`, once, however the launch ends).
+ * A start's checked parts, handed to the run: unpacked into its folders by
+ * its launch, then their staging directory removed (`discard`, once, however
+ * the launch ends).
  */
-async function stagedInput(stagingPath) {
-  const { size } = await stat(stagingPath);
+function stagedInput(stagingDir, parts) {
   let discarded = false;
   return {
-    sizeBytes: size,
-    extract: (folderDir) => extractInputArchive(stagingPath, folderDir),
+    parts: parts.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
+    unpack: (folderDir) => unpackInput(parts, folderDir),
     discard: async () => {
       if (discarded) return;
       discarded = true;
-      await rm(stagingPath, { force: true });
+      await rm(stagingDir, { recursive: true, force: true });
     },
   };
 }
@@ -106,33 +106,33 @@ function sameFolderNames(a = [], b = []) {
  * RUNNER_NOT_FOUND for a runner that is not there, SHUTTING_DOWN once Wisp
  * is stopping.
  *
- * A start with an input gives `receive(stagingPath)`, which reads the
- * request (its label, its env, then the archive, staged at `stagingPath`)
- * and answers `{ label, env, staged }`: the archive is checked whole against
- * the runner's folders before the run is named (RUNNER_INPUT_*), and a start
+ * A start with an input gives `receive(stagingDir)`, which reads the
+ * request (its label, its env, then its file parts, staged in `stagingDir`)
+ * and answers `{ label, env, parts }`: every part is checked against the
+ * runner's folders before the run is named (RUNNER_INPUT_*), and a start
  * it refuses makes no run. The runner is held only from once the input is
  * in, to name the run: an upload in progress never keeps a job off the
  * runner, and a start whose runner was deleted, or taken by a job, while its
  * input came in answers as a start then would, its input removed.
- * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (stagingPath: string) => Promise<{ label?: string, env?: Record<string, string>, staged: boolean }> }} args
+ * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (stagingDir: string) => Promise<{ label?: string, env?: Record<string, string>, parts: { name: string, file: string, sizeBytes: number }[] }> }} args
  * @returns {Promise<{ name: string }>}
  */
 export async function startRunnerRun({ name, label, env, receive }) {
-  let stagingPath = null;
+  let stagingDir = null;
   try {
     // What refuses the start before its input is read: no upload is taken in for nothing.
     assertTakingRunCommands();
     const checkedAgainst = await readRunner(name);
     acquireRunnerSharedHold(name)();
     assertContainerdConnected();
-    let start = { label, env };
+    let start = { label, env, parts: [] };
+    let parts = [];
     try {
       if (receive) {
-        stagingPath = inputStagingPath(name);
-        start = await receive(stagingPath);
-        if (!start.staged) stagingPath = null;
+        stagingDir = await makeInputStagingDir(name);
+        start = await receive(stagingDir);
+        parts = await checkInput(start.parts, checkedAgainst.folders);
       }
-      if (stagingPath) await checkInputArchive(stagingPath, checkedAgainst.folders);
     } catch (err) {
       // A runner deleted while its input came in (its staged input with it): RUNNER_NOT_FOUND, not what that did to the upload.
       await readRunner(name);
@@ -144,12 +144,12 @@ export async function startRunnerRun({ name, label, env, receive }) {
       assertTakingRunCommands();
       const runner = await readRunner(name);
       assertContainerdConnected();
-      if (stagingPath && !sameFolderNames(runner.folders, checkedAgainst.folders)) {
-        await checkInputArchive(stagingPath, runner.folders);
+      if (parts.length > 0 && !sameFolderNames(runner.folders, checkedAgainst.folders)) {
+        parts = await checkInput(start.parts, runner.folders);
       }
-      const input = stagingPath ? await stagedInput(stagingPath) : null;
+      const input = parts.length > 0 ? stagedInput(stagingDir, parts) : null;
       const run = await createRun(runner, { label: start.label, env: startEnv, input });
-      stagingPath = null; // the run's launch has it now
+      if (input) stagingDir = null; // the run's launch has it now
       removeRunsPastRetention(runner).catch((err) => {
         processLog().warn({ err: err?.message || err, runner: name }, '[runners] applying the runner\'s keepRuns failed');
       });
@@ -158,7 +158,7 @@ export async function startRunnerRun({ name, label, env, receive }) {
       release();
     }
   } finally {
-    if (stagingPath) await rm(stagingPath, { force: true });
+    if (stagingDir) await rm(stagingDir, { recursive: true, force: true });
   }
 }
 

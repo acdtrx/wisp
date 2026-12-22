@@ -7,23 +7,25 @@ import { useCommand } from '../../hooks/useCommand.js';
 import { useRecord } from '../../hooks/useRecord.js';
 import { useWorkloadBusy, workloadBusyReason } from '../../store/backgroundJobsStore.js';
 import { RECORD } from '../../store/records.js';
-import { formatBytes } from '../../utils/formatters.js';
 import Button from '../shared/Button.jsx';
 import FormModal from '../shared/FormModal.jsx';
 import { FormField } from '../shared/FormModalChrome.jsx';
 import IconButton from '../shared/IconButton.jsx';
 import RecordError from '../shared/RecordError.jsx';
-import { defaultRunDraft, emptyEnvRow, inputFoldersText, LABEL_MAX, runDraftProblems, runStart } from './runDraft.js';
+import {
+  defaultRunDraft, emptyEnvRow, folderInput, LABEL_MAX, runDraftProblems, runStart, withFolderInput,
+} from './runDraft.js';
+import RunFolderInput from './RunFolderInput.jsx';
 
 const NO_FOLDERS = [];
 
 /**
- * The Run dialog (docs/specs/UI-RUNNER.md): a label, an input for the runner's folders,
- * and variables for this run, each optional. Start sends the start; while an input
- * uploads the dialog shows how much is sent and stays open. Once the server named the
- * run the dialog closes and the run's page opens; a refusal stays in the dialog. While
- * a job holds the runner Start is off, naming the job; while the runner's folders are
- * read it is off too, and a failed read is shown with its Retry.
+ * The Run dialog (docs/specs/UI-RUNNER.md): a label, an input for each of the
+ * runner's folders, and variables for this run, each optional. Start sends the start;
+ * while an input uploads the dialog shows how much is sent and stays open. Once the
+ * server named the run the dialog closes and the run's page opens; a refusal stays in
+ * the dialog. While a job holds the runner Start is off, naming the job; while the
+ * runner's folders are read it is off too, and a failed read is shown with its Retry.
  */
 export default function RunDialog({ runner, onClose }) {
   const navigate = useNavigate();
@@ -46,7 +48,7 @@ export default function RunDialog({ runner, onClose }) {
 
   const submit = () => {
     setSent(null);
-    start.run(() => startRun(runner, runStart(draft), { onProgress: setSent }), {
+    start.run(() => startRun(runner, runStart(draft, folders), { onProgress: setSent }), {
       onDone: ({ name }) => {
         onClose();
         navigate(`/runner/${encodeURIComponent(runner)}/run/${encodeURIComponent(name)}`);
@@ -54,7 +56,7 @@ export default function RunDialog({ runner, onClose }) {
     });
   };
 
-  const uploading = start.busy && draft.input && sent != null;
+  const uploading = start.busy && sent != null;
 
   return (
     <FormModal
@@ -95,20 +97,23 @@ export default function RunDialog({ runner, onClose }) {
         <p className="text-xs text-text-muted">Its folders could not be read: Retry above to give the run an input, or start it without one.</p>
       )}
       {folders.length > 0 && (
-        <FormField
-          label="Input"
-          htmlFor="run-input"
-          hint={draft.input ? `${draft.input.name}, ${formatBytes(draft.input.size)}. ${inputFoldersText(folders)}` : `Optional: a .tar.gz. ${inputFoldersText(folders)}`}
-        >
-          <input
-            id="run-input"
-            type="file"
-            accept=".tar.gz,.tgz,application/gzip"
-            disabled={start.busy}
-            onChange={(e) => setDraft((d) => ({ ...d, input: e.target.files?.[0] ?? null }))}
-            className="block w-full text-xs text-text-secondary"
-          />
-        </FormField>
+        <fieldset>
+          <legend className="mb-1 text-xs font-medium text-text-secondary">Input</legend>
+          <div className="rounded-md border border-surface-border px-3">
+            {folders.map((f) => (
+              <RunFolderInput
+                key={f.name}
+                folder={f}
+                picked={folderInput(draft, f.name)}
+                onPick={(picked) => setDraft((d) => withFolderInput(d, f.name, picked))}
+                disabled={start.busy}
+              />
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-text-muted">
+            Optional: for each folder, a .tar.gz of its content. A folder with nothing picked starts empty.
+          </p>
+        </fieldset>
       )}
 
       <div>

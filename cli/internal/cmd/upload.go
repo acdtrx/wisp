@@ -30,6 +30,14 @@ func (c *call) copyFile(path string) func(context.Context, io.Writer) error {
 	}
 }
 
+// copyStdin is an upload's writer for standard input.
+func (c *call) copyStdin(ctx context.Context, w io.Writer) error {
+	if _, err := io.Copy(w, term.ReaderWithin(ctx, c.env.Stdin, c.env.UploadIdle)); err != nil {
+		return fmt.Errorf("read standard input: %w", err)
+	}
+	return nil
+}
+
 func runContainersUpload(ctx context.Context, c *call) error {
 	name, mount, path := c.args[0], c.args[1], c.args[2]
 	info, err := os.Stat(path)
@@ -102,12 +110,7 @@ func runImagesPush(ctx context.Context, c *call) error {
 	path := c.args[0]
 	write, fileName := c.copyFile(path), filepath.Base(path)
 	if path == "-" {
-		write = func(ctx context.Context, w io.Writer) error {
-			if _, err := io.Copy(w, term.ReaderWithin(ctx, c.env.Stdin, c.env.UploadIdle)); err != nil {
-				return fmt.Errorf("read the archive on standard input: %w", err)
-			}
-			return nil
-		}
+		write = c.copyStdin
 		fileName = "stdin.tar"
 	} else if _, err := os.Stat(path); err != nil {
 		return usagef(c.cmd.Path, "%s", err)

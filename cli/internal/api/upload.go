@@ -15,26 +15,34 @@ import (
 // failed.
 var errAnswered = errors.New("the request ended")
 
-// Upload sends one multipart POST whose one file part, named fileName, is
-// what write writes, streamed to the Wisp as it is written, and answers the
-// 2xx body. An upload that stops moving, and an answer that does not come,
-// end after the bound on the time without progress, whatever write waits
-// on: write gets a context that ends at that bound, and as soon as the Wisp
-// answers (an early refusal, most often), and it reads its source so that it
-// returns then (term.SourceWithin). An answer that came wins over the bound,
-// and an error of write's own (a file that cannot be read) is answered as it
-// is.
+// Upload sends one multipart POST whose one file part, its file named
+// fileName, is what write writes: UploadParts with that part alone.
 func (c *Client) Upload(ctx context.Context, path, fileName string, write func(ctx context.Context, w io.Writer) error) ([]byte, error) {
-	return c.UploadWithFields(ctx, path, nil, fileName, write)
+	return c.UploadParts(ctx, path, nil, []Part{{Name: "file", FileName: fileName, Write: write}})
 }
 
-// Field is one text part of an upload, sent before its file part.
+// Field is one text part of an upload, sent before its file parts.
 type Field struct {
 	Name, Value string
 }
 
-// UploadWithFields is Upload, with text parts sent first, in order.
-func (c *Client) UploadWithFields(ctx context.Context, path string, fields []Field, fileName string, write func(ctx context.Context, w io.Writer) error) ([]byte, error) {
+// Part is one file part of an upload: its name, the name of its file, and
+// what writes its content.
+type Part struct {
+	Name, FileName string
+	Write          func(ctx context.Context, w io.Writer) error
+}
+
+// UploadParts sends one multipart POST: the text parts, then the file parts,
+// each in order, streamed to the Wisp as they are written, and answers the
+// 2xx body. An upload that stops moving, and an answer that does not come,
+// end after the bound on the time without progress, whatever a Write waits
+// on: Write gets a context that ends at that bound, and as soon as the Wisp
+// answers (an early refusal, most often), and it reads its source so that it
+// returns then (term.SourceWithin). An answer that came wins over the bound,
+// and an error of a Write's own (a file that cannot be read) is answered as it
+// is.
+func (c *Client) UploadParts(ctx context.Context, path string, fields []Field, parts []Part) ([]byte, error) {
 	u := c.url(path, nil)
 	ctx, watch, stop := watchIdle(ctx, c.uploadIdle)
 	defer stop()
@@ -53,12 +61,14 @@ func (c *Client) UploadWithFields(ctx context.Context, path string, fields []Fie
 					return err
 				}
 			}
-			part, err := mw.CreateFormFile("file", fileName)
-			if err != nil {
-				return err
-			}
-			if err := write(writing, idleWriter{w: part, watch: watch}); err != nil {
-				return err
+			for _, p := range parts {
+				w, err := mw.CreateFormFile(p.Name, p.FileName)
+				if err != nil {
+					return err
+				}
+				if err := p.Write(writing, idleWriter{w: w, watch: watch}); err != nil {
+					return err
+				}
 			}
 			return mw.Close()
 		}()

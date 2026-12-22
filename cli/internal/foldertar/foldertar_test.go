@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestFoldersAreArchivedUnderTheirNamesWithModesLinksAndEmptyFolders(t *testing.T) {
+func TestAFoldersContentIsArchivedWithModesLinksAndEmptyFolders(t *testing.T) {
 	root := t.TempDir()
 	spec := filepath.Join(root, "spec")
 	when := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
@@ -36,15 +36,15 @@ func TestFoldersAreArchivedUnderTheirNamesWithModesLinksAndEmptyFolders(t *testi
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	read := func(f Folder, path string) io.Reader {
-		file, err := f.FS.Open(path)
+	read := func(path string) io.Reader {
+		file, err := fsys.Open(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { file.Close() })
 		return file
 	}
-	if err := Write(&out, []Folder{{Name: "spec", FS: fsys, Entries: entries}}, read); err != nil {
+	if err := Write(&out, fsys, entries, read); err != nil {
 		t.Fatal(err)
 	}
 	gz, err := gzip.NewReader(&out)
@@ -64,8 +64,8 @@ func TestFoldersAreArchivedUnderTheirNamesWithModesLinksAndEmptyFolders(t *testi
 		got[h.Name] = h
 	}
 	want := map[string]byte{
-		"spec/": tar.TypeDir, "spec/empty/": tar.TypeDir, "spec/nested/": tar.TypeDir, "spec/nested/deep/": tar.TypeDir,
-		"spec/nested/deep/tool": tar.TypeReg, "spec/run.json": tar.TypeReg, "spec/again": tar.TypeSymlink, "spec/outside": tar.TypeSymlink,
+		"empty/": tar.TypeDir, "nested/": tar.TypeDir, "nested/deep/": tar.TypeDir,
+		"nested/deep/tool": tar.TypeReg, "run.json": tar.TypeReg, "again": tar.TypeSymlink, "outside": tar.TypeSymlink,
 	}
 	if len(got) != len(want) {
 		t.Errorf("%d entries: %v", len(got), got)
@@ -76,13 +76,13 @@ func TestFoldersAreArchivedUnderTheirNamesWithModesLinksAndEmptyFolders(t *testi
 			t.Errorf("%s: %+v", name, h)
 		}
 	}
-	if h := got["spec/run.json"]; h.Mode != 0o640 || !h.ModTime.Equal(when) || h.Size != 7 || h.Uid != 0 || h.Uname != "" {
+	if h := got["run.json"]; h.Mode != 0o640 || !h.ModTime.Equal(when) || h.Size != 7 || h.Uid != 0 || h.Uname != "" {
 		t.Errorf("run.json: %+v", h)
 	}
-	if got["spec/nested/deep/tool"].Mode != 0o751 {
-		t.Errorf("tool's mode %o", got["spec/nested/deep/tool"].Mode)
+	if got["nested/deep/tool"].Mode != 0o751 {
+		t.Errorf("tool's mode %o", got["nested/deep/tool"].Mode)
 	}
-	if got["spec/outside"].Linkname != "/etc" || got["spec/again"].Linkname != "run.json" {
+	if got["outside"].Linkname != "/etc" || got["again"].Linkname != "run.json" {
 		t.Error("a link is sent as a link")
 	}
 }

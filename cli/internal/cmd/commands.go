@@ -489,15 +489,15 @@ func commandTable() []*command {
 				"tells its state, its address and how it ended. The run's process sees the runner's env\n" +
 				"with each --env over it; --label is a line of text kept with the run, which the process\n" +
 				"does not see.\n\n" +
-				"Each --folder fills one of the runner's folders from a folder here; --input sends a .tar.gz\n" +
-				"whose top-level folders are the runner's. The Wisp checks the whole archive before it\n" +
-				"names the run: one it refuses makes no run.\n\n" +
+				"Each --folder fills one of the runner's folders, from a folder here or from a .tar.gz of\n" +
+				"the folder's content (its entries are what is in the folder: src/main.c, never\n" +
+				"spec/src/main.c). What is sent is unpacked in the order the flags are given. The Wisp\n" +
+				"checks all of it before it names the run: a start it refuses makes no run.\n\n" +
 				"--wait ends when the run does and prints its record; --follow also prints its log as it\n" +
 				"comes. With either, the exit code is 0 only for a run that exited with 0, and an\n" +
 				"interrupt (Ctrl-C) ends the wait, never the run.",
 			Flags: []flagDef{
-				{Name: "folder", Value: "<name>=<path>", Repeat: true, Usage: "Fills the runner's folder <name> from a folder on this machine, its modes, links and empty folders kept; the archive is made as it is sent. May be repeated."},
-				{Name: "input", Value: "<archive>", Usage: "Sends a .tar.gz made beforehand, each runner's folder at its top level (an output another run left, for one), or - for standard input. Not with --folder."},
+				{Name: "folder", Value: "<name>=<path>", Repeat: true, Usage: "Fills the runner's folder <name>. A <path> that is a folder on this machine is archived as it is sent, its modes, links and empty folders kept; one that is a file is a .tar.gz of the folder's content made beforehand; - reads that .tar.gz from standard input. May be repeated."},
 				{Name: "label", Value: "<text>", Usage: "A line of text kept with the run, at most 200 characters."},
 				{Name: "env", Value: "KEY=VALUE", Repeat: true, Usage: "Adds an env variable for this run, over the runner's. Kept in the run's record: a secret belongs in the runner's env. May be repeated."},
 				{Name: "wait", Usage: "Wait for the run to end, then print its record."},
@@ -505,7 +505,7 @@ func commandTable() []*command {
 				{Name: "json", Usage: "Print the API's JSON instead of text, unchanged: { name }, or the run's record with --wait or --follow (the log then goes to standard error)."},
 			},
 			Example: "wisp runners run build --label 'nightly' --env MODE=fast --folder spec=./spec\n" +
-				"wisp runners run build --input build-brave-otter.tar.gz\nwisp runners run hello --follow",
+				"wisp runners run build --folder spec=./spec.tar.gz --folder cache=./cache\nwisp runners run hello --follow",
 			run: runRunnersRun,
 		},
 		{

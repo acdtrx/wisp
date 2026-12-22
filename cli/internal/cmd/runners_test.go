@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"io"
 	"net/http"
@@ -23,7 +24,7 @@ const helloRunner = `{"name":"hello","image":"docker.io/library/busybox:latest",
 func runRecordJSON(outcome string, exitCode string) string {
 	return `{"name":"brave-otter","runner":"hello","label":"x","state":"ended","outcome":"` + outcome + `","exitCode":` + exitCode + `,"error":null,
 "startedAt":"2026-12-21T10:01:00.000Z","endedAt":"2026-12-21T10:01:01.000Z","stopRequestedAt":null,"image":"docker.io/library/busybox:latest",
-"imageDigest":"sha256:abc","command":null,"cpuLimit":null,"memoryLimitMiB":null,"folders":[],"env":{"A":"b"},"input":null,
+"imageDigest":"sha256:abc","command":null,"cpuLimit":null,"memoryLimitMiB":null,"folders":[],"env":{"A":"b"},"input":[{"name":"seed","sizeBytes":2048},{"name":"spec","sizeBytes":12}],
 "network":{"interface":"br0","mac":"0a:00:00:00:00:01","ip":"10.0.0.5","ip6":null},"mdnsHostname":null,
 "usage":{"cpuSeconds":0.01,"memoryPeakBytes":1048576,"oomKills":0},"outputFetchedAt":null,"logSizeBytes":3}`
 }
@@ -130,7 +131,7 @@ func TestRunnersShowAndLogs(t *testing.T) {
 		w.Write([]byte(strings.ReplaceAll(runRecordJSON("exited", "3"), "\n", "")))
 	}
 	r.do("runners", "show", "hello", "brave-otter").wantCode(0)
-	for _, want := range []string{"Exit code", "3", "sha256:abc", "10.0.0.5", "A=b", "1.0 MiB"} {
+	for _, want := range []string{"Exit code", "3", "sha256:abc", "10.0.0.5", "A=b", "1.0 MiB", "seed", "2.0 KiB"} {
 		if !strings.Contains(r.stdout.String(), want) {
 			t.Errorf("the run lacks %q:\n%s", want, r.stdout.String())
 		}
@@ -151,11 +152,20 @@ func TestRunnersShowAndLogs(t *testing.T) {
 	}
 }
 
-func TestRunnersRunWithFoldersSendsLabelEnvThenTheArchive(t *testing.T) {
-	a, r := newAgentWisp(t)
-	var parts []string
-	var names []string
-	a.routes["POST /api/runners/build/runs"] = func(w http.ResponseWriter, req *http.Request) {
+// sentPart is one part of a start as the stand-in Wisp got it: a text part's
+// or a file's content, or the names in the archive a file part is.
+type sentPart struct {
+	name, content string
+	file          bool
+	entries       []string
+}
+
+// takesStarts makes the stand-in Wisp take a runner's multipart starts, and
+// answers what the last one sent.
+func takesStarts(a *agentWisp, runner string) func() []sentPart {
+	var sent []sentPart
+	a.routes["POST /api/runners/"+runner+"/runs"] = func(w http.ResponseWriter, req *http.Request) {
+		sent = nil
 		mr, err := req.MultipartReader()
 		if err != nil {
 			refuse(w, 400, "NOT_MULTIPART", err.Error())
@@ -166,49 +176,74 @@ func TestRunnersRunWithFoldersSendsLabelEnvThenTheArchive(t *testing.T) {
 			if err != nil {
 				break
 			}
-			if p.FileName() == "" {
-				v, _ := io.ReadAll(p)
-				parts = append(parts, p.FormName()+"="+string(v))
-				continue
-			}
-			parts = append(parts, "file")
-			gz, err := gzip.NewReader(p)
-			if err != nil {
-				refuse(w, 422, "RUNNER_INPUT_INVALID", err.Error())
-				return
-			}
-			tr := tar.NewReader(gz)
-			for {
-				h, err := tr.Next()
-				if err != nil {
-					break
+			body, _ := io.ReadAll(p)
+			part := sentPart{name: p.FormName(), content: string(body), file: p.FileName() != ""}
+			if gz, err := gzip.NewReader(bytes.NewReader(body)); err == nil {
+				for tr := tar.NewReader(gz); ; {
+					h, err := tr.Next()
+					if err != nil {
+						break
+					}
+					part.entries = append(part.entries, h.Name)
 				}
-				names = append(names, h.Name)
+				sort.Strings(part.entries)
 			}
+			sent = append(sent, part)
 		}
 		writeJSON(w, 201, map[string]string{"name": "brave-otter"})
 	}
+	return func() []sentPart { return sent }
+}
+
+func TestRunnersRunSendsLabelEnvThenAPartPerFolder(t *testing.T) {
+	a, r := newAgentWisp(t)
+	sent := takesStarts(a, "build")
 	spec := t.TempDir()
 	os.WriteFile(filepath.Join(spec, "run.json"), []byte("{}"), 0o644)
 	os.Mkdir(filepath.Join(spec, "empty"), 0o755)
-	r.do("runners", "run", "build", "--folder", "spec="+spec, "--label", "x", "--env", "A=b").wantCode(0)
-	if strings.Join(parts, " ") != `label=x env={"A":"b"} file` {
-		t.Fatalf("parts %q", parts)
+	archive := filepath.Join(t.TempDir(), "seed.tar.gz")
+	os.WriteFile(archive, []byte("SENT AS IT IS"), 0o644)
+	r.do("runners", "run", "build", "--folder", "spec="+spec, "--folder", "seed="+archive, "--label", "x", "--env", "A=b").wantCode(0)
+	got := sent()
+	if len(got) != 4 || got[0].name != "label" || got[0].content != "x" || got[0].file || got[1].name != "env" || got[1].content != `{"A":"b"}` {
+		t.Fatalf("parts %+v", got)
 	}
-	sort.Strings(names)
-	if strings.Join(names, " ") != "spec/ spec/empty/ spec/run.json" {
-		t.Fatalf("archive %q", names)
+	if !got[2].file || got[2].name != "spec" || strings.Join(got[2].entries, " ") != "empty/ run.json" {
+		t.Fatalf("the folder's part %+v", got[2])
+	}
+	if !got[3].file || got[3].name != "seed" || got[3].content != "SENT AS IT IS" {
+		t.Fatalf("the archive's part %+v", got[3])
 	}
 	if r.stdout.String() != "brave-otter\n" {
 		t.Fatalf("stdout %q", r.stdout.String())
 	}
 
-	before := a.requestCount()
-	r.do("runners", "run", "build", "--folder", "spec="+spec, "--input", "x.tar.gz").wantCode(2)
-	r.do("runners", "run", "build", "--folder", "spec").wantCode(2)
-	r.do("runners", "run", "build", "--folder", "spec="+filepath.Join(spec, "run.json")).wantCode(2)
-	if a.requestCount() != before {
-		t.Error("a wrong line sent a request")
+	r.stdin = "FROM STDIN"
+	r.do("runners", "run", "build", "--folder", "seed=-").wantCode(0)
+	if got := sent(); len(got) != 1 || got[0].name != "seed" || !got[0].file || got[0].content != "FROM STDIN" {
+		t.Fatalf("standard input's part %+v", got)
+	}
+}
+
+func TestAWrongRunInputExits2AndSendsNothing(t *testing.T) {
+	a, r := newAgentWisp(t)
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"--folder", "spec"},
+		{"--folder", "=" + dir},
+		{"--folder", "spec="},
+		{"--folder", "spec=" + filepath.Join(dir, "none")},
+		{"--folder", "a=-", "--folder", "b=-"},
+		{"--input", "x.tar.gz"},
+	} {
+		before := a.requestCount()
+		r.do(append([]string{"runners", "run", "build"}, args...)...).wantCode(2)
+		if a.requestCount() != before {
+			t.Errorf("%v sent a request", args)
+		}
+	}
+	if !strings.Contains(r.stderr.String(), "unknown flag --input") {
+		t.Errorf("stderr %q", r.stderr.String())
 	}
 }
 

@@ -10,7 +10,7 @@
 import { after, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -41,9 +41,10 @@ const record = (name) => async (...args) => {
   if (name !== 'startRunnerRun') return { jobId: 'j', kind: JOB_KIND.RUNNER_CREATE, title: 't', subject: { type: 'runner', name: 'hello' } };
   const { receive } = args[0];
   if (receive) {
-    const stagingPath = path.join(dir, `staged-${(staging += 1)}`);
-    const start = await receive(stagingPath);
-    received.push({ ...start, content: start.staged ? readFileSync(stagingPath, 'utf8') : null });
+    const stagingDir = path.join(dir, `staged-${(staging += 1)}`);
+    mkdirSync(stagingDir);
+    const start = await receive(stagingDir);
+    received.push({ ...start, parts: start.parts.map((p) => ({ name: p.name, sizeBytes: p.sizeBytes, content: readFileSync(p.file, 'utf8') })) });
   }
   return { name: 'brave-otter' };
 };
@@ -59,7 +60,7 @@ const RUN = {
   name: 'brave-otter', label: null, state: 'ended', outcome: 'exited', exitCode: 3, error: null,
   startedAt: '2026-12-21T10:00:00.000Z', endedAt: '2026-12-21T10:00:01.000Z', stopRequestedAt: null,
   image: 'docker.io/library/busybox:latest', imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
-  folders: [], env: { A: 'b' }, input: null, network: { interface: 'br0', mac: '0a:00:00:00:00:01', ip: '10.0.0.5', ip6: null },
+  folders: [], env: { A: 'b' }, input: [{ name: 'spec', sizeBytes: 7 }], network: { interface: 'br0', mac: '0a:00:00:00:00:01', ip: '10.0.0.5', ip6: null },
   mdnsHostname: null, usage: { cpuSeconds: 0.01, memoryPeakBytes: 1000, oomKills: 0 }, outputFetchedAt: null,
 };
 /** What each stats sample answers, in turn (the last one again once they run out). */
@@ -67,6 +68,7 @@ let samples = [];
 let sampled = 0;
 mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
   exports: {
+    INPUT_MAX_PARTS: 100,
     sampleRunStats: async () => {
       const sample = samples[Math.min(sampled, samples.length - 1)];
       sampled += 1;
@@ -114,6 +116,7 @@ test('a read token lists runners and reads a run\'s record and its log', async (
   assert.equal(run.json().exitCode, 3);
   assert.deepEqual(run.json().env, { A: 'b' });
   assert.equal(run.json().runner, 'hello');
+  assert.deepEqual(run.json().input, [{ name: 'spec', sizeBytes: 7 }]);
   const log = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/log', headers: as(READ_TOKEN) });
   assert.equal(log.statusCode, 200);
   assert.equal(log.body, 'hi\n');
@@ -179,28 +182,43 @@ const start = (parts) => {
   return app.inject({ method: 'POST', url: '/api/runners/hello/runs', headers: { ...as(AGENT_TOKEN), ...headers }, payload });
 };
 
-test('a multipart start gives the operation its label, its env and the staged file', async () => {
-  const res = await start([['label', 'nightly'], ['env', '{"A":"b"}'], ['input', 'ARCHIVE', 'in.tar.gz']]);
-  assert.equal(res.statusCode, 201);
-  assert.deepEqual(received, [{ label: 'nightly', env: { A: 'b' }, staged: true, content: 'ARCHIVE' }]);
+test('a multipart start gives the operation its label, its env and each file part, staged, in the order sent', async () => {
+  const res = await start([['label', 'nightly'], ['env', '{"A":"b"}'], ['spec', 'ARCHIVE', 'in.tar.gz'], ['env', 'ANOTHER', 'x'], ['spec', '', 'x']]);
+  assert.equal(res.statusCode, 201, res.body);
+  assert.deepEqual(received, [{
+    label: 'nightly', env: { A: 'b' }, parts: [
+      { name: 'spec', sizeBytes: 7, content: 'ARCHIVE' }, { name: 'env', sizeBytes: 7, content: 'ANOTHER' }, { name: 'spec', sizeBytes: 0, content: '' },
+    ],
+  }]);
   const bare = await start([['label', 'no input']]);
   assert.equal(bare.statusCode, 201);
-  assert.deepEqual(received[1], { label: 'no input', env: undefined, staged: false, content: null });
+  assert.deepEqual(received[1], { label: 'no input', env: undefined, parts: [] });
 });
 
-test('a multipart start refuses a part after the file, an unknown part, two files, a long label and an env that is not an object', async () => {
+test('a multipart start takes 100 file parts, and refuses 101 with PAYLOAD_TOO_LARGE', async () => {
+  const some = (n) => Array.from({ length: n }, () => ['spec', 'A', 'x']);
+  assert.equal((await start(some(100))).statusCode, 201);
+  assert.equal(received[0].parts.length, 100);
+  const refused = await start(some(101));
+  assert.equal(refused.statusCode, 413);
+  assert.equal(refused.json().error, 'PAYLOAD_TOO_LARGE');
+  assert.match(refused.json().detail, /at most 100 file parts/);
+  assert.equal(received.length, 1);
+});
+
+test('a multipart start refuses a text part after a file, an unknown text part, a long label and an env that is not an object', async () => {
   const cases = [
-    [[['input', 'A', 'in.tar.gz'], ['label', 'late']], 400, 'VALIDATION_FAILED'],
-    [[['other', 'x'], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
-    [[['input', 'A', 'a.tar.gz'], ['input2', 'B', 'b.tar.gz']], 400, 'BAD_MULTIPART_TOO_MANY_FILES'],
-    [[['label', 'x'.repeat(201)], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
-    [[['env', 'not json'], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
-    [[['env', '{"A":1}'], ['input', 'A', 'in.tar.gz']], 400, 'VALIDATION_FAILED'],
+    [['spec', 'A', 'in.tar.gz'], ['label', 'late']],
+    [['other', 'x'], ['spec', 'A', 'in.tar.gz']],
+    [['spec', 'A', 'in.tar.gz'], ['spec', 'sent as text']],
+    [['label', 'x'.repeat(201)], ['spec', 'A', 'in.tar.gz']],
+    [['env', 'not json'], ['spec', 'A', 'in.tar.gz']],
+    [['env', '{"A":1}'], ['spec', 'A', 'in.tar.gz']],
   ];
-  for (const [parts, status, code] of cases) {
+  for (const parts of cases) {
     const res = await start(parts);
-    assert.equal(res.statusCode, status, `${JSON.stringify(parts).slice(0, 80)} ${res.body}`);
-    assert.equal(res.json().error, code, JSON.stringify(parts).slice(0, 80));
+    assert.equal(res.statusCode, 400, `${JSON.stringify(parts).slice(0, 80)} ${res.body}`);
+    assert.equal(res.json().error, 'VALIDATION_FAILED', JSON.stringify(parts).slice(0, 80));
   }
   assert.equal(received.length, 0);
 });

@@ -1,9 +1,9 @@
 /*
- * A run's input and output archives (docs/specs/RUNNERS.md, Folders, A run →
- * What a start takes, Output): what the check refuses, what the unpack
- * writes, and that an output read back is what was sent — modes, links,
- * empty folders — with archives made by Wisp's writer, by hand, and by the
- * system's tar.
+ * A run's input and output (docs/specs/RUNNERS.md, Folders, A run → What a
+ * start takes, Output): what the check of a start's parts refuses, what they
+ * unpack to, in their order, and that an output read back is what was sent —
+ * modes, links, empty folders — with archives made by Wisp's writer, by hand,
+ * and by the system's tar.
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
 
-import { checkInputArchive, entryRelativePath, extractInputArchive } from './runInput.js';
+import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
 import { openRunOutput } from './runOutput.js';
 import { makeRunDir, makeRunnerDir, runFolderPath, setRunnersRoot, writeRun, writeRunner, readRun } from './runnerStore.js';
 import { readTar, tarEnd, tarHeader, tarPadding } from './tarArchive.js';
@@ -64,81 +64,141 @@ function archive(entries) {
   return file;
 }
 
-async function refusal(file, folders = FOLDERS) {
+/** A start's parts, each [name, file]. */
+const parts = (...list) => list.map(([name, file]) => ({ name, file, sizeBytes: 1 }));
+
+async function refusal(list, folders = FOLDERS) {
   try {
-    await checkInputArchive(file, folders);
+    await checkInput(list, folders);
   } catch (err) {
     return err;
   }
   return null;
 }
 
+/** Check the parts and unpack them into fresh folders; answers a path in them. */
+async function unpacked(list, folders = FOLDERS) {
+  const root = scratch();
+  for (const f of folders) mkdirSync(path.join(root, f.name));
+  await unpackInput(await checkInput(list, folders), (name) => path.join(root, name));
+  return (...rel) => path.join(root, ...rel);
+}
+
+const modeOf = (file) => lstatSync(file).mode & 0o7777;
+
 test('an entry\'s path: ./ dropped, absolute and leaving refused', () => {
-  assert.equal(entryRelativePath('./spec/run.json'), 'spec/run.json');
-  assert.equal(entryRelativePath('spec/'), 'spec');
-  assert.equal(entryRelativePath('./'), '');
-  assert.equal(entryRelativePath('spec/a/../b'), 'spec/b');
-  assert.throws(() => entryRelativePath('/etc/passwd'), { code: 'RUNNER_INPUT_UNSAFE' });
-  assert.throws(() => entryRelativePath('../x'), { code: 'RUNNER_INPUT_UNSAFE' });
-  assert.throws(() => entryRelativePath('spec/../../x'), { code: 'RUNNER_INPUT_UNSAFE' });
-  assert.throws(() => entryRelativePath('spec/../output/x'), { code: 'RUNNER_INPUT_UNSAFE' });
+  assert.equal(pathInFolder('./src/main.c', 'x'), 'src/main.c');
+  assert.equal(pathInFolder('src/', 'x'), 'src');
+  assert.equal(pathInFolder('./', 'x'), '');
+  assert.equal(pathInFolder('a/../b', 'x'), 'b');
+  assert.throws(() => pathInFolder('/etc/passwd', 'x'), { code: 'RUNNER_INPUT_UNSAFE' });
+  assert.throws(() => pathInFolder('../x', 'x'), { code: 'RUNNER_INPUT_UNSAFE' });
+  assert.throws(() => pathInFolder('a/../../x', 'x'), { code: 'RUNNER_INPUT_UNSAFE' });
 });
 
-test('each refused archive answers its code, naming the entry', async () => {
+test('a part is named for one of the runner\'s folders', () => {
+  const names = new Set(['spec']);
+  assert.deepEqual(partTarget('spec', names), { name: 'spec', folder: 'spec' });
+  for (const name of ['other', '', 'Spec', './spec']) {
+    assert.throws(() => partTarget(name, names), (err) => err.code === 'RUNNER_INPUT_FOLDER_UNKNOWN' && err.message.includes(`"${name}"`), name);
+  }
+});
+
+test('each refused archive answers its code, naming the part and the entry', async () => {
   const cases = [
-    [[{ path: 'README', content: 'x' }], 'RUNNER_INPUT_FOLDER_UNKNOWN', 'README'],
-    [[{ path: 'other/', kind: 'directory' }, { path: 'other/x', content: 'x' }], 'RUNNER_INPUT_FOLDER_UNKNOWN', 'other/'],
-    [[{ path: 'spec/../x', content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'spec/../x'],
-    [[{ path: '../x', content: 'x' }], 'RUNNER_INPUT_UNSAFE', '../x'],
-    [[{ path: '/spec/x', content: 'x' }], 'RUNNER_INPUT_UNSAFE', '/spec/x'],
-    [[{ path: 'spec/dev', kind: 'file', flag: '3' }], 'RUNNER_INPUT_UNSAFE', 'spec/dev'],
-    [[{ path: 'spec/fifo', kind: 'file', flag: '6' }], 'RUNNER_INPUT_UNSAFE', 'spec/fifo'],
-    [[{ path: 'spec/hard', kind: 'file', flag: '1' }], 'RUNNER_INPUT_UNSAFE', 'spec/hard'],
-    [[{ path: 'spec/l', kind: 'symlink', linkpath: '/etc' }, { path: 'spec/l/passwd', content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'spec/l/passwd'],
-    [[{ path: 'spec/l/', kind: 'directory' }, { path: 'spec/l', kind: 'symlink', linkpath: '/etc' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
-    [[{ path: 'spec/l/x', content: 'x' }, { path: 'spec/l', kind: 'symlink', linkpath: '/etc' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
-    [[{ path: 'spec/l', kind: 'symlink', linkpath: 'a' }, { path: 'spec/l', content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
-    [[{ path: 'spec/l', kind: 'symlink', linkpath: 'a' }, { path: 'spec/l', kind: 'symlink', linkpath: 'b' }], 'RUNNER_INPUT_UNSAFE', 'spec/l'],
-    [[{ path: `spec/${'a/'.repeat(2100)}x`, content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'longer than 4096 bytes'],
-    [[{ path: `spec/${'n'.repeat(256)}`, content: 'x' }], 'RUNNER_INPUT_UNSAFE', 'longer than 255 bytes'],
-    [[{ path: 'spec/l', kind: 'symlink', linkpath: 'x'.repeat(4097) }], 'RUNNER_INPUT_UNSAFE', 'link target longer than 4096'],
+    [[{ path: '../x', content: 'x' }], '../x'],
+    [[{ path: 'a/../../x', content: 'x' }], 'a/../../x'],
+    [[{ path: '/x', content: 'x' }], '/x'],
+    [[{ path: 'dev', kind: 'file', flag: '3' }], 'dev'],
+    [[{ path: 'fifo', kind: 'file', flag: '6' }], 'fifo'],
+    [[{ path: 'hard', kind: 'file', flag: '1' }], 'hard'],
+    [[{ path: 'l', kind: 'symlink', linkpath: '/etc' }, { path: 'l/passwd', content: 'x' }], 'l/passwd'],
+    [[{ path: 'l', kind: 'symlink', linkpath: '/etc' }, { path: 'l/', kind: 'directory' }], 'l/'],
+    [[{ path: 'l/', kind: 'directory' }, { path: 'l', kind: 'symlink', linkpath: '/etc' }], 'l'],
+    [[{ path: 'l/x', content: 'x' }, { path: 'l', kind: 'symlink', linkpath: '/etc' }], 'l'],
+    [[{ path: `${'a/'.repeat(2100)}x`, content: 'x' }], 'longer than 4096 bytes'],
+    [[{ path: 'n'.repeat(256), content: 'x' }], 'longer than 255 bytes'],
+    [[{ path: 'l', kind: 'symlink', linkpath: 'x'.repeat(4097) }], 'link target longer than 4096'],
   ];
-  for (const [entries, code, named] of cases) {
-    const err = await refusal(archive(entries));
-    assert.equal(err?.code, code, `${named}: ${err?.message}`);
-    assert.ok(err.message.includes(named), err.message);
+  for (const [entries, named] of cases) {
+    const err = await refusal(parts(['output', archive([{ path: 'fine' }])], ['spec', archive(entries)]));
+    assert.equal(err?.code, 'RUNNER_INPUT_UNSAFE', `${named}: ${err?.message}`);
+    assert.ok(err.message.includes(named) && err.message.includes('The part "spec"'), err.message);
   }
 });
 
 test('a refusal shows a long path cut short', async () => {
-  const err = await refusal(archive([{ path: `spec/${'a/'.repeat(2100)}x`, content: 'x' }]));
+  const err = await refusal(parts(['spec', archive([{ path: `${'a/'.repeat(2100)}x`, content: 'x' }])]));
   assert.ok(err.message.length < 400, err.message.length);
-  assert.ok(err.raw.endsWith('…'));
+  assert.ok(err.message.includes('…"'));
 });
 
-test('a file given again, then as a link, is replaced by the link when unpacked', async () => {
-  const d = scratch();
-  const file = archive([
-    { path: 'spec/', kind: 'directory', mode: 0o755 },
-    { path: 'spec/a', content: 'first' },
-    { path: 'spec/a', content: 'second' },
-    { path: 'spec/b', content: 'x' },
-    { path: 'spec/b', kind: 'symlink', linkpath: 'a' },
+test('a part named for no folder of the runner is refused before any archive is read', async () => {
+  const err = await refusal(parts(['spec', path.join(dir, 'never-read')], ['other', archive([])]));
+  assert.equal(err?.code, 'RUNNER_INPUT_FOLDER_UNKNOWN');
+  assert.match(err.message, /"other"/);
+  assert.equal((await refusal(parts(['spec', archive([])]), []))?.code, 'RUNNER_INPUT_FOLDER_UNKNOWN', 'a runner with no folders');
+});
+
+test('an entry through a link an earlier part made is refused, in the same folder only', async () => {
+  const link = archive([{ path: 'l', kind: 'symlink', linkpath: '/etc' }]);
+  const under = archive([{ path: 'l/x', content: 'x' }]);
+  assert.equal((await refusal(parts(['spec', link], ['spec', under])))?.code, 'RUNNER_INPUT_UNSAFE');
+  assert.equal(await refusal(parts(['spec', link], ['output', under])), null);
+});
+
+test('a file or a link given again at a path replaces the one before, a link removed and never followed', async () => {
+  const outside = path.join(scratch(), 'outside');
+  writeFileSync(outside, 'untouched');
+  const first = archive([
+    { path: 'a', content: 'first' },
+    { path: 'a', content: 'second' },
+    { path: 'b', content: 'x' },
+    { path: 'b', kind: 'symlink', linkpath: 'a' },
+    { path: 'c', kind: 'symlink', linkpath: outside },
+    { path: 'c', content: 'a file now' },
+    { path: 'd', kind: 'symlink', linkpath: outside },
+    { path: 'e', kind: 'symlink', linkpath: 'a' },
+    { path: 'read-only', content: 'old', mode: 0o444 },
   ]);
-  assert.equal(await refusal(file), null);
-  const spec = path.join(d, 'out-spec');
-  mkdirSync(spec);
-  await extractInputArchive(file, () => spec);
-  assert.equal(readFileSync(path.join(spec, 'a'), 'utf8'), 'second');
-  assert.equal(readlinkSync(path.join(spec, 'b')), 'a');
+  const second = archive([
+    { path: 'd', content: 'from the second part' },
+    { path: 'e', kind: 'symlink', linkpath: 'b' },
+    { path: 'read-only', content: 'new' },
+  ]);
+  const at = await unpacked(parts(['spec', first], ['spec', second]));
+  assert.equal(readFileSync(at('spec/a'), 'utf8'), 'second');
+  assert.equal(readlinkSync(at('spec/b')), 'a');
+  assert.ok(lstatSync(at('spec/c')).isFile());
+  assert.equal(readFileSync(at('spec/c'), 'utf8'), 'a file now');
+  assert.ok(lstatSync(at('spec/d')).isFile());
+  assert.equal(readFileSync(at('spec/d'), 'utf8'), 'from the second part');
+  assert.equal(readlinkSync(at('spec/e')), 'b');
+  assert.equal(readFileSync(at('spec/read-only'), 'utf8'), 'new');
+  assert.equal(readFileSync(outside, 'utf8'), 'untouched');
+});
+
+test('a read-only folder of one part takes what a later part puts in it, and ends read-only', async () => {
+  const at = await unpacked(parts(
+    ['spec', archive([{ path: 'ro/', kind: 'directory', mode: 0o555 }, { path: 'ro/a', content: 'a' }])],
+    ['spec', archive([{ path: 'ro/b', content: 'b' }])],
+  ));
+  assert.equal(modeOf(at('spec/ro')), 0o555);
+  assert.deepEqual(readdirSync(at('spec/ro')).sort(), ['a', 'b']);
+  chmodSync(at('spec/ro'), 0o755);
+});
+
+test('a file over a folder is not refused by the check, and fails the unpack naming the part', async () => {
+  const list = parts(['spec', archive([{ path: 'a/', kind: 'directory' }])], ['spec', archive([{ path: 'a', content: 'x' }])]);
+  await assert.rejects(unpacked(list), (err) => err.code === 'INTERNAL_ERROR' && /The part "spec" could not be unpacked: "a" is a folder/.test(err.message));
 });
 
 test('an input that is gone when it is read is an error to its caller, never an uncaught one', async () => {
-  const err = await refusal(path.join(dir, 'no-such-input.tar.gz'));
+  const err = await refusal(parts(['spec', path.join(dir, 'no-such-input.tar.gz')]));
   assert.equal(err?.code, 'ENOENT');
 });
 
-test('what is not a .tar.gz answers RUNNER_INPUT_INVALID', async () => {
+test('what is not a .tar.gz answers RUNNER_INPUT_INVALID, naming the part', async () => {
   const d = scratch();
   const plain = path.join(d, 'plain.txt');
   writeFileSync(plain, 'hello');
@@ -147,90 +207,74 @@ test('what is not a .tar.gz answers RUNNER_INPUT_INVALID', async () => {
   const empty = path.join(d, 'empty');
   writeFileSync(empty, '');
   const cut = path.join(d, 'cut.tar.gz');
-  const whole = readFileSync(archive([{ path: 'spec/a', content: 'x'.repeat(2000) }]));
+  const whole = readFileSync(archive([{ path: 'a', content: 'x'.repeat(2000) }]));
   writeFileSync(cut, whole.subarray(0, whole.length - 30));
   for (const file of [plain, notTar, empty, cut]) {
-    assert.equal((await refusal(file))?.code, 'RUNNER_INPUT_INVALID', file);
+    const err = await refusal(parts(['output', archive([])], ['spec', file]));
+    assert.equal(err?.code, 'RUNNER_INPUT_INVALID', file);
+    assert.match(err.message, /The part "spec"/);
   }
 });
 
-test('a runner with no folders takes an empty archive and refuses any entry', async () => {
-  assert.equal(await refusal(archive([]), []), null);
-  assert.equal((await refusal(archive([{ path: 'spec/', kind: 'directory' }]), []))?.code, 'RUNNER_INPUT_FOLDER_UNKNOWN');
+test('parts unpack into their folders with modes, links, empty folders and times', async () => {
+  const at = await unpacked(parts(['spec', archive([
+    { path: './', kind: 'directory', mode: 0o700 },
+    { path: './run.json', content: '{"n":1}', mode: 0o640, mtime: 1_600_000_000 },
+    { path: './bin/', kind: 'directory', mode: 0o755 },
+    { path: './bin/go', content: '#!/bin/sh\n', mode: 0o4755 },
+    { path: './empty/', kind: 'directory', mode: 0o700 },
+    { path: './link', kind: 'symlink', linkpath: '/etc/hostname' },
+    { path: `./${'long-'.repeat(40)}name`, content: 'a long name' },
+  ])], ['output', archive([{ path: 'deep/er/x', content: 'implicit parents' }])]));
+  assert.equal(readFileSync(at('spec/run.json'), 'utf8'), '{"n":1}');
+  assert.equal(modeOf(at('spec/run.json')), 0o640);
+  assert.equal(Math.floor(lstatSync(at('spec/run.json')).mtimeMs / 1000), 1_600_000_000);
+  assert.equal(modeOf(at('spec/bin/go')), 0o755, 'setuid is dropped');
+  assert.equal(modeOf(at('spec/empty')), 0o700);
+  assert.deepEqual(readdirSync(at('spec/empty')), []);
+  assert.equal(readlinkSync(at('spec/link')), '/etc/hostname');
+  assert.equal(readFileSync(at('output/deep/er/x'), 'utf8'), 'implicit parents');
+  assert.equal(readFileSync(at(`spec/${'long-'.repeat(40)}name`), 'utf8'), 'a long name');
 });
 
-test('a checked archive unpacks into its folders with modes, links, empty folders and times', async () => {
-  const file = archive([
-    { path: './spec/', kind: 'directory', mode: 0o755 },
-    { path: './spec/run.json', content: '{"n":1}', mode: 0o640, mtime: 1_600_000_000 },
-    { path: './spec/bin/', kind: 'directory', mode: 0o755 },
-    { path: './spec/bin/go', content: '#!/bin/sh\n', mode: 0o4755 },
-    { path: './spec/empty/', kind: 'directory', mode: 0o700 },
-    { path: './spec/link', kind: 'symlink', linkpath: '/etc/hostname' },
-    { path: './output/deep/er/x', content: 'implicit parents' },
-    { path: `./spec/${'long-'.repeat(40)}name`, content: 'a long name' },
-  ]);
-  assert.equal(await refusal(file), null);
-  const root = scratch();
-  const folderDir = (name) => path.join(root, name);
-  for (const f of FOLDERS) mkdirSync(folderDir(f.name));
-  await extractInputArchive(file, folderDir);
-  assert.equal(readFileSync(path.join(root, 'spec/run.json'), 'utf8'), '{"n":1}');
-  assert.equal(lstatSync(path.join(root, 'spec/run.json')).mode & 0o7777, 0o640);
-  assert.equal(Math.floor(lstatSync(path.join(root, 'spec/run.json')).mtimeMs / 1000), 1_600_000_000);
-  assert.equal(lstatSync(path.join(root, 'spec/bin/go')).mode & 0o7777, 0o755, 'setuid is dropped');
-  assert.equal(lstatSync(path.join(root, 'spec/empty')).mode & 0o7777, 0o700);
-  assert.deepEqual(readdirSync(path.join(root, 'spec/empty')), []);
-  assert.ok(lstatSync(path.join(root, 'spec/link')).isSymbolicLink());
-  assert.equal(readlinkSync(path.join(root, 'spec/link')), '/etc/hostname');
-  assert.equal(readFileSync(path.join(root, 'output/deep/er/x'), 'utf8'), 'implicit parents');
-  assert.equal(readFileSync(path.join(root, `spec/${'long-'.repeat(40)}name`), 'utf8'), 'a long name');
+test('one archive fills whichever folder its part names', async () => {
+  const file = archive([{ path: 'src/main.c', content: 'int main;' }]);
+  for (const name of ['a', 'b']) {
+    const at = await unpacked(parts([name, file]), [{ name }]);
+    assert.equal(readFileSync(at(name, 'src/main.c'), 'utf8'), 'int main;');
+  }
 });
 
 test('macOS\'s ._ entries are left out at any depth, never refused, while dot files travel', async () => {
-  const file = archive([
-    { path: './._spec', content: 'appledouble of the folder' },
-    { path: './spec/', kind: 'directory', mode: 0o755 },
-    { path: './spec/._run.json', content: 'appledouble of the file' },
-    { path: './spec/run.json', content: '{}' },
-    { path: './spec/.env', content: 'A=1' },
-    { path: './spec/.gitignore', content: 'node_modules' },
-    { path: './spec/._cache/', kind: 'directory' },
-    { path: './spec/._cache/x', content: 'under a ._ folder' },
-    { path: './._other/', kind: 'directory' },
-    { path: './._other/y', content: 'in no folder of the runner' },
-    { path: './spec/._dev', kind: 'file', flag: '3' },
-    { path: './output/._x', content: 'appledouble in a folder' },
-  ]);
-  assert.equal(await refusal(file), null);
-  const root = scratch();
-  const folderDir = (name) => path.join(root, name);
-  for (const f of FOLDERS) mkdirSync(folderDir(f.name));
-  await extractInputArchive(file, folderDir);
-  assert.deepEqual(readdirSync(root).sort(), ['output', 'spec']);
-  assert.deepEqual(readdirSync(path.join(root, 'spec')).sort(), ['.env', '.gitignore', 'run.json']);
-  assert.deepEqual(readdirSync(path.join(root, 'output')), []);
-  assert.equal(readFileSync(path.join(root, 'spec/run.json'), 'utf8'), '{}');
-  assert.equal(readFileSync(path.join(root, 'spec/.env'), 'utf8'), 'A=1');
-  assert.equal(readFileSync(path.join(root, 'spec/.gitignore'), 'utf8'), 'node_modules');
+  const at = await unpacked(parts(['spec', archive([
+    { path: './._.', content: 'appledouble of the folder' },
+    { path: './._run.json', content: 'appledouble of the file' },
+    { path: './run.json', content: '{}' },
+    { path: './.env', content: 'A=1' },
+    { path: './sub/._x', content: 'deeper' },
+    { path: './sub/x', content: 'x' },
+    { path: './._cache/', kind: 'directory' },
+    { path: './._cache/x', content: 'under a ._ folder' },
+    { path: './._dev', kind: 'file', flag: '3' },
+  ])]));
+  assert.deepEqual(readdirSync(at('spec')).sort(), ['.env', 'run.json', 'sub']);
+  assert.deepEqual(readdirSync(at('spec/sub')), ['x']);
+  assert.equal(readFileSync(at('spec/run.json'), 'utf8'), '{}');
+  assert.equal(readFileSync(at('spec/.env'), 'utf8'), 'A=1');
 });
 
 test('an archive the system\'s tar makes, long names and all, is read and unpacked', async () => {
   const src = scratch();
-  mkdirSync(path.join(src, 'spec', 'nested'), { recursive: true });
+  mkdirSync(path.join(src, 'nested'));
   const longName = `${'very-long-segment-'.repeat(8)}file.txt`;
-  writeFileSync(path.join(src, 'spec', 'nested', longName), 'long');
-  writeFileSync(path.join(src, 'spec', 'run.json'), '{}');
-  symlinkSync('run.json', path.join(src, 'spec', 'again'));
+  writeFileSync(path.join(src, 'nested', longName), 'long');
+  writeFileSync(path.join(src, 'run.json'), '{}');
+  symlinkSync('run.json', path.join(src, 'again'));
   const file = path.join(scratch(), 'sys.tar.gz');
-  execFileSync('tar', ['-czf', file, '-C', src, 'spec'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
-  assert.equal(await refusal(file), null);
-  const root = scratch();
-  mkdirSync(path.join(root, 'spec'));
-  mkdirSync(path.join(root, 'output'));
-  await extractInputArchive(file, (name) => path.join(root, name));
-  assert.equal(readFileSync(path.join(root, 'spec', 'nested', longName), 'utf8'), 'long');
-  assert.equal(readlinkSync(path.join(root, 'spec', 'again')), 'run.json');
+  execFileSync('tar', ['-czf', file, '-C', src, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  const at = await unpacked(parts(['spec', file]));
+  assert.equal(readFileSync(at('spec/nested', longName), 'utf8'), 'long');
+  assert.equal(readlinkSync(at('spec/again')), 'run.json');
 });
 
 test('an output is the kept folders, read back as sent, and the system\'s tar lists it; it records the fetch', async () => {
@@ -261,19 +305,6 @@ test('an output is the kept folders, read back as sent, and the system\'s tar li
 
   const listed = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).trim().split('\n').sort();
   assert.deepEqual(listed, ['output/', 'output/empty/', 'output/link', 'output/tool', `output/${'x'.repeat(120)}.bin`].sort());
-
-  // Sent back as an input, it unpacks to what was there.
-  assert.equal(await refusal(file), null);
-  const root = scratch();
-  mkdirSync(path.join(root, 'spec'));
-  mkdirSync(path.join(root, 'output'));
-  await extractInputArchive(file, (name) => path.join(root, name));
-  assert.equal(lstatSync(path.join(root, 'output/tool')).mode & 0o7777, 0o751);
-  assert.equal(Math.floor(lstatSync(path.join(root, 'output/tool')).mtimeMs / 1000), 1_650_000_000);
-  assert.equal(readlinkSync(path.join(root, 'output/link')), '/etc/shadow');
-  assert.ok(lstatSync(path.join(root, 'output/empty')).isDirectory());
-  assert.deepEqual(readFileSync(path.join(root, `output/${'x'.repeat(120)}.bin`)), big);
-  assert.deepEqual(readdirSync(path.join(root, 'spec')), []);
 });
 
 test('the reader takes pax sizes and paths, GNU long names, and a global header', async () => {

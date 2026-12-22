@@ -1,14 +1,23 @@
 import { rowId } from '../../hooks/editorValues.js';
 
 /**
- * The Run dialog's draft (docs/specs/UI-RUNNER.md, The Run dialog), pure: a label, an
- * input, the variables for this run, and the start they make. Every field is optional.
+ * The Run dialog's draft (docs/specs/UI-RUNNER.md, The Run dialog), pure: a label, what
+ * is picked for each of the runner's folders, the variables for this run, and the start
+ * they make. Every field is optional.
  */
 
 /** The longest label a start takes (API-RUNNERS.md, POST …/runs). */
 export const LABEL_MAX = 200;
 
-export const defaultRunDraft = () => ({ label: '', input: null, env: [] });
+export const defaultRunDraft = () => ({ label: '', input: {}, env: [] });
+
+/** What the draft has picked for a folder: its archive, a `File`. */
+export const folderInput = (draft, folder) => (Object.hasOwn(draft.input, folder) ? draft.input[folder] : { archive: null });
+
+/** The draft with `picked` (some of `folderInput`'s fields) for a folder. */
+export const withFolderInput = (draft, folder, picked) => ({
+  ...draft, input: { ...draft.input, [folder]: { ...folderInput(draft, folder), ...picked } },
+});
 
 /** A new variable's row. */
 export const emptyEnvRow = () => ({ id: rowId(), key: '', value: '' });
@@ -33,21 +42,19 @@ export function runDraftProblems(draft) {
 
 /**
  * The start the draft makes (`startRun`'s argument): the label trimmed, the variables
- * as `{ NAME: value }`, the input file; each left out when empty.
+ * as `{ NAME: value }`, and the input's parts, folder by folder in the runner's order;
+ * each left out when empty.
  */
-export function runStart(draft) {
+export function runStart(draft, folders) {
   const start = {};
   const label = draft.label.trim();
   if (label) start.label = label;
   const rows = draft.env.filter((row) => row.key.trim() !== '');
   if (rows.length > 0) start.env = Object.fromEntries(rows.map((row) => [row.key.trim(), row.value]));
-  if (draft.input) start.input = draft.input;
+  const parts = folders.flatMap(({ name }) => {
+    const { archive } = folderInput(draft, name);
+    return archive ? [{ name, file: archive }] : [];
+  });
+  if (parts.length > 0) start.parts = parts;
   return start;
-}
-
-/** The line under the input naming the runner's folders it may fill. */
-export function inputFoldersText(folders) {
-  const names = folders.map((f) => f.name);
-  if (names.length === 1) return `Its top level is the folder ${names[0]}: what it holds is put there before the run starts.`;
-  return `Its top level holds the folders ${names.slice(0, -1).join(', ')} or ${names.at(-1)}: what each holds is put in that folder before the run starts.`;
 }
