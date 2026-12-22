@@ -19,7 +19,7 @@ import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
 
 import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
-import { openRunFolder } from './runOutput.js';
+import { openRunFile, openRunFolder } from './runOutput.js';
 import { makeRunDir, makeRunnerDir, runFolderPath, setRunnersRoot, writeRun, writeRunner, readRun } from './runnerStore.js';
 import { readTar, tarEnd, tarHeader, tarPadding } from './tarArchive.js';
 
@@ -473,4 +473,49 @@ test('removing a run\'s tree opens up its closed folders, and never changes the 
   await removeTree(runDir('r', 'link-trap'));
   assert.equal(existsSync(runDir('r', 'link-trap')), false);
   assert.equal(lstatSync(outside).mode & 0o7777, 0o755, 'the folder the link names is not touched');
+});
+
+test('one file of a kept folder is fetched by its path; what is no file there is not found', async () => {
+  await makeRunDir('r', 'one-file');
+  const out = runFolderPath('r', 'one-file', 'output');
+  mkdirSync(path.join(out, 'deep', 'er'), { recursive: true });
+  writeFileSync(path.join(out, 'run.json'), '{}');
+  writeFileSync(path.join(out, 'empty'), '');
+  writeFileSync(path.join(out, 'deep', 'er', 'a b'), 'deep');
+  writeFileSync(path.join(out, 'shut'), 'unreadable', { mode: 0o000 });
+  symlinkSync('run.json', path.join(out, 'link'));
+  symlinkSync('deep', path.join(out, 'way'));
+  execFileSync('mkfifo', [path.join(out, 'fifo')]);
+  chmodSync(path.join(out, 'deep'), 0o000);
+  const record = { name: 'one-file', state: 'running', folders: [{ ...KEPT, fetchedAt: null }, { name: 'spec', keep: false }] };
+  await writeRun('r', 'one-file', record);
+  await assert.rejects(openRunFile('r', 'one-file', 'output', 'run.json'), { code: 'RUNNER_RUN_STILL_ON' });
+  await writeRun('r', 'one-file', { ...record, state: 'ended' });
+
+  const read = async (filePath) => {
+    const { stream, size, fileName } = await openRunFile('r', 'one-file', 'output', filePath);
+    const chunks = [];
+    for await (const c of stream) chunks.push(c);
+    const content = Buffer.concat(chunks).toString();
+    assert.equal(size, content.length);
+    return [fileName, content];
+  };
+  try {
+    assert.deepEqual(await read('run.json'), ['run.json', '{}']);
+    assert.deepEqual(await read('empty'), ['empty', '']);
+    assert.deepEqual(await read('deep/er/a b'), ['a b', 'deep']);
+    assert.deepEqual(await read('shut'), ['shut', 'unreadable']);
+    assert.equal(modeOf(path.join(out, 'deep')), 0, 'the folder has its mode back');
+    assert.equal(modeOf(path.join(out, 'shut')), 0, 'the file has its mode back');
+    for (const none of ['nope', 'deep', 'deep/er', 'link', 'way/er/a b', 'fifo', 'run.json/x', 'a\0b', 'n'.repeat(300)]) {
+      await assert.rejects(read(none), { code: 'RUNNER_OUTPUT_NOT_FOUND' }, none);
+    }
+    for (const bad of ['', '..', '../spec/x', 'deep/../run.json', './run.json', 'deep//er', 'run.json/']) {
+      await assert.rejects(read(bad), { code: 'VALIDATION_FAILED' }, bad);
+    }
+    await assert.rejects(openRunFile('r', 'one-file', 'spec', 'x'), { code: 'RUNNER_OUTPUT_NOT_FOUND' });
+    assert.equal((await readRun('r', 'one-file')).folders[0].fetchedAt, null);
+  } finally {
+    chmodSync(path.join(out, 'deep'), 0o755);
+  }
 });

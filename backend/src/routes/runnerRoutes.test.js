@@ -81,6 +81,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     readRunLogHistory: async () => ({ lines: [], offset: 0 }),
     followRunLog: () => ({ stop() {} }),
     runLogReadStream: () => Readable.from(['hi\n']),
+    openRunFile: async (...args) => ({ stream: Readable.from([args.join('|')]), size: Buffer.byteLength(args.join('|')), fileName: args[3].split('/').at(-1) }),
     openRunFolder: async (...args) => ({ stream: Readable.from(['ARCHIVE']), markFetched: async () => { fetched.push(args); } }),
     assertNoRunnerUsesImage: async () => {},
     readRunLogTail: async () => [],
@@ -277,6 +278,19 @@ test('a read token is refused a run\'s output and an image update, with SCOPE_IN
   assert.equal(agentOutput.headers['content-type'], 'application/gzip');
   assert.equal(agentOutput.headers['content-disposition'], "attachment; filename*=UTF-8''hello-brave-otter-output.tar.gz");
   assert.deepEqual(fetched, [['hello', 'brave-otter', 'output']]);
+});
+
+test('a file of a kept folder is a download by its whole path, with its length and its own name, and records no fetch', async () => {
+  const url = '/api/runners/hello/runs/brave-otter/output/output/sessions/a%20%C3%A9.json';
+  assert.equal((await app.inject({ method: 'GET', url, headers: as(READ_TOKEN) })).json().error, 'SCOPE_INSUFFICIENT');
+  const before = fetched.length;
+  const res = await app.inject({ method: 'GET', url, headers: as(AGENT_TOKEN) });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body, 'hello|brave-otter|output|sessions/a é.json');
+  assert.equal(res.headers['content-type'], 'application/octet-stream');
+  assert.equal(res.headers['content-length'], String(Buffer.byteLength(res.body)));
+  assert.equal(res.headers['content-disposition'], "attachment; filename*=UTF-8''a%20%C3%A9.json");
+  assert.equal(fetched.length, before);
 });
 
 test('a HEAD of a folder is no route, and records no fetch; nor is there one for the whole output', async () => {

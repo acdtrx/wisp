@@ -6,7 +6,7 @@
  */
 import {
   INPUT_MAX_PARTS, listRunners, getRunnerDetail, getRunDetail,
-  readRunLogHistory, followRunLog, runLogReadStream, openRunFolder, sampleRunStats,
+  readRunLogHistory, followRunLog, runLogReadStream, openRunFile, openRunFolder, sampleRunStats,
 } from '../lib/runners/index.js';
 import { createAppError } from '../lib/appErrors.js';
 import { stageFieldsThenFiles } from '../lib/multipartUpload.js';
@@ -40,6 +40,13 @@ const outputParams = {
   type: 'object',
   required: ['name', 'run', 'folder'],
   properties: { ...runParams.properties, folder: { type: 'string' } },
+  additionalProperties: false,
+};
+
+const outputFileParams = {
+  type: 'object',
+  required: ['name', 'run', 'folder', '*'],
+  properties: { ...outputParams.properties, '*': { type: 'string' } },
   additionalProperties: false,
 };
 
@@ -497,6 +504,21 @@ export default async function runnerRoutes(fastify) {
       reply
         .header('Content-Type', 'application/gzip')
         .header('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);
+      return reply.send(stream);
+    },
+  });
+
+  // One file, by its path in the folder; it records no fetch.
+  fastify.get('/runners/:name/runs/:run/output/:folder/*', {
+    config: { auth: 'agent', answers: 'download' },
+    schema: { params: outputFileParams },
+    handler: async (request, reply) => {
+      const { name, run, folder, '*': filePath } = request.params;
+      const { stream, size, fileName } = await openRunFile(name, run, folder, filePath);
+      reply
+        .header('Content-Type', 'application/octet-stream')
+        .header('Content-Length', size)
+        .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
       return reply.send(stream);
     },
   });

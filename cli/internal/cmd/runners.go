@@ -823,16 +823,25 @@ func runRunnersLogs(ctx context.Context, c *call) error {
 }
 
 func runRunnersOutput(ctx context.Context, c *call) error {
-	runner, run, folder := c.args[0], c.args[1], c.args[2]
+	runner, run, what := c.args[0], c.args[1], c.args[2]
+	segments := strings.Split(what, "/")
+	for _, s := range segments {
+		if s == "" || s == "." || s == ".." {
+			return usagef(c.cmd.Path, "%q is not <folder> or <folder>/<path>", what)
+		}
+	}
 	to, ok := c.values["to"]
 	if !ok {
-		to = runner + "-" + run + "-" + folder + ".tar.gz"
+		to = segments[len(segments)-1]
+		if len(segments) == 1 {
+			to = runner + "-" + run + "-" + what + ".tar.gz"
+		}
 	}
 	client, err := c.client()
 	if err != nil {
 		return err
 	}
-	path := runnerPath(runner, "runs", run, "output", folder)
+	path := runnerPath(runner, append([]string{"runs", run, "output"}, segments...)...)
 	if to == "-" {
 		_, err := client.Download(ctx, path, c.env.Stdout)
 		return err
@@ -848,7 +857,7 @@ func runRunnersOutput(ctx context.Context, c *call) error {
 		return err
 	}
 	// Written beside the file, then put in its place: a fetch that fails
-	// leaves no half archive, and an earlier file as it was.
+	// leaves no half of one, and an earlier file as it was.
 	dir := filepath.Dir(to)
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(to)+".*")
 	if err != nil {
@@ -865,7 +874,7 @@ func runRunnersOutput(ctx context.Context, c *call) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	fmt.Fprintf(c.env.Stdout, "Saved %s of %s to %s (%s).\n", folder, run, to, bytesText(float64(n)))
+	fmt.Fprintf(c.env.Stdout, "Saved %s of %s to %s (%s).\n", what, run, to, bytesText(float64(n)))
 	return nil
 }
 

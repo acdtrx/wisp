@@ -309,6 +309,29 @@ func TestRunnersOutputSavesTheArchiveOrWritesItToStandardOutput(t *testing.T) {
 	r.do("runners", "output", "build", "brave-otter").wantCode(2)
 }
 
+func TestRunnersOutputSavesOneFileUnderItsOwnName(t *testing.T) {
+	a, r := newAgentWisp(t)
+	a.routes["GET /api/runners/bench/runs/brave-otter/output/record/a b/run#1.json"] = func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte("{}"))
+	}
+	t.Chdir(t.TempDir())
+	r.do("runners", "output", "bench", "brave-otter", "record/a b/run#1.json").wantCode(0)
+	if got, _ := os.ReadFile("run#1.json"); string(got) != "{}" {
+		t.Fatalf("saved %q", got)
+	}
+	r.do("runners", "output", "bench", "brave-otter", "record/a b/run#1.json", "--to", "-").wantCode(0)
+	if r.stdout.String() != "{}" {
+		t.Fatalf("stdout %q", r.stdout.String())
+	}
+	before := a.requestCount()
+	for _, what := range []string{"record/", "/record", "record/../x", "..", "."} {
+		r.do("runners", "output", "bench", "brave-otter", what).wantCode(2)
+	}
+	if a.requestCount() != before {
+		t.Error("a path that names no file sent a request")
+	}
+}
+
 func TestAFollowLostBeforeTheEndFollowsAgainFromWhereItWas(t *testing.T) {
 	retry := followRetryEvery
 	followRetryEvery = 10 * time.Millisecond
