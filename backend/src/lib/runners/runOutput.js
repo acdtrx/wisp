@@ -1,6 +1,6 @@
 /**
- * A run's output (docs/specs/RUNNERS.md, Output): its kept folders, each at
- * the top level under its name, as one `.tar.gz` made as it is sent. A
+ * A run's output (docs/specs/RUNNERS.md, Output): each kept folder's content
+ * as a `.tar.gz` made as it is sent, what a start takes for a folder. A
  * symbolic link is archived as a link, never followed; what is neither a
  * file, a folder nor a link (a socket, a fifo the process left) is left out.
  *
@@ -62,27 +62,20 @@ async function takeFetchTurn(key) {
   };
 }
 
-async function* folderEntries(dir, archivePath) {
-  let st;
-  try {
-    st = await lstat(dir);
-  } catch (err) {
-    if (err.code === 'ENOENT') return; // the run ended before its folders were made: nothing to send
-    throw err;
-  }
-  if (!st.isDirectory()) return;
+async function* folderEntries(dir, st, archivePath) {
   yield* tarHeader({ path: archivePath, kind: 'directory', mode: st.mode, mtime: seconds(st) });
-  yield* withOwnerAccess(dir, st, 0o500, () => folderContents(dir, archivePath));
+  yield* withOwnerAccess(dir, st, 0o500, () => folderContents(dir, `${archivePath}/`));
 }
 
-async function* folderContents(dir, archivePath) {
+/** What is in `dir`, each entry's path in the archive starting with `prefix`. */
+async function* folderContents(dir, prefix) {
   const names = (await readdir(dir)).sort();
   for (const name of names) {
     const full = path.join(dir, name);
-    const entryPath = `${archivePath}/${name}`;
+    const entryPath = `${prefix}${name}`;
     const entry = await lstat(full);
     if (entry.isDirectory()) {
-      yield* folderEntries(full, entryPath);
+      yield* folderEntries(full, entry, entryPath);
     } else if (entry.isSymbolicLink()) {
       yield* tarHeader({ path: entryPath, kind: 'symlink', mode: entry.mode, mtime: seconds(entry), linkpath: await readlink(full) });
     } else if (entry.isFile()) {
@@ -108,46 +101,51 @@ async function* fileContents(full, size) {
   if (pad) yield pad;
 }
 
-async function* outputTar(key, folders) {
+async function* folderTar(key, dir) {
   const release = await takeFetchTurn(key);
   try {
-    for (const { name, dir } of folders) yield* folderEntries(dir, name);
+    let st = null;
+    try {
+      st = await lstat(dir);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err; // the run ended before its folders were made: nothing to send
+    }
+    if (st) yield* withOwnerAccess(dir, st, 0o500, () => folderContents(dir, ''));
     yield tarEnd();
   } finally {
     release();
   }
 }
 
-/**
- * The output archive of the kept folders given, as a gzip stream.
- * @param {string} key - the run's, to take its turn among its fetches
- * @param {{ name: string, dir: string }[]} folders
- * @returns {import('node:stream').Readable}
- */
-function outputArchiveStream(key, folders) {
-  const tar = Readable.from(outputTar(key, folders));
-  const gzip = createGzip();
-  tar.on('error', (err) => gzip.destroy(err));
-  return tar.pipe(gzip);
-}
-
-/**
- * A run's output (GET …/output): its kept folders as a `.tar.gz` stream,
- * and `markFetched()`, which records `outputFetchedAt` once the whole
- * archive was sent. Refused RUNNER_RUN_STILL_ON while the run is on.
- * @returns {Promise<{ stream: import('node:stream').Readable, markFetched: () => Promise<void> }>}
- */
-export async function openRunOutput(runnerName, runName) {
+/** Refuse the fetch of a run that is on, and of a folder it did not keep. */
+async function assertFetchable(runnerName, runName, folder) {
   await readRunner(runnerName);
   const run = await readRun(runnerName, runName);
   if (run.state !== 'ended') {
     throw createAppError('RUNNER_RUN_STILL_ON', `Run "${runName}" of "${runnerName}" has not ended: its output is fetched once it has`);
   }
-  const kept = (run.folders ?? []).filter((f) => f.keep).map((f) => ({ name: f.name, dir: runFolderPath(runnerName, runName, f.name) }));
+  if (!run.folders.some((f) => f.keep && f.name === folder)) {
+    throw createAppError('RUNNER_OUTPUT_NOT_FOUND', `Run "${runName}" of "${runnerName}" has no kept folder named "${folder}"`);
+  }
+}
+
+/**
+ * A kept folder of a run (GET …/output/:folder): its content as a `.tar.gz`
+ * stream, and `markFetched()`, which records the folder's `fetchedAt` once
+ * the whole archive was sent. Refused RUNNER_RUN_STILL_ON while the run is
+ * on, RUNNER_OUTPUT_NOT_FOUND for a folder it did not keep.
+ * @returns {Promise<{ stream: import('node:stream').Readable, markFetched: () => Promise<void> }>}
+ */
+export async function openRunFolder(runnerName, runName, folder) {
+  await assertFetchable(runnerName, runName, folder);
+  const tar = Readable.from(folderTar(`${runnerName}/${runName}`, runFolderPath(runnerName, runName, folder)));
+  const gzip = createGzip();
+  tar.on('error', (err) => gzip.destroy(err));
   return {
-    stream: outputArchiveStream(`${runnerName}/${runName}`, kept),
+    stream: tar.pipe(gzip),
     markFetched: async () => {
-      await updateRun(runnerName, runName, (r) => ({ ...r, outputFetchedAt: new Date().toISOString() }));
+      const fetchedAt = new Date().toISOString();
+      await updateRun(runnerName, runName, (r) => ({ ...r, folders: r.folders.map((f) => (f.name === folder ? { ...f, fetchedAt } : f)) }));
       announceRunner(runnerName, { list: false });
     },
   };

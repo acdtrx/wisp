@@ -10,7 +10,6 @@ import {
   dataTableInteractiveRowClass,
 } from '../shared/DataTableChrome.jsx';
 import IconButton from '../shared/IconButton.jsx';
-import { DownloadOutputLink } from './RunGroups.jsx';
 import { RUN_TONE_CLASS, runIsOn, runLength, runStateText, runStateTone } from './runText.js';
 
 const runPath = (runner, run) => `/runner/${encodeURIComponent(runner)}/run/${encodeURIComponent(run)}`;
@@ -18,9 +17,8 @@ const runPath = (runner, run) => `/runner/${encodeURIComponent(runner)}/run/${en
 /**
  * Every run the runner holds, newest first (UI-RUNNER.md, Runs): its name and label,
  * its state or outcome, when it started, how long it lasted and its address while it is
- * on. A row opens the run's page; its icons are Stop for a run that is on, Download
- * output for an ended run with a kept folder (`act`, the page's command, holds a stop's
- * error). While a job holds the runner (`busy`, naming it) a stop is off. On a phone
+ * on. A row opens the run's page; a run that is on has a Stop (`act`, the page's
+ * command, holds a stop's error). While a job holds the runner (`busy`, naming it) a stop is off. On a phone
  * the table is a list: each run's name, label and state on one line, its start and
  * length under it.
  */
@@ -29,23 +27,18 @@ export default function RunnerRunsGroup({ config, busy, act }) {
   const runs = config.runs ?? [];
   const now = useNow(runs.some(runIsOn));
   const open = (run) => navigate(runPath(config.name, run.name));
-  const actions = (run) => (
-    <>
-      {runIsOn(run) && (
-        <IconButton
-          icon={Square}
-          size="sm"
-          variant="danger"
-          label={run.stopRequestedAt ? `Stopping ${run.name}` : `Stop ${run.name}`}
-          reason={busy ?? undefined}
-          busy={act.isBusy(`stop:${run.name}`) || !!run.stopRequestedAt}
-          onClick={() => act.run(() => stopRun(config.name, run.name), {
-            key: `stop:${run.name}`, about: `Couldn't stop ${run.name}`,
-          })}
-        />
-      )}
-      {!runIsOn(run) && run.hasOutput && <DownloadOutputLink run={{ ...run, runner: config.name }} size="sm" />}
-    </>
+  const stop = (run) => runIsOn(run) && (
+    <IconButton
+      icon={Square}
+      size="sm"
+      variant="danger"
+      label={run.stopRequestedAt ? `Stopping ${run.name}` : `Stop ${run.name}`}
+      reason={busy ?? undefined}
+      busy={act.isBusy(`stop:${run.name}`) || !!run.stopRequestedAt}
+      onClick={() => act.run(() => stopRun(config.name, run.name), {
+        key: `stop:${run.name}`, about: `Couldn't stop ${run.name}`,
+      })}
+    />
   );
   return (
     <Card title="Runs">
@@ -63,7 +56,7 @@ export default function RunnerRunsGroup({ config, busy, act }) {
                 {formatRelativeTime(run.startedAt)} · {runLength(run, now) ?? '—'}
               </span>
             </Link>
-            <div className="flex shrink-0 items-center gap-1">{actions(run)}</div>
+            <div className="flex shrink-0 items-center gap-1">{stop(run)}</div>
           </li>
         ))}
       </ul>
@@ -105,7 +98,7 @@ export default function RunnerRunsGroup({ config, busy, act }) {
                 <DataTableTd className="whitespace-nowrap tabular-nums">{runLength(run, now) ?? '—'}</DataTableTd>
                 <DataTableTd className="whitespace-nowrap font-mono text-[13px]">{runIsOn(run) && run.ip ? formatLanIpHost(run.ip) : '—'}</DataTableTd>
                 <DataTableTd align="right" onClick={(e) => e.stopPropagation()}>
-                  <DataTableRowActions forceVisible={act.isBusy(`stop:${run.name}`)}>{actions(run)}</DataTableRowActions>
+                  <DataTableRowActions forceVisible={act.isBusy(`stop:${run.name}`)}>{stop(run)}</DataTableRowActions>
                 </DataTableTd>
               </tr>
             ))}

@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
 
-import { runOutputUrl } from '../../api/runners.js';
+import { runFolderUrl } from '../../api/runners.js';
 import { errorText } from '../../api/errors.js';
 import { formatCommandLine } from '../../utils/commandLine.js';
 import { formatBytes, formatLanIpHost, formatMemory, formatRelativeTime } from '../../utils/formatters.js';
@@ -16,23 +16,6 @@ import { RUN_TONE_CLASS, runIsOn, runLength, runStateText, runStateTone } from '
  */
 
 const when = (iso) => (iso ? `${new Date(iso).toLocaleString()} (${formatRelativeTime(iso)})` : null);
-
-/** Whether the run kept a folder: the output it has once it ended. */
-export const runHasOutput = (run) => (run.folders ?? []).some((f) => f.keep === true);
-
-/** The run's output, as a download named `<runner>-<run>.tar.gz` by the server. */
-export function DownloadOutputLink({ run, size = 'md', variant = 'plain' }) {
-  return (
-    <IconLink
-      href={runOutputUrl(run.runner, run.name)}
-      download
-      icon={Download}
-      label="Download output"
-      size={size}
-      variant={variant}
-    />
-  );
-}
 
 /** State, outcome and exit code; when it started and ended, how long it lasted; the label; a failed start's error. */
 export function RunRunGroup({ run, now }) {
@@ -78,35 +61,28 @@ export function RunUsageGroup({ run }) {
   );
 }
 
-/** Each folder and what became of it; the output, and when it was last fetched. */
+/** Each folder and what became of it; once the run has ended, each kept one's Download and when it was last fetched. */
 export function RunFoldersGroup({ run }) {
-  const folders = run.folders ?? [];
+  const { folders } = run;
   const ended = !runIsOn(run);
   const status = (f) => {
-    if (f.keep) return 'Kept';
-    return ended ? 'Deleted' : 'Not kept';
+    if (!f.keep) return ended ? 'Deleted' : 'Not kept';
+    if (!ended) return 'Kept';
+    return `Kept · ${f.fetchedAt ? `Last fetched ${when(f.fetchedAt)}` : 'Never fetched'}`;
   };
   return (
-    <Card title="Folders" actions={ended && runHasOutput(run) ? <DownloadOutputLink run={run} /> : null}>
-      {folders.length === 0 ? (
-        <p className="py-1 text-sm text-text-muted">None.</p>
-      ) : (
-        <div>
-          {folders.map((f) => <GroupItem key={f.name} title={f.name} detail={`${f.containerPath} · ${status(f)}`} />)}
-        </div>
-      )}
-      {runHasOutput(run) && (
-        <div className="mt-1.5 border-t border-surface-border pt-1.5">
-          <ValueRows
-            rows={[{
-              label: 'Output fetched',
-              value: ended
-                ? (run.outputFetchedAt ? when(run.outputFetchedAt) : 'Never')
-                : 'Once the run has ended',
-            }]}
-          />
-        </div>
-      )}
+    <Card title="Folders">
+      {folders.length === 0 && <p className="py-1 text-sm text-text-muted">None.</p>}
+      {folders.map((f) => (
+        <GroupItem
+          key={f.name}
+          title={f.name}
+          detail={`${f.containerPath} · ${status(f)}`}
+          actions={ended && f.keep && (
+            <IconLink href={runFolderUrl(run.runner, run.name, f.name)} download icon={Download} label={`Download ${f.name}`} />
+          )}
+        />
+      ))}
     </Card>
   );
 }

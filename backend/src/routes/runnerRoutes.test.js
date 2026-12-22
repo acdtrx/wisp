@@ -60,8 +60,8 @@ const RUN = {
   name: 'brave-otter', label: null, state: 'ended', outcome: 'exited', exitCode: 3, error: null,
   startedAt: '2026-12-21T10:00:00.000Z', endedAt: '2026-12-21T10:00:01.000Z', stopRequestedAt: null,
   image: 'docker.io/library/busybox:latest', imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
-  folders: [], env: { A: 'b' }, input: [{ name: 'spec', sizeBytes: 7 }], network: { interface: 'br0', mac: '0a:00:00:00:00:01', ip: '10.0.0.5', ip6: null },
-  mdnsHostname: null, usage: { cpuSeconds: 0.01, memoryPeakBytes: 1000, oomKills: 0 }, outputFetchedAt: null,
+  folders: [{ name: 'output', containerPath: '/output', keep: true, fetchedAt: '2026-12-21T11:00:00.000Z' }], env: { A: 'b' }, input: [{ name: 'spec', sizeBytes: 7 }], network: { interface: 'br0', mac: '0a:00:00:00:00:01', ip: '10.0.0.5', ip6: null },
+  mdnsHostname: null, usage: { cpuSeconds: 0.01, memoryPeakBytes: 1000, oomKills: 0 },
 };
 /** What each stats sample answers, in turn (the last one again once they run out). */
 let samples = [];
@@ -81,7 +81,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     readRunLogHistory: async () => ({ lines: [], offset: 0 }),
     followRunLog: () => ({ stop() {} }),
     runLogReadStream: () => Readable.from(['hi\n']),
-    openRunOutput: async () => ({ stream: Readable.from([]), markFetched: async () => {} }),
+    openRunFolder: async (...args) => ({ stream: Readable.from(['ARCHIVE']), markFetched: async () => { fetched.push(args); } }),
     assertNoRunnerUsesImage: async () => {},
     readRunLogTail: async () => [],
     listRunnersForOverview: async () => [],
@@ -90,6 +90,9 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     subscribeRunnerChange: () => () => {},
   },
 });
+
+/** Each folder a fetch was recorded for: [runner, run, folder]. */
+const fetched = [];
 
 let app;
 
@@ -117,6 +120,7 @@ test('a read token lists runners and reads a run\'s record and its log', async (
   assert.deepEqual(run.json().env, { A: 'b' });
   assert.equal(run.json().runner, 'hello');
   assert.deepEqual(run.json().input, [{ name: 'spec', sizeBytes: 7 }]);
+  assert.deepEqual(run.json().folders, RUN.folders);
   const log = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/log', headers: as(READ_TOKEN) });
   assert.equal(log.statusCode, 200);
   assert.equal(log.body, 'hi\n');
@@ -260,15 +264,29 @@ test('a PATCH takes the settings it lists, never name or image, and network only
 
 test('a read token is refused a run\'s output and an image update, with SCOPE_INSUFFICIENT; an agent token gets them', async () => {
   const before = calls.length;
-  const output = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output', headers: as(READ_TOKEN) });
+  const output = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output/output', headers: as(READ_TOKEN) });
   assert.equal(output.statusCode, 403);
   assert.equal(output.json().error, 'SCOPE_INSUFFICIENT');
   const update = await app.inject({ method: 'POST', url: '/api/runners/hello/image-update', headers: as(READ_TOKEN), payload: {} });
   assert.equal(update.statusCode, 403);
   assert.equal(update.json().error, 'SCOPE_INSUFFICIENT');
   assert.equal(calls.length, before, 'nothing ran for the read token');
-  const agentOutput = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output', headers: as(AGENT_TOKEN) });
+  const agentOutput = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output/output', headers: as(AGENT_TOKEN) });
   assert.equal(agentOutput.statusCode, 200);
+  assert.equal(agentOutput.body, 'ARCHIVE');
+  assert.equal(agentOutput.headers['content-type'], 'application/gzip');
+  assert.equal(agentOutput.headers['content-disposition'], "attachment; filename*=UTF-8''hello-brave-otter-output.tar.gz");
+  assert.deepEqual(fetched, [['hello', 'brave-otter', 'output']]);
+});
+
+test('a HEAD of a folder is no route, and records no fetch; nor is there one for the whole output', async () => {
+  const before = fetched.length;
+  const head = await app.inject({ method: 'HEAD', url: '/api/runners/hello/runs/brave-otter/output/output', headers: as(AGENT_TOKEN) });
+  assert.equal(head.statusCode, 404);
+  assert.equal(fetched.length, before);
+  const whole = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/output', headers: as(AGENT_TOKEN) });
+  assert.equal(whole.statusCode, 404);
+  assert.equal(whole.json().error, 'ROUTE_NOT_FOUND');
 });
 
 const stat = (state, figures = null) => ({

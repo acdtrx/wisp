@@ -24,7 +24,7 @@ import WorkloadBody from '../shared/WorkloadBody.jsx';
 import WorkloadGone from '../shared/WorkloadGone.jsx';
 import WorkloadHeader, { HeaderName, HeaderPill, HeaderTabs } from '../shared/WorkloadHeader.jsx';
 import {
-  DownloadOutputLink, RunFoldersGroup, RunNetworkGroup, RunRunGroup, RunStartedFromGroup, RunUsageGroup, runHasOutput,
+  RunFoldersGroup, RunNetworkGroup, RunRunGroup, RunStartedFromGroup, RunUsageGroup,
 } from './RunGroups.jsx';
 import { runIsOn, runLength, runStateText, runStateTone } from './runText.js';
 
@@ -63,7 +63,7 @@ function RunFigures({ run, Form }) {
 
 /**
  * A run's page (docs/specs/UI-RUNNER.md, A run's page): the header with its runner, its
- * name, label and state, and Stop, Download output and Kill; its figures; then its
+ * name, label and state, and Stop and Kill; its figures; then its
  * groups. The page follows the run through its record, read again on each change of
  * its runner, and through its stats stream while it is on. A run removed while the page
  * is open, or never there, is the gone page with a way back to its runner; a runner
@@ -135,7 +135,6 @@ export default function RunPage({ runner, name }) {
                 onClick={() => headerAction('stop', () => stopRun(runner, name), "Couldn't stop the run")}
               />
             )}
-            {run && !on && runHasOutput(run) && <DownloadOutputLink run={run} size="lg" variant="neutral" />}
             <MoreMenu items={moreItems} />
           </>
         )}

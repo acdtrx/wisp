@@ -110,7 +110,7 @@ function FolderEditor({ config, name, send, onClose }) {
     >
       <p className="text-xs text-text-muted">{LATER_RUNS_NOTE}</p>
       {gone && <p className="text-xs text-status-stopped" role="status">{gone}</p>}
-      <FormField label="Name" htmlFor="runner-folder-name" hint={problems.name ?? 'What a start\u2019s input fills it by, and its name in the output.'}>
+      <FormField label="Name" htmlFor="runner-folder-name" hint={problems.name ?? 'What a start\u2019s input and a fetch of the output name it by.'}>
         <input
           id="runner-folder-name"
           type="text"
@@ -136,7 +136,7 @@ function FolderEditor({ config, name, send, onClose }) {
       </FormField>
       <FormCheckbox
         label="Keep it once the run ended"
-        hint="A kept folder is the run's output, fetched as one archive. One that is not kept is deleted with the run's container."
+        hint="A kept folder is part of the run's output, fetched as an archive or file by file. One that is not kept is deleted when the run ends."
         checked={form.keep}
         onChange={(e) => setField('keep', e.target.checked)}
       />

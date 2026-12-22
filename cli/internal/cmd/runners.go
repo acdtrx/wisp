@@ -123,6 +123,11 @@ type runnerDetail struct {
 }
 
 // runRecord is GET /api/runners/:name/runs/:run.
+type runFolder struct {
+	runnerFolder
+	FetchedAt *string `json:"fetchedAt"`
+}
+
 type runRecord struct {
 	Name     string  `json:"name"`
 	Runner   string  `json:"runner"`
@@ -142,7 +147,7 @@ type runRecord struct {
 	Command         []string          `json:"command"`
 	CPULimit        *float64          `json:"cpuLimit"`
 	MemoryLimitMiB  *float64          `json:"memoryLimitMiB"`
-	Folders         []runnerFolder    `json:"folders"`
+	Folders         []runFolder       `json:"folders"`
 	Env             map[string]string `json:"env"`
 	Input           []struct {
 		Name      string  `json:"name"`
@@ -160,8 +165,7 @@ type runRecord struct {
 		MemoryPeakBytes float64 `json:"memoryPeakBytes"`
 		OOMKills        int     `json:"oomKills"`
 	} `json:"usage"`
-	OutputFetchedAt *string `json:"outputFetchedAt"`
-	LogSizeBytes    float64 `json:"logSizeBytes"`
+	LogSizeBytes float64 `json:"logSizeBytes"`
 }
 
 func runRunnersShow(ctx context.Context, c *call) error {
@@ -282,11 +286,34 @@ func printFolders(c *call, folders []runnerFolder) {
 	}
 	t := newTable(w, "  NAME", "PATH", "KEPT")
 	for _, f := range folders {
-		kept := "no: deleted when the run ends"
-		if f.Keep {
-			kept = "yes: the output"
+		t.row("  "+f.Name, f.ContainerPath, keptText(f))
+	}
+	t.flush()
+}
+
+// keptText is what a table says of a folder's keep.
+func keptText(f runnerFolder) string {
+	if f.Keep {
+		return "yes: the output"
+	}
+	return "no: deleted when the run ends"
+}
+
+func printRunFolders(c *call, r *runRecord) {
+	w := c.env.Stdout
+	if len(r.Folders) == 0 {
+		fmt.Fprintln(w, "  none")
+		return
+	}
+	t := newTable(w, "  NAME", "PATH", "KEPT", "LAST FETCHED")
+	for _, f := range r.Folders {
+		fetched := "-"
+		if f.FetchedAt != nil {
+			fetched = timeText(*f.FetchedAt)
+		} else if f.Keep {
+			fetched = "never"
 		}
-		t.row("  "+f.Name, f.ContainerPath, kept)
+		t.row("  "+f.Name, f.ContainerPath, keptText(f.runnerFolder), fetched)
 	}
 	t.flush()
 }
@@ -341,9 +368,6 @@ func printRun(c *call, r *runRecord) {
 		l.line("Usage", fmt.Sprintf("%.1f s of CPU, %s of memory at most, %d killed for memory",
 			r.Usage.CPUSeconds, bytesText(r.Usage.MemoryPeakBytes), r.Usage.OOMKills))
 	}
-	if r.OutputFetchedAt != nil {
-		l.line("Output fetched", timeText(*r.OutputFetchedAt))
-	}
 	l.line("Log", bytesText(r.LogSizeBytes))
 	l.flush()
 
@@ -371,7 +395,7 @@ func printRun(c *call, r *runRecord) {
 		t.flush()
 	}
 	fmt.Fprintln(w, "\nFolders:")
-	printFolders(c, r.Folders)
+	printRunFolders(c, r)
 }
 
 // The settings flags of `runners create` and `runners set` (docs/specs/CLI.md,
@@ -799,16 +823,16 @@ func runRunnersLogs(ctx context.Context, c *call) error {
 }
 
 func runRunnersOutput(ctx context.Context, c *call) error {
-	runner, run := c.args[0], c.args[1]
+	runner, run, folder := c.args[0], c.args[1], c.args[2]
 	to, ok := c.values["to"]
 	if !ok {
-		to = runner + "-" + run + ".tar.gz"
+		to = runner + "-" + run + "-" + folder + ".tar.gz"
 	}
 	client, err := c.client()
 	if err != nil {
 		return err
 	}
-	path := runnerPath(runner, "runs", run, "output")
+	path := runnerPath(runner, "runs", run, "output", folder)
 	if to == "-" {
 		_, err := client.Download(ctx, path, c.env.Stdout)
 		return err
@@ -841,7 +865,7 @@ func runRunnersOutput(ctx context.Context, c *call) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	fmt.Fprintf(c.env.Stdout, "Saved the output of %s to %s (%s).\n", run, to, bytesText(float64(n)))
+	fmt.Fprintf(c.env.Stdout, "Saved %s of %s to %s (%s).\n", folder, run, to, bytesText(float64(n)))
 	return nil
 }
 

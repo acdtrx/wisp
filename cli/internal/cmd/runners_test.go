@@ -24,9 +24,9 @@ const helloRunner = `{"name":"hello","image":"docker.io/library/busybox:latest",
 func runRecordJSON(outcome string, exitCode string) string {
 	return `{"name":"brave-otter","runner":"hello","label":"x","state":"ended","outcome":"` + outcome + `","exitCode":` + exitCode + `,"error":null,
 "startedAt":"2026-12-21T10:01:00.000Z","endedAt":"2026-12-21T10:01:01.000Z","stopRequestedAt":null,"image":"docker.io/library/busybox:latest",
-"imageDigest":"sha256:abc","command":null,"cpuLimit":null,"memoryLimitMiB":null,"folders":[],"env":{"A":"b"},"input":[{"name":"seed","sizeBytes":2048},{"name":"spec","sizeBytes":12}],
+"imageDigest":"sha256:abc","command":null,"cpuLimit":null,"memoryLimitMiB":null,"folders":[{"name":"output","containerPath":"/output","keep":true,"fetchedAt":null},{"name":"spec","containerPath":"/spec","keep":false,"fetchedAt":null}],"env":{"A":"b"},"input":[{"name":"seed","sizeBytes":2048},{"name":"spec","sizeBytes":12}],
 "network":{"interface":"br0","mac":"0a:00:00:00:00:01","ip":"10.0.0.5","ip6":null},"mdnsHostname":null,
-"usage":{"cpuSeconds":0.01,"memoryPeakBytes":1048576,"oomKills":0},"outputFetchedAt":null,"logSizeBytes":3}`
+"usage":{"cpuSeconds":0.01,"memoryPeakBytes":1048576,"oomKills":0},"logSizeBytes":3}`
 }
 
 func TestRunnersCreateSendsOneJobAndPrintsTheRunner(t *testing.T) {
@@ -131,7 +131,7 @@ func TestRunnersShowAndLogs(t *testing.T) {
 		w.Write([]byte(strings.ReplaceAll(runRecordJSON("exited", "3"), "\n", "")))
 	}
 	r.do("runners", "show", "hello", "brave-otter").wantCode(0)
-	for _, want := range []string{"Exit code", "3", "sha256:abc", "10.0.0.5", "A=b", "1.0 MiB", "seed", "2.0 KiB"} {
+	for _, want := range []string{"Exit code", "3", "sha256:abc", "10.0.0.5", "A=b", "1.0 MiB", "seed", "2.0 KiB", "LAST FETCHED", "never"} {
 		if !strings.Contains(r.stdout.String(), want) {
 			t.Errorf("the run lacks %q:\n%s", want, r.stdout.String())
 		}
@@ -276,31 +276,37 @@ func TestAWrongRunInputExits2AndSendsNothing(t *testing.T) {
 
 func TestRunnersOutputSavesTheArchiveOrWritesItToStandardOutput(t *testing.T) {
 	a, r := newAgentWisp(t)
-	a.routes["GET /api/runners/build/runs/brave-otter/output"] = func(w http.ResponseWriter, _ *http.Request) {
+	a.routes["GET /api/runners/build/runs/brave-otter/output/output"] = func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/gzip")
 		w.Write([]byte("ARCHIVE"))
 	}
-	a.routes["GET /api/runners/build/runs/eager-fox/output"] = func(w http.ResponseWriter, _ *http.Request) {
+	a.routes["GET /api/runners/build/runs/eager-fox/output/output"] = func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, 409, "RUNNER_RUN_STILL_ON", "Run eager-fox has not ended")
 	}
 	dir := t.TempDir()
 	to := filepath.Join(dir, "out.tar.gz")
-	r.do("runners", "output", "build", "brave-otter", "--to", to).wantCode(0)
+	r.do("runners", "output", "build", "brave-otter", "output", "--to", to).wantCode(0)
 	if got, _ := os.ReadFile(to); string(got) != "ARCHIVE" {
 		t.Fatalf("saved %q", got)
 	}
-	r.do("runners", "output", "build", "brave-otter", "--to", "-").wantCode(0)
+	r.do("runners", "output", "build", "brave-otter", "output", "--to", "-").wantCode(0)
 	if r.stdout.String() != "ARCHIVE" {
 		t.Fatalf("stdout %q", r.stdout.String())
 	}
 	other := filepath.Join(dir, "still-on.tar.gz")
-	r.do("runners", "output", "build", "eager-fox", "--to", other).wantCode(1)
+	r.do("runners", "output", "build", "eager-fox", "output", "--to", other).wantCode(1)
 	if !strings.Contains(r.stderr.String(), "RUNNER_RUN_STILL_ON") {
 		t.Errorf("stderr %q", r.stderr.String())
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Errorf("a refused fetch left a file: %v", entries)
 	}
+	t.Chdir(dir)
+	r.do("runners", "output", "build", "brave-otter", "output").wantCode(0)
+	if got, _ := os.ReadFile("build-brave-otter-output.tar.gz"); string(got) != "ARCHIVE" {
+		t.Errorf("saved %q under the folder's own name", got)
+	}
+	r.do("runners", "output", "build", "brave-otter").wantCode(2)
 }
 
 func TestAFollowLostBeforeTheEndFollowsAgainFromWhereItWas(t *testing.T) {

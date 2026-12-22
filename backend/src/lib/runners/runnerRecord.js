@@ -138,7 +138,7 @@ export function runEnv(runnerEnv = {}, startEnv = {}) {
 
 /**
  * A run as its runner's detail lists it (API-RUNNERS.md, GET /api/runners/:name):
- * what the Runs table shows, `hasOutput` when its record has a kept folder.
+ * what the Runs table shows.
  * @param {object} run - run.json
  */
 export function runListItem(run) {
@@ -152,6 +152,5 @@ export function runListItem(run) {
     endedAt: run.endedAt ?? null,
     stopRequestedAt: run.stopRequestedAt ?? null,
     ip: run.network?.ip ?? null,
-    hasOutput: (run.folders ?? []).some((f) => f.keep === true),
   };
 }

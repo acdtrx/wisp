@@ -6,7 +6,7 @@
  */
 import {
   INPUT_MAX_PARTS, listRunners, getRunnerDetail, getRunDetail,
-  readRunLogHistory, followRunLog, runLogReadStream, openRunOutput, sampleRunStats,
+  readRunLogHistory, followRunLog, runLogReadStream, openRunFolder, sampleRunStats,
 } from '../lib/runners/index.js';
 import { createAppError } from '../lib/appErrors.js';
 import { stageFieldsThenFiles } from '../lib/multipartUpload.js';
@@ -32,6 +32,14 @@ const runParams = {
   type: 'object',
   required: ['name', 'run'],
   properties: { name: runnerNameSchema, run: runNameSchema },
+  additionalProperties: false,
+};
+
+/** The folder is any text: a name none of the run's has is answered as one it does not have. */
+const outputParams = {
+  type: 'object',
+  required: ['name', 'run', 'folder'],
+  properties: { ...runParams.properties, folder: { type: 'string' } },
   additionalProperties: false,
 };
 
@@ -209,7 +217,7 @@ const runnerDetailSchema = {
       items: {
         type: 'object',
         properties: {
-          ...lastRunSchema.properties, stopRequestedAt: nullableString, ip: nullableString, hasOutput: { type: 'boolean' },
+          ...lastRunSchema.properties, stopRequestedAt: nullableString, ip: nullableString,
         },
         additionalProperties: false,
       },
@@ -242,7 +250,10 @@ const runRecordSchema = {
     cpuLimit: { type: ['number', 'null'] },
     memoryLimitMiB: nullableInteger,
     stopGraceSeconds: { type: 'integer' },
-    folders: { type: 'array', items: folderSchema },
+    folders: {
+      type: 'array',
+      items: { ...folderSchema, properties: { ...folderSchema.properties, fetchedAt: nullableString } },
+    },
     env: startEnvSchema,
     input: {
       type: 'array',
@@ -264,7 +275,6 @@ const runRecordSchema = {
       properties: { cpuSeconds: { type: 'number' }, memoryPeakBytes: { type: 'integer' }, oomKills: { type: 'integer' } },
       additionalProperties: false,
     },
-    outputFetchedAt: nullableString,
     logSizeBytes: { type: 'integer' },
   },
   additionalProperties: false,
@@ -470,18 +480,20 @@ export default async function runnerRoutes(fastify) {
     },
   });
 
-  // Made as it is sent; outputFetchedAt is set once all of it was.
-  fastify.get('/runners/:name/runs/:run/output', {
+  // Made as it is sent; the folder's fetchedAt is set once all of it was. No
+  // HEAD: it would send nothing, and count as a fetch.
+  fastify.get('/runners/:name/runs/:run/output/:folder', {
     config: { auth: 'agent', answers: 'download' },
-    schema: { params: runParams },
+    exposeHeadRoute: false,
+    schema: { params: outputParams },
     handler: async (request, reply) => {
-      const { name, run } = request.params;
-      const { stream, markFetched } = await openRunOutput(name, run);
+      const { name, run, folder } = request.params;
+      const { stream, markFetched } = await openRunFolder(name, run, folder);
       reply.raw.once('finish', () => {
-        markFetched().catch((err) => request.log.warn({ err: err?.message || err, runner: name, run }, '[runners] recording that the output was fetched failed'));
+        markFetched().catch((err) => request.log.warn({ err: err?.message || err, runner: name, run, folder }, '[runners] recording that a folder was fetched failed'));
       });
-      stream.once('error', (err) => request.log.warn({ err: err?.message || err, runner: name, run }, '[runners] sending the output failed'));
-      const filename = encodeURIComponent(`${name}-${run}.tar.gz`);
+      stream.once('error', (err) => request.log.warn({ err: err?.message || err, runner: name, run, folder }, '[runners] sending a folder failed'));
+      const filename = encodeURIComponent(`${name}-${run}-${folder}.tar.gz`);
       reply
         .header('Content-Type', 'application/gzip')
         .header('Content-Disposition', `attachment; filename*=UTF-8''${filename}`);

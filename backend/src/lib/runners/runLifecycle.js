@@ -166,13 +166,12 @@ function newRunRecord(runner, name, { label, env, input }) {
     cpuLimit: runner.cpuLimit ?? null,
     memoryLimitMiB: runner.memoryLimitMiB ?? null,
     stopGraceSeconds: runner.stopGraceSeconds,
-    folders: (runner.folders ?? []).map((f) => ({ name: f.name, containerPath: f.containerPath, keep: f.keep === true })),
+    folders: (runner.folders ?? []).map((f) => ({ name: f.name, containerPath: f.containerPath, keep: f.keep === true, fetchedAt: null })),
     env: env ?? {},
     input: input?.parts ?? [],
     network: { interface: runner.network?.interface ?? null, mac: null, ip: null, ip6: null },
     mdnsHostname: null,
     usage: null,
-    outputFetchedAt: null,
   };
 }
 

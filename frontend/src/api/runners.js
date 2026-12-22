@@ -66,8 +66,8 @@ export async function killRun(name, run) {
 /** The run's live figures, a scoped stream that ends with the run. */
 export const runStatsUrl = (name, run, intervalMs) => `${runPath(name, run)}/stats?intervalMs=${intervalMs}`;
 
-/** The output, the kept folders as one `.tar.gz`, as a download. */
-export const runOutputUrl = (name, run) => `${runPath(name, run)}/output`;
+/** A kept folder of an ended run, as a download named `<runner>-<run>-<folder>.tar.gz`. */
+export const runFolderUrl = (name, run, folder) => `${runPath(name, run)}/output/${encodeURIComponent(folder)}`;
 
 /** The run's log, a scoped stream that ends with the run. */
 export const runLogsUrl = (name, run) => `${runPath(name, run)}/logs`;

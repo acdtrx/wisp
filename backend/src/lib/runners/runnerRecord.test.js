@@ -70,8 +70,6 @@ test('a run as its runner lists it: a stop asked, its address, and whether it ha
   assert.deepEqual(runListItem(run), {
     name: 'brave-otter', label: 'build', state: 'running', outcome: null, exitCode: null,
     startedAt: '2026-12-21T10:00:00.000Z', endedAt: null, stopRequestedAt: '2026-12-21T10:01:00.000Z',
-    ip: '10.0.0.5', hasOutput: true,
+    ip: '10.0.0.5',
   });
-  assert.equal(runListItem({ ...run, folders: [{ name: 'spec', containerPath: '/spec', keep: false }] }).hasOutput, false);
-  assert.equal(runListItem({ ...run, folders: [] }).hasOutput, false);
 });

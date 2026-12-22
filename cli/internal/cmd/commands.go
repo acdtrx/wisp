@@ -537,16 +537,17 @@ func commandTable() []*command {
 			run:     runRunnersStop,
 		},
 		{
-			Path: "runners output", Usage: "<name> <run>", MinArgs: 2, MaxArgs: 2,
-			Summary: "Save a run's output",
-			About: "Saves the output of a run that has ended, its kept folders each under its name, as\n" +
-				"<runner>-<run>.tar.gz in the current folder, or as the file --to names; --to - writes it\n" +
-				"to standard output. The archive is the shape --input takes, so an output can start\n" +
-				"another run. The Wisp records when it was fetched, and keeps it until the run is removed.",
+			Path: "runners output", Usage: "<name> <run> <folder>", MinArgs: 3, MaxArgs: 3,
+			Summary: "Save a kept folder of a run",
+			About: "Saves one kept folder of a run that has ended, as <runner>-<run>-<folder>.tar.gz in the\n" +
+				"current folder, or as the file --to names; --to - writes it to standard output. The\n" +
+				"archive holds the folder's content, which \"runners run --folder\" takes, so it can start\n" +
+				"another run. The Wisp records when the folder was fetched, and keeps it until the run is\n" +
+				"removed.",
 			Flags: []flagDef{
 				{Name: "to", Value: "<file>", Usage: "Where to save it, or - for standard output."},
 			},
-			Example: "wisp runners output build brave-otter\nwisp runners output build brave-otter --to - | tar tz",
+			Example: "wisp runners output build brave-otter output\nwisp runners output build brave-otter output --to - | tar tz",
 			run:     runRunnersOutput,
 		},
 		{

@@ -19,7 +19,7 @@ import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
 
 import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
-import { openRunOutput } from './runOutput.js';
+import { openRunFolder } from './runOutput.js';
 import { makeRunDir, makeRunnerDir, runFolderPath, setRunnersRoot, writeRun, writeRunner, readRun } from './runnerStore.js';
 import { readTar, tarEnd, tarHeader, tarPadding } from './tarArchive.js';
 
@@ -327,7 +327,9 @@ test('an archive the system\'s tar makes, long names and all, is read and unpack
   assert.equal(readlinkSync(at('spec/again')), 'run.json');
 });
 
-test('an output is the kept folders, read back as sent, and the system\'s tar lists it; it records the fetch', async () => {
+const KEPT = { name: 'output', containerPath: '/output', keep: true };
+
+test('a kept folder is fetched as its content, a fetch of it recorded for it alone', async () => {
   setRunnersRoot(path.join(dir, 'runners'));
   await makeRunnerDir('r');
   await writeRunner('r', { name: 'r', folders: FOLDERS });
@@ -342,19 +344,31 @@ test('an output is the kept folders, read back as sent, and the system\'s tar li
   symlinkSync('/etc/shadow', path.join(out, 'link'));
   const big = Buffer.alloc(700_000, 7);
   writeFileSync(path.join(out, `${'x'.repeat(120)}.bin`), big);
-  const record = { name: 'brave-otter', state: 'running', folders: FOLDERS, outputFetchedAt: null };
+  const record = { name: 'brave-otter', state: 'running', folders: [{ ...KEPT, fetchedAt: null }, { name: 'spec', keep: false, fetchedAt: null }, { name: 'record', keep: true, fetchedAt: null }] };
   await writeRun('r', 'brave-otter', record);
-  await assert.rejects(openRunOutput('r', 'brave-otter'), { code: 'RUNNER_RUN_STILL_ON' });
+  await assert.rejects(openRunFolder('r', 'brave-otter', 'output'), { code: 'RUNNER_RUN_STILL_ON' });
   await writeRun('r', 'brave-otter', { ...record, state: 'ended' });
 
-  const { stream, markFetched } = await openRunOutput('r', 'brave-otter');
+  for (const folder of ['spec', 'other', '..', '']) {
+    await assert.rejects(openRunFolder('r', 'brave-otter', folder), { code: 'RUNNER_OUTPUT_NOT_FOUND' }, folder);
+  }
+  const { stream, markFetched } = await openRunFolder('r', 'brave-otter', 'output');
   const file = path.join(scratch(), 'out.tar.gz');
   await pipeline(stream, createWriteStream(file));
   await markFetched();
-  assert.ok((await readRun('r', 'brave-otter')).outputFetchedAt);
+  const [output, spec, other] = (await readRun('r', 'brave-otter')).folders;
+  assert.ok(output.fetchedAt);
+  assert.deepEqual([spec.fetchedAt, other.fetchedAt], [null, null]);
 
   const listed = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).trim().split('\n').sort();
-  assert.deepEqual(listed, ['output/', 'output/empty/', 'output/link', 'output/tool', `output/${'x'.repeat(120)}.bin`].sort());
+  assert.deepEqual(listed, ['empty/', 'link', 'tool', `${'x'.repeat(120)}.bin`].sort());
+
+  const at = await unpacked(parts(['spec', file]));
+  assert.equal(modeOf(at('spec/tool')), 0o751);
+  assert.equal(Math.floor(lstatSync(at('spec/tool')).mtimeMs / 1000), 1_650_000_000);
+  assert.equal(readlinkSync(at('spec/link')), '/etc/shadow');
+  assert.deepEqual(readdirSync(at('spec/empty')), []);
+  assert.deepEqual(readFileSync(at('spec', `${'x'.repeat(120)}.bin`)), big);
 });
 
 test('the reader takes pax sizes and paths, GNU long names, and a global header', async () => {
@@ -390,15 +404,16 @@ test('the reader takes pax sizes and paths, GNU long names, and a global header'
   assert.deepEqual(entries.map((e) => [e.path, e.mtime]), [['spec/from-pax', 1234.5], ['spec/from-gnu-long-name', 1]]);
 });
 
-test('an output with no kept folder is an empty archive', async () => {
+test('a kept folder that was never made, and an empty one, are each an empty archive a start takes', async () => {
   await makeRunDir('r', 'quiet-heron');
-  await writeRun('r', 'quiet-heron', { name: 'quiet-heron', state: 'ended', folders: [], outputFetchedAt: null });
-  const chunks = [];
-  const { stream } = await openRunOutput('r', 'quiet-heron');
-  for await (const c of stream) chunks.push(c);
-  const entries = [];
-  for await (const ev of readTar(Readable.from([gunzipSync(Buffer.concat(chunks))]))) entries.push(ev);
-  assert.deepEqual(entries, []);
+  await writeRun('r', 'quiet-heron', { name: 'quiet-heron', state: 'ended', folders: [KEPT] });
+  for (const made of [false, true]) {
+    if (made) mkdirSync(runFolderPath('r', 'quiet-heron', 'output'), { recursive: true });
+    const file = path.join(scratch(), 'empty.tar.gz');
+    await pipeline((await openRunFolder('r', 'quiet-heron', 'output')).stream, createWriteStream(file));
+    const at = await unpacked(parts(['spec', file]));
+    assert.deepEqual(readdirSync(at('spec')), []);
+  }
 });
 
 test('an output holds a file and a folder of mode 000 whole, each with the mode the run left, and leaves their modes as they were', async () => {
@@ -409,12 +424,12 @@ test('an output holds a file and a folder of mode 000 whole, each with the mode 
   writeFileSync(path.join(out, 'unreadable'), 'kept too');
   chmodSync(path.join(out, 'unreadable'), 0o000);
   chmodSync(path.join(out, 'closed'), 0o000);
-  await writeRun('r', 'shut-door', { name: 'shut-door', state: 'ended', folders: FOLDERS, outputFetchedAt: null });
+  await writeRun('r', 'shut-door', { name: 'shut-door', state: 'ended', folders: [KEPT] });
   try {
     // Two fetches at once: each sees the modes as the run left them.
     const fetchOutput = async () => {
       const chunks = [];
-      const { stream } = await openRunOutput('r', 'shut-door');
+      const { stream } = await openRunFolder('r', 'shut-door', 'output');
       for await (const c of stream) chunks.push(c);
       const entries = new Map();
       let current = null;
@@ -430,11 +445,11 @@ test('an output holds a file and a folder of mode 000 whole, each with the mode 
     };
     const [a, b] = await Promise.all([fetchOutput(), fetchOutput()]);
     for (const entries of [a, b]) {
-      assert.equal(entries.get('output/unreadable').mode, 0);
-      assert.equal(entries.get('output/unreadable').data, 'kept too');
-      assert.equal(entries.get('output/closed').mode, 0);
-      assert.equal(entries.get('output/closed').kind, 'directory');
-      assert.equal(entries.get('output/closed/inside').data, 'kept inside');
+      assert.equal(entries.get('unreadable').mode, 0);
+      assert.equal(entries.get('unreadable').data, 'kept too');
+      assert.equal(entries.get('closed').mode, 0);
+      assert.equal(entries.get('closed').kind, 'directory');
+      assert.equal(entries.get('closed/inside').data, 'kept inside');
     }
     assert.equal(lstatSync(path.join(out, 'unreadable')).mode & 0o7777, 0);
     assert.equal(lstatSync(path.join(out, 'closed')).mode & 0o7777, 0);
