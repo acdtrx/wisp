@@ -292,7 +292,7 @@ Each code a client can receive, with its status.
 | `CONTAINER_MOUNT_SOURCE_WRONG_TYPE` | 422 | The mount's host source is not the expected file or directory |
 | `CONTAINER_MOUNT_SOURCE_UNSAFE` | 422 | The mount's host source resolves outside its storage |
 | `RUNNER_INPUT_INVALID` | 422 | A part of the input sent for a folder is not a `.tar.gz` that can be read; the detail names the part |
-| `RUNNER_INPUT_UNSAFE` | 422 | A part of the input has a path, or holds an entry, that is absolute, leaves its folder or passes through a symbolic link the input makes, a path that is a folder at one place of the input and a file or a link at another, a file or a link where the image's working directory has to be (this one in the run's record, the run `failed`), an entry of a kind that is not allowed, or a path or link target over 4096 bytes or with a segment over 255; the detail names the part, and the entry |
+| `RUNNER_INPUT_UNSAFE` | 422 | A part of the input has a path, or holds an entry, that is absolute, leaves its folder or passes through a symbolic link the input makes, a path that is a folder at one place of the input and a file or a link at another, a file or a link where the image's working directory has to be (this one in the run's record, the run `failed`), an entry of a kind that is not allowed, or a path or link target over 4096 bytes or with a segment over 255; the detail names the part, and the entry, or the path where the working directory has to be |
 | `RUNNER_INPUT_FOLDER_UNKNOWN` | 422 | A part of the input is named for none of the runner's folders; the detail names the part |
 | `CONTAINER_MOUNT_FILE_TOO_LARGE` | 422 | The mount file exceeds the content cap |
 | `CONTAINER_MOUNT_FILE_NOT_UTF8` | 422 | The mount file is not UTF-8 text |
