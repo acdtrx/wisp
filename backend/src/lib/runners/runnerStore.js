@@ -11,7 +11,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { chmod, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { join } from 'node:path';
 
 import { writeJsonAtomic } from '../base/index.js';
 import { createAppError } from '../appErrors.js';
@@ -233,39 +233,31 @@ export async function listRuns(runner) {
 }
 
 /**
- * Remove a directory and all it holds. A run's process may have left a
- * folder it cannot be descended into (mode 0): every file is the deploy
- * user's, so such a folder is opened (u+rwx) and the removal tried again.
+ * Remove a directory of Wisp's and all it holds. A run's process may have
+ * left folders nothing can be removed from (mode 000, read-only), so those
+ * are opened (u+rwx) first. Not after a refusal: `rm` goes on removing the
+ * rest of the tree once it has rejected.
  */
 export async function removeTree(path) {
-  for (let attempt = 0; attempt < 64; attempt++) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch (err) {
-      if (err.code !== 'EACCES' && err.code !== 'EPERM') throw err;
-      if (!err.path || err.path === path) throw err;
-      await openUp(err.path, path);
-    }
-  }
+  await openFolders(path);
   await rm(path, { recursive: true, force: true });
 }
 
 /**
- * Give the owner rwx on `failed`'s folder and each folder above it, up to
- * `top`: only on a real folder inside `top`, never through a symbolic link,
- * which chmod would follow to whatever it names.
+ * Give the owner rwx on `dir` and every folder under it that lacks it, never
+ * through a symbolic link; what is gone meanwhile is passed over. A folder
+ * that has it is left alone: it can be root's, whose mode Wisp cannot change.
  */
-async function openUp(failed, top) {
-  let dir = failed;
-  for (;;) {
-    const rel = relative(top, dir);
-    if (rel.startsWith('..') || isAbsolute(rel)) return;
-    const st = await lstat(dir).catch(() => null /* gone: the parent's mode is what matters */);
-    if (st?.isDirectory()) {
-      await chmod(dir, 0o700).catch(() => { /* gone meanwhile: the parent's mode is what matters */ });
-    }
-    if (rel === '') return;
-    dir = dirname(dir);
+async function openFolders(dir) {
+  let entries;
+  try {
+    if (((await lstat(dir)).mode & 0o700) !== 0o700) await chmod(dir, 0o700);
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory()) await openFolders(join(dir, entry.name));
   }
 }

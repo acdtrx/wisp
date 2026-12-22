@@ -5,9 +5,11 @@
  * modes, links, empty folders — with archives made by Wisp's writer, by hand,
  * and by the system's tar.
  */
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fsPromises from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import {
   chmodSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
@@ -23,7 +25,7 @@ import { createWriteStream } from 'node:fs';
 import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
 import { openRunFile, openRunFolder } from './runOutput.js';
 import {
-  makeInputStagingDir, makeRunDir, makeRunnerDir, readRun, removeInputLeftovers, runFolderPath, runnerDir, setRunnersRoot, writeRun, writeRunner,
+  makeInputStagingDir, makeRunDir, makeRunnerDir, readRun, removeInputLeftovers, removeTree, runDir, runFolderPath, runnerDir, setRunnersRoot, writeRun, writeRunner,
 } from './runnerStore.js';
 import { readTar, tarEnd, tarHeader, tarPadding } from './tarArchive.js';
 
@@ -505,10 +507,63 @@ test('removing a run\'s tree opens up its closed folders, and never changes the 
   symlinkSync(outside, path.join(out, 'closed', 'deeper', 'to-outside'));
   chmodSync(path.join(out, 'closed', 'deeper'), 0o500);
   chmodSync(path.join(out, 'closed'), 0o000);
-  const { removeTree, runDir } = await import('./runnerStore.js');
   await removeTree(runDir('r', 'link-trap'));
   assert.equal(existsSync(runDir('r', 'link-trap')), false);
   assert.equal(lstatSync(outside).mode & 0o7777, 0o755, 'the folder the link names is not touched');
+});
+
+test('a tree is removed whatever modes the run left: hundreds of read-only folders, a closed one in a closed one, its own top closed', async () => {
+  const top = path.join(scratch(), 'left');
+  mkdirSync(path.join(top, 'closed', 'deeper'), { recursive: true });
+  writeFileSync(path.join(top, 'closed', 'deeper', 'file'), 'x', { mode: 0o000 });
+  for (let i = 0; i < 300; i++) {
+    const d = path.join(top, `module-${i}`);
+    mkdirSync(d);
+    writeFileSync(path.join(d, 'file'), 'x', { mode: 0o444 });
+    chmodSync(d, 0o555);
+  }
+  chmodSync(path.join(top, 'closed', 'deeper'), 0o000);
+  chmodSync(path.join(top, 'closed'), 0o000);
+  chmodSync(top, 0o000);
+  await removeTree(top);
+  assert.equal(existsSync(top), false);
+});
+
+test('a tree with one closed folder among many is removed every time, by two removals at once too, and one that is gone is no error', async () => {
+  for (let round = 0; round < 10; round++) {
+    const top = path.join(scratch(), 'left');
+    for (let i = 0; i < 200; i++) {
+      mkdirSync(path.join(top, `d${i}`), { recursive: true });
+      writeFileSync(path.join(top, `d${i}`, 'file'), 'x');
+    }
+    chmodSync(path.join(top, 'd0'), 0o000);
+    await (round % 2 ? removeTree(top) : Promise.all([removeTree(top), removeTree(top)]));
+    assert.equal(existsSync(top), false);
+    await removeTree(top);
+  }
+});
+
+test('a tree is removed with a folder in it whose mode cannot be changed and need not be: one runc made as root', async () => {
+  const top = path.join(scratch(), 'left');
+  const roots = path.join(top, 'roots');
+  mkdirSync(roots, { recursive: true });
+  mkdirSync(path.join(top, 'closed'));
+  writeFileSync(path.join(top, 'closed', 'file'), 'x');
+  chmodSync(path.join(top, 'closed'), 0o000);
+  const chmod = fsPromises.chmod;
+  const refusing = mock.method(fsPromises, 'chmod', async (target, mode) => {
+    if (target === roots) throw Object.assign(new Error('EPERM: operation not permitted, chmod'), { code: 'EPERM' });
+    return chmod(target, mode);
+  });
+  syncBuiltinESMExports();
+  try {
+    await removeTree(top);
+    assert.ok(refusing.mock.callCount() > 0, 'the closed folder was opened through the stand-in');
+  } finally {
+    refusing.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(existsSync(top), false);
 });
 
 test('one file of a kept folder is fetched by its path; what is no file there is not found', async () => {
