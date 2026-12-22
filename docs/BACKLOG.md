@@ -319,6 +319,16 @@ these folders itself, as the deploy user, the mount points inside another folder
 image's `WORKDIR`, following no link the input sent, so that runc has nothing to make.
 A run already on disk with such a folder needs `sudo rm`.
 
+**A change made while the events stream opens is not sent on it.** `GET /api/events`
+gathers and sends every topic's first frame, and only then subscribes to the changes
+(`backend/src/routes/events.js`): a list that changes in between (45 to 80 ms on
+`wisp.local`) stays stale on that stream until its next change. Subscribing before the
+first gather closes it; `latestGatherSender` already lets the newer gather win. Found by
+reading, while looking for why a deleted runner stayed in the side bar until a refresh
+(2026-12-22, v3.1.0-beta.1): that delete came 11 s after the stream opened, ended in
+87 ms with no error and left nothing on disk, so this gap does not explain it, and
+nothing else was found. **Revisit trigger:** the side bar misses a change again.
+
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
 interactive session: start a run with a project folder, open a shell in it. Left as a
