@@ -8,13 +8,15 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+  chmodSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Readable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
 
@@ -243,6 +245,37 @@ test('a read-only folder of one part takes what a later part puts in it, and end
 test('a file over a folder is not refused by the check, and fails the unpack naming the part', async () => {
   const list = parts(['spec', archive([{ path: 'a/', kind: 'directory' }])], ['spec', archive([{ path: 'a', content: 'x' }])]);
   await assert.rejects(unpacked(list), (err) => err.code === 'INTERNAL_ERROR' && /The part "spec" could not be unpacked: "a" is a folder/.test(err.message));
+});
+
+/** Whether this process holds `file` open. */
+function isOpen(file) {
+  const { dev, ino } = lstatSync(file);
+  for (let fd = 0; fd < 1024; fd++) {
+    try {
+      const st = fstatSync(fd);
+      if (st.ino === ino && st.dev === dev) return true;
+    } catch { /* no such descriptor */ }
+  }
+  return false;
+}
+
+/** Wait for what a destroyed stream or an abort does a moment later. */
+async function eventually(holds, message) {
+  for (let i = 0; i < 100 && !(await holds()); i++) await sleep(20);
+  assert.ok(await holds(), message);
+}
+
+test('an archive the check refuses, and one whose unpack fails, are not left open', async () => {
+  // Random, so that it stays large gzipped: most of it is unread when the reader stops.
+  const big = { path: 'big', content: randomBytes(4_000_000) };
+  const refused = archive([{ path: '../x' }, big]);
+  assert.equal((await refusal(parts(['spec', refused])))?.code, 'RUNNER_INPUT_UNSAFE');
+  await eventually(() => !isOpen(refused), 'the refused archive is still open');
+  const failing = archive([{ path: 'a/x', content: 'x' }, big]);
+  const root = scratch();
+  writeFileSync(path.join(root, 'a'), 'in the way');
+  await assert.rejects(unpackInput([{ name: 'spec', folder: 'spec', rel: null, file: failing }], () => root), /The part "spec" could not be unpacked/);
+  await eventually(() => !isOpen(failing), 'the archive whose unpack failed is still open');
 });
 
 test('an input that is gone when it is read is an error to its caller, never an uncaught one', async () => {

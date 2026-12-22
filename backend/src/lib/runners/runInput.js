@@ -13,6 +13,7 @@
 import { constants, createReadStream } from 'node:fs';
 import { chmod, lstat, lutimes, mkdir, open, rename, symlink, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 
 import { createAppError, isAppError, wrapAppError } from '../appErrors.js';
@@ -97,12 +98,14 @@ function isAppleDouble(raw) {
   return raw.split('/').some((seg) => seg.startsWith('._'));
 }
 
-/** The archive's tar events; the file's own errors (gone, unreadable) reach the reader, never go uncaught. */
+/**
+ * The archive's tar events. The file's own errors (gone, unreadable) reach
+ * the reader, and a reader that stops early closes the file.
+ */
 function readEvents(archivePath) {
-  const file = createReadStream(archivePath);
   const gunzip = createGunzip();
-  file.on('error', (err) => gunzip.destroy(err));
-  return readTar(file.pipe(gunzip));
+  pipeline(createReadStream(archivePath), gunzip, () => {});
+  return readTar(gunzip);
 }
 
 /**
