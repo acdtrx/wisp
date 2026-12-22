@@ -290,6 +290,13 @@ check shows an error in the dialog, and the run starts anyway: a retry makes a s
 run. Only an input of several GB takes that long to check. The fix that removes it: the
 server checks each archive as it arrives, not in a second read.
 
+**A runner's folder named like a property every JavaScript object has cannot be filled from
+an archive.** The multipart library refuses such a field name (`constructor`,
+`toString`, `valueOf`), so a start that sends the folder's archive answers 400
+`MALFORMED_MULTIPART`, while the runner's folder schema allows the name
+(`backend/src/routes/runners.js`, `folderSchema`). Single files still go in, as
+`constructor/<path>`. Refusing the names when a runner is saved would close it.
+
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
 interactive session: start a run with a project folder, open a shell in it. Left as a
