@@ -4,8 +4,11 @@
 
 ### New Features
 - **A run's files go in by folder and by file** — a start sends one `.tar.gz` for each folder it fills, holding that folder's content, and single files at a path in a folder, unpacked in the order sent, so a stored archive and a file made for the run go together. In the CLI, `--folder <name>=<folder, .tar.gz or ->` and `--file <folder>/<path>=<file or ->`; in the Run dialog, an archive and files for each folder.
-- **A run's output comes back by folder or by file** — `GET …/output/<folder>` answers one kept folder as the archive a start takes, `GET …/output/<folder>/<path>` one file as it is; `wisp runners output <name> <run> <folder>[/<path>]` saves either. A run's page has a Download for each kept folder and says when it was last fetched.
+- **A run's output comes back by folder or by file** — `GET …/output/<folder>` answers one kept folder as the archive a start takes, `GET …/output/<folder>/<path>` one file as it is; `wisp runners output <name> <run> <folder>[/<path>]` saves either. A run's page has a Download for each kept folder and says when it was last fetched. Any number of fetches of one run go on together: what the run left unreadable is made readable to its owner once, when the run ends (`000` becomes `400`, a folder `500`).
 - **The one archive for a whole input or output is gone** — with it the CLI's `--input`, the API's `GET …/output`, and Download on a run's row. A run with an input that v3.1.0-beta.1 recorded shows an error on its page; it leaves as newer runs replace it, or at once with `sudo rm -r /var/lib/wisp/runners/<runner>/runs/<run>`.
+
+### Bug Fixes
+- **A run that left many read-only folders is removed** — past 64 of them (a Go module cache), or with a folder of its own left at mode 000, the run stayed on disk when newer ones replaced it or its runner was deleted.
 
 ## 2026-12-21
 

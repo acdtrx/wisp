@@ -37,7 +37,7 @@ import { pickRunName } from './runnerNames.js';
 import { firstFreeMac, readMachineId, taskIdForMac } from './macPool.js';
 import { runEnv } from './runnerRecord.js';
 import {
-  listRunNames, makeRunDir, writeRun, updateRun, readRun, runDir, runLogPath, runFolderPath, removeTree,
+  listRunNames, makeRunDir, writeRun, updateRun, readRun, runDir, runLogPath, runFolderPath, removeTree, openForReading,
 } from './runnerStore.js';
 
 /** The labels of a run's containerd container: its runner, its run, and the bridge it is on. */
@@ -488,7 +488,8 @@ async function endRun(handle, { outcome, exitCode, endedAt }) {
 
 /**
  * What every end does last: the run's name withdrawn, its folders that are
- * not kept deleted, its address given back, its record ended.
+ * not kept deleted and what its kept ones hold made readable, its address
+ * given back, its record ended.
  */
 async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, error }) {
   handle.ending = true;
@@ -499,9 +500,9 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
   } catch (err) {
     log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] withdrawing a run\'s .local name failed');
   }
-  // The folders go before the record ends: a run seen ended holds only what it keeps.
+  // Before the record ends: a run seen ended holds only what it keeps, and all of that can be fetched.
   const record = await readRun(handle.runner, handle.run).catch(() => null /* the runner was deleted meanwhile */);
-  if (record) await removeUnkeptFolders(handle.runner, handle.run, record.folders);
+  if (record) await settleFolders(handle.runner, handle.run, record.folders);
   try {
     await updateRun(handle.runner, handle.run, (r) => {
       return {
@@ -527,12 +528,13 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
   announceRunner(handle.runner);
 }
 
-/** Delete the run's folders that are not kept; one that cannot be is logged. */
-async function removeUnkeptFolders(runner, run, folders = []) {
+/** Delete the run's folders that are not kept, and make what the kept ones hold readable; a folder that fails is logged. */
+async function settleFolders(runner, run, folders = []) {
   for (const f of folders) {
-    if (f.keep) continue;
-    await removeTree(runFolderPath(runner, run, f.name)).catch((err) => {
-      log().warn({ err: err?.message || err, runner, run, folder: f.name }, '[runners] deleting a folder that is not kept failed');
+    const dir = runFolderPath(runner, run, f.name);
+    await (f.keep ? openForReading(dir) : removeTree(dir)).catch((err) => {
+      const what = f.keep ? 'making a kept folder readable' : 'deleting a folder that is not kept';
+      log().warn({ err: err?.message || err, runner, run, folder: f.name }, `[runners] ${what} failed`);
     });
   }
 }

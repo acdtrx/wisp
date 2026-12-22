@@ -7,7 +7,7 @@
  */
 import { after, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -220,6 +220,51 @@ test('a run starts with the runner\'s settings, its name as hostname, and ends e
   assert.ok(existsSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output')));
 });
 
+test('however a run ends, what its kept folder holds is readable once its record says ended', async () => {
+  const folders = (run) => path.join(dir, 'runners', runner.name, 'runs', run, 'folders');
+  const leave = (run) => {
+    for (const f of ['spec', 'output']) {
+      mkdirSync(path.join(folders(run), f, 'closed'), { recursive: true });
+      writeFileSync(path.join(folders(run), f, 'closed', 'shut'), 'left', { mode: 0o000 });
+      chmodSync(path.join(folders(run), f, 'closed'), 0o000);
+    }
+  };
+  const opened = async (run, outcome) => {
+    const seen = [];
+    await until('ended', async () => (await recordOf(run)).state === 'ended');
+    seen.push((await recordOf(run)).outcome);
+    const closed = path.join(folders(run), 'output', 'closed');
+    seen.push(statSync(closed).mode & 0o7777, statSync(path.join(closed, 'shut')).mode & 0o7777, existsSync(path.join(folders(run), 'spec')));
+    assert.deepEqual(seen, [outcome, 0o500, 0o400, false]);
+    chmodSync(closed, 0o755); // so that the test's own files can be removed
+    await until('off', () => !lifecycle.isRunOn(runner.name, run));
+  };
+  const start = async () => {
+    const name = await lifecycle.createRun(runner, {});
+    const running = await until('running', stateIs(name, 'running'));
+    leave(name);
+    return [name, taskOf(running).opts.id];
+  };
+  const [exits, id] = await start();
+  exitTask(id, 0);
+  await opened(exits, 'exited');
+  const [stops] = await start();
+  await lifecycle.stopRun(runner, stops);
+  await opened(stops, 'stopped');
+  const [dies] = await start();
+  await lifecycle.killRun(runner, dies);
+  await opened(dies, 'killed');
+  startFailure = Object.assign(new Error('no start'), { code: 'INTERNAL_ERROR' });
+  const known = [exits, stops, dies];
+  const input = {
+    parts: [],
+    unpack: async () => leave(readdirSync(path.join(dir, 'runners', runner.name, 'runs')).find((name) => !known.includes(name))),
+    discard: async () => {},
+  };
+  const fails = await lifecycle.createRun(runner, { input });
+  await opened(fails, 'failed');
+});
+
 test('one run at a time, five times over, uses one address; two at once use two', async () => {
   const macs = new Set();
   for (let i = 0; i < 5; i++) {
@@ -331,6 +376,7 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
   const make = async (name, state, mac) => {
     mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'spec'), { recursive: true });
     mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output'), { recursive: true });
+    writeFileSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output', 'shut'), 'left', { mode: 0o000 });
     await store.writeRun(runner.name, name, { ...base, name, state, network: { interface: 'br0', mac, ip: '10.0.0.9', ip6: null } });
   };
   await make('ended-alone', 'running', '0a:00:00:00:00:01');
@@ -355,6 +401,8 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
   assert.equal(existsSync(path.join(dir, 'runners', runner.name, 'runs', 'host-rebooted', 'folders', 'spec')), false);
   const cut = await until('cut', stateIs('cut-start', 'ended'));
   assert.equal(cut.outcome, 'interrupted');
+  const modeLeft = (name) => statSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output', 'shut')).mode & 0o7777;
+  assert.deepEqual(['ended-alone', 'host-rebooted', 'cut-start', 'still-on'].map(modeLeft), [0o400, 0o400, 0o400, 0]);
   // The run still on is followed again, its name published again, and ends when its task does.
   assert.equal((await recordOf('still-on')).state, 'running');
   assert.ok(published.has(`runner/${runner.name}/still-on`));

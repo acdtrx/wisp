@@ -261,3 +261,22 @@ async function openFolders(dir) {
     if (entry.isDirectory()) await openFolders(join(dir, entry.name));
   }
 }
+
+/**
+ * Give the owner what it lacks to read `target` and all under it: the read
+ * bit of a file, read and enter of a folder. Nothing else changes, and a
+ * symbolic link is never followed. Nothing at `target` is nothing to do.
+ */
+export async function openForReading(target) {
+  let st;
+  try {
+    st = await lstat(target);
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  const needed = st.isDirectory() ? 0o500 : st.isFile() ? 0o400 : 0;
+  if ((st.mode & needed) !== needed) await chmod(target, (st.mode & 0o7777) | needed);
+  if (!st.isDirectory()) return;
+  for (const name of await readdir(target)) await openForReading(join(target, name));
+}

@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pipeline } from 'node:stream/promises';
@@ -25,7 +25,7 @@ import { createWriteStream } from 'node:fs';
 import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
 import { openRunFile, openRunFolder } from './runOutput.js';
 import {
-  makeInputStagingDir, makeRunDir, makeRunnerDir, readRun, removeInputLeftovers, removeTree, runDir, runFolderPath, runnerDir, setRunnersRoot, writeRun, writeRunner,
+  makeInputStagingDir, makeRunDir, makeRunnerDir, readRun, openForReading, removeInputLeftovers, removeTree, runDir, runFolderPath, runnerDir, setRunnersRoot, writeRun, writeRunner,
 } from './runnerStore.js';
 import { readTar, tarEnd, tarHeader, tarPadding } from './tarArchive.js';
 
@@ -454,46 +454,98 @@ test('a kept folder that was never made, and an empty one, are each an empty arc
   }
 });
 
-test('an output holds a file and a folder of mode 000 whole, each with the mode the run left, and leaves their modes as they were', async () => {
-  await makeRunDir('r', 'shut-door');
-  const out = runFolderPath('r', 'shut-door', 'output');
-  mkdirSync(path.join(out, 'closed'), { recursive: true });
-  writeFileSync(path.join(out, 'closed', 'inside'), 'kept inside');
-  writeFileSync(path.join(out, 'unreadable'), 'kept too');
-  chmodSync(path.join(out, 'unreadable'), 0o000);
-  chmodSync(path.join(out, 'closed'), 0o000);
-  await writeRun('r', 'shut-door', { name: 'shut-door', state: 'ended', folders: [KEPT] });
-  try {
-    // Two fetches at once: each sees the modes as the run left them.
-    const fetchOutput = async () => {
-      const chunks = [];
-      const { stream } = await openRunFolder('r', 'shut-door', 'output');
-      for await (const c of stream) chunks.push(c);
-      const entries = new Map();
-      let current = null;
-      for await (const ev of readTar(Readable.from([gunzipSync(Buffer.concat(chunks))]))) {
-        if (ev.type === 'entry') {
-          current = { mode: ev.entry.mode & 0o7777, kind: ev.entry.kind, data: '' };
-          entries.set(ev.entry.path.replace(/\/$/, ''), current);
-        } else if (ev.type === 'data') {
-          current.data += ev.chunk.toString();
-        }
+test('what the owner could not read is opened, once, and nothing else changes: modes, links, what a link names', async () => {
+  const top = path.join(scratch(), 'left');
+  const outside = path.join(scratch(), 'outside');
+  writeFileSync(outside, 'x');
+  chmodSync(outside, 0o000);
+  mkdirSync(path.join(top, 'closed', 'deeper'), { recursive: true });
+  const modes = {
+    'closed/deeper/shut': [0o000, 0o400], 'closed/deeper': [0o000, 0o500], closed: [0o200, 0o700],
+    tool: [0o4751, 0o4751], 'group-only': [0o040, 0o440], write: [0o200, 0o600], 'read-only': [0o444, 0o444],
+  };
+  for (const name of ['closed/deeper/shut', 'tool', 'group-only', 'write', 'read-only']) writeFileSync(path.join(top, name), name);
+  symlinkSync(outside, path.join(top, 'link'));
+  execFileSync('mkfifo', [path.join(top, 'fifo')]);
+  chmodSync(path.join(top, 'fifo'), 0o000);
+  for (const [name, [left]] of Object.entries(modes)) chmodSync(path.join(top, name), left);
+  chmodSync(top, 0o000);
+  await openForReading(top);
+  assert.equal(modeOf(top), 0o500);
+  for (const [name, [, opened]] of Object.entries(modes).reverse()) assert.equal(modeOf(path.join(top, name)), opened, name);
+  assert.equal(modeOf(path.join(top, 'fifo')), 0);
+  assert.equal(modeOf(outside), 0, 'what the link names is not touched');
+  await openForReading(path.join(top, 'nothing-here'));
+  await removeTree(top);
+});
+
+/** An ended run whose kept folder holds `small` and a large `big`; answers the folder. */
+async function largeOutput(run) {
+  await makeRunDir('r', run);
+  const out = runFolderPath('r', run, 'output');
+  mkdirSync(out, { recursive: true });
+  mkdirSync(runFolderPath('r', run, 'record'));
+  writeFileSync(path.join(out, 'big'), randomBytes(8_000_000));
+  writeFileSync(path.join(out, 'small'), 'small');
+  await writeRun('r', run, { name: run, state: 'ended', folders: [KEPT, { ...KEPT, name: 'record' }] });
+  return out;
+}
+
+/** Fetch the run's folder until a part of `big` came, and read no further. */
+async function startFetch(run) {
+  const { stream } = await openRunFolder('r', run, 'output');
+  let got = 0;
+  await new Promise((resolve) => {
+    stream.on('data', (chunk) => {
+      got += chunk.length;
+      if (got > 1_000_000) {
+        stream.pause();
+        resolve();
       }
-      return entries;
-    };
-    const [a, b] = await Promise.all([fetchOutput(), fetchOutput()]);
-    for (const entries of [a, b]) {
-      assert.equal(entries.get('unreadable').mode, 0);
-      assert.equal(entries.get('unreadable').data, 'kept too');
-      assert.equal(entries.get('closed').mode, 0);
-      assert.equal(entries.get('closed').kind, 'directory');
-      assert.equal(entries.get('closed/inside').data, 'kept inside');
-    }
-    assert.equal(lstatSync(path.join(out, 'unreadable')).mode & 0o7777, 0);
-    assert.equal(lstatSync(path.join(out, 'closed')).mode & 0o7777, 0);
-  } finally {
-    chmodSync(path.join(out, 'closed'), 0o755);
-  }
+    });
+  });
+  return stream;
+}
+
+/** The answer of a fetch, which fails when it takes over 2 s. */
+async function answered(fetch) {
+  const late = new AbortController();
+  const waited = sleep(2000, null, { signal: late.signal }).catch(() => { /* answered in time */ });
+  const answer = await Promise.race([fetch, waited]);
+  late.abort();
+  assert.ok(answer, 'the fetch did not answer');
+  return answer;
+}
+
+/** Every entry's name in a folder's archive, fetched whole. */
+async function fetchedNames(run, folder) {
+  const file = path.join(scratch(), 'whole.tar.gz');
+  await pipeline((await openRunFolder('r', run, folder)).stream, createWriteStream(file));
+  return execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).split('\n').filter(Boolean);
+}
+
+test('a fetch dropped part way leaves no file open, and the folder is fetched again', async () => {
+  const out = await largeOutput('cut-short');
+  const stream = await startFetch('cut-short');
+  assert.ok(isOpen(path.join(out, 'big')), 'the file is open while it is sent');
+  stream.destroy(); // what Fastify does once its client is gone
+  await eventually(() => !isOpen(path.join(out, 'big')), 'the file a dropped fetch was reading is still open');
+  const file = await answered(openRunFile('r', 'cut-short', 'output', 'big'));
+  file.stream.destroy();
+  await eventually(() => !isOpen(path.join(out, 'big')), 'the file of a dropped file fetch is still open');
+  assert.deepEqual(await answered(fetchedNames('cut-short', 'output')), ['big', 'small']);
+});
+
+test('while a folder is fetched, a file of the run, its other folder and the same folder are fetched too', async () => {
+  await largeOutput('side-by');
+  const stream = await startFetch('side-by');
+  const file = await answered(openRunFile('r', 'side-by', 'output', 'small'));
+  assert.equal(file.size, 5);
+  file.stream.destroy();
+  assert.deepEqual(await answered(fetchedNames('side-by', 'record').then((names) => ({ names }))), { names: [] });
+  assert.deepEqual(await answered(fetchedNames('side-by', 'output')), ['big', 'small']);
+  assert.equal(stream.readableEnded, false, 'the first is still on its way');
+  stream.destroy();
 });
 
 test('removing a run\'s tree opens up its closed folders, and never changes the mode of what a link points to', async () => {
@@ -573,11 +625,9 @@ test('one file of a kept folder is fetched by its path; what is no file there is
   writeFileSync(path.join(out, 'run.json'), '{}');
   writeFileSync(path.join(out, 'empty'), '');
   writeFileSync(path.join(out, 'deep', 'er', 'a b'), 'deep');
-  writeFileSync(path.join(out, 'shut'), 'unreadable', { mode: 0o000 });
   symlinkSync('run.json', path.join(out, 'link'));
   symlinkSync('deep', path.join(out, 'way'));
   execFileSync('mkfifo', [path.join(out, 'fifo')]);
-  chmodSync(path.join(out, 'deep'), 0o000);
   const record = { name: 'one-file', state: 'running', folders: [{ ...KEPT, fetchedAt: null }, { name: 'spec', keep: false }] };
   await writeRun('r', 'one-file', record);
   await assert.rejects(openRunFile('r', 'one-file', 'output', 'run.json'), { code: 'RUNNER_RUN_STILL_ON' });
@@ -591,24 +641,17 @@ test('one file of a kept folder is fetched by its path; what is no file there is
     assert.equal(size, content.length);
     return [fileName, content];
   };
-  try {
-    assert.deepEqual(await read('run.json'), ['run.json', '{}']);
-    assert.deepEqual(await read('empty'), ['empty', '']);
-    assert.deepEqual(await read('deep/er/a b'), ['a b', 'deep']);
-    assert.deepEqual(await read('shut'), ['shut', 'unreadable']);
-    assert.equal(modeOf(path.join(out, 'deep')), 0, 'the folder has its mode back');
-    assert.equal(modeOf(path.join(out, 'shut')), 0, 'the file has its mode back');
-    for (const none of ['nope', 'deep', 'deep/er', 'link', 'way/er/a b', 'fifo', 'run.json/x', 'a\0b', 'n'.repeat(300)]) {
-      await assert.rejects(read(none), { code: 'RUNNER_OUTPUT_NOT_FOUND' }, none);
-    }
-    for (const bad of ['', '..', '../spec/x', 'deep/../run.json', './run.json', 'deep//er', 'run.json/']) {
-      await assert.rejects(read(bad), { code: 'VALIDATION_FAILED' }, bad);
-    }
-    await assert.rejects(openRunFile('r', 'one-file', 'spec', 'x'), { code: 'RUNNER_OUTPUT_NOT_FOUND' });
-    assert.equal((await readRun('r', 'one-file')).folders[0].fetchedAt, null);
-  } finally {
-    chmodSync(path.join(out, 'deep'), 0o755);
+  assert.deepEqual(await read('run.json'), ['run.json', '{}']);
+  assert.deepEqual(await read('empty'), ['empty', '']);
+  assert.deepEqual(await read('deep/er/a b'), ['a b', 'deep']);
+  for (const none of ['nope', 'deep', 'deep/er', 'link', 'way/er/a b', 'fifo', 'run.json/x', 'a\0b', 'n'.repeat(300)]) {
+    await assert.rejects(read(none), { code: 'RUNNER_OUTPUT_NOT_FOUND' }, none);
   }
+  for (const bad of ['', '..', '../spec/x', 'deep/../run.json', './run.json', 'deep//er', 'run.json/']) {
+    await assert.rejects(read(bad), { code: 'VALIDATION_FAILED' }, bad);
+  }
+  await assert.rejects(openRunFile('r', 'one-file', 'spec', 'x'), { code: 'RUNNER_OUTPUT_NOT_FOUND' });
+  assert.equal((await readRun('r', 'one-file')).folders[0].fetchedAt, null);
 });
 
 test('what a start was staging when Wisp stopped is removed whole, and nothing else of the runner', async () => {
