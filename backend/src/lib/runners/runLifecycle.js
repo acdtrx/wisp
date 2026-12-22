@@ -36,6 +36,7 @@ import { announceRunner } from './runnerEvents.js';
 import { pickRunName } from './runnerNames.js';
 import { firstFreeMac, readMachineId, taskIdForMac } from './macPool.js';
 import { runEnv } from './runnerRecord.js';
+import { makeWorkingDir } from './runWorkingDir.js';
 import {
   listRunNames, makeRunDir, writeRun, updateRun, readRun, runDir, runLogPath, runFolderPath, removeTree, openForReading,
 } from './runnerStore.js';
@@ -345,6 +346,7 @@ async function launchTask(handle, runner, record, input) {
   signal.throwIfAborted();
   await makeFolders(handle, record, input);
   signal.throwIfAborted();
+  const folderDir = (folder) => runFolderPath(handle.runner, handle.run, folder);
   const { pid, ip } = await startUnderPoolMac(handle, {
     image: record.image,
     command: record.command,
@@ -353,8 +355,9 @@ async function launchTask(handle, runner, record, input) {
     cpuLimit: record.cpuLimit,
     memoryLimitMiB: record.memoryLimitMiB,
     binds: record.folders.map((f) => ({
-      name: f.name, containerPath: f.containerPath, source: runFolderPath(handle.runner, handle.run, f.name),
+      name: f.name, containerPath: f.containerPath, source: folderDir(f.name),
     })),
+    prepareWorkingDir: (workingDir) => makeWorkingDir(record.folders, workingDir, folderDir),
     bridge,
     logPath: runLogPath(handle.runner, handle.run),
     labels: { [RUNNER_LABEL]: handle.runner, [RUN_LABEL]: handle.run, [BRIDGE_LABEL]: bridge },

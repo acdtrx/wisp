@@ -304,20 +304,15 @@ stays as the run left it, with only a line in Wisp's log, and a later fetch of a
 owner cannot read answers 500. Passing over the entry that fails, and logging it, would
 open the rest.
 
-**A run's folders cannot be removed when runc made a folder two levels deep in one.**
-With a runner's folder mounted more than one level inside another (`project` at
-`/workspace`, `out` at `/workspace/deep/out`), runc, as root, makes `deep` and
-`deep/out` in the run's `project` folder. `deep` is root's and not empty, so Wisp cannot
-remove it: the folder that is not kept stays after the run, the retention fails on that
-run and keeps it, and deleting the runner ends in `INTERNAL_ERROR` with its directory
-left (seen on tini, 2026-12-22; v3.1.0-beta.1's removal reads the same). One level deep
-is removed: the folder runc made is empty, and its parent is Wisp's. An image whose
-`WORKDIR` is two levels inside a folder should do the same (not run). Related: a run
-cannot write in its own `WORKDIR` when runc made it (`permission denied`, seen with
-`WORKDIR /workspace/app`). The fix that removes both: before a run starts, Wisp makes
-these folders itself, as the deploy user, the mount points inside another folder and the
-image's `WORKDIR`, following no link the input sent, so that runc has nothing to make.
-A run already on disk with such a folder needs `sudo rm`.
+**A run cannot write where it starts when the image reaches a folder by a link of its own.**
+Whether the image's `WORKDIR` is inside a runner's folder is read from the two paths as
+they are written, not through the image's symbolic links. With `/link -> /workspace` in
+the image, `WORKDIR /link/app` and a folder at `/workspace`, runc makes `app` in the
+run's folder as root: the run cannot write in it (seen on tini, 2026-12-23), and two
+levels deep Wisp could not remove it (not run). Two folders of which one is inside the
+other only through such a link are not refused either. Reading the image's links needs
+its root filesystem, which is prepared after the folders are. **Revisit trigger:** an
+image that does this is used.
 
 **A change made while the events stream opens is not sent on it.** `GET /api/events`
 gathers and sends every topic's first frame, and only then subscribes to the changes

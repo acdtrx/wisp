@@ -3,6 +3,7 @@
 ## 2026-12-23
 
 ### Bug Fixes
+- **A run can write where it starts** — an image whose `WORKDIR` is inside one of the runner's folders (`WORKDIR /workspace/app`, a folder at `/workspace`) found that directory missing or not its own when the start did not send it, and two levels deep the run and its runner could not be removed. Wisp now makes it, as the run's user; a file or a link sent at that path fails the run (`RUNNER_INPUT_UNSAFE`).
 - **A runner's folder inside another's path is refused** — `/workspace` with `/workspace/cache` answers an error that names both when the runner is made or changed: a run with such folders could leave a directory Wisp cannot remove.
 
 ## 2026-12-22

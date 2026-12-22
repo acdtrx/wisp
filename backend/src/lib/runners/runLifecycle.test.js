@@ -16,6 +16,8 @@ const removed = [];
 const published = new Map();
 let imageDigest = 'sha256:abc';
 let startFailure = null;
+/** The directory the image's process starts in. */
+let imageWorkingDir = '/';
 let termExits = true;
 /** When set, a start waits for it before it makes its task (a launch Wisp's stop cuts). */
 let startGate = null;
@@ -64,6 +66,7 @@ const containerManager = {
     }
     if (startFailure) throw startFailure;
     if (startGate) await startGate.promise;
+    await opts.prepareWorkingDir(imageWorkingDir);
     opts.signal?.throwIfAborted();
     tasks.set(opts.id, { status: 'RUNNING', pid: 4000 + tasks.size, exitStatus: null, waiters: [], opts, signals: [] });
     return { pid: tasks.get(opts.id).pid, ip: '10.0.0.5/24' };
@@ -145,6 +148,7 @@ let runner;
 beforeEach(async () => {
   imageDigest = 'sha256:abc';
   startFailure = null;
+  imageWorkingDir = '/';
   termExits = true;
   startGate = null;
   usageGate = null;
@@ -333,6 +337,31 @@ test('a start that fails after the run was named ends it failed, with the error'
   const failed = await until('ended', stateIs(other, 'ended'));
   assert.equal(failed.outcome, 'failed');
   assert.equal(failed.error.error, 'CONTAINERD_ERROR');
+});
+
+test('the image\'s working directory inside a folder is there before the task; a file the start sent there fails the run', async () => {
+  const folders = (run) => path.join(dir, 'runners', runner.name, 'runs', run, 'folders');
+  imageWorkingDir = '/output/a/b';
+  const name = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(name, 'running'));
+  assert.ok(statSync(path.join(folders(name), 'output', 'a', 'b')).isDirectory());
+  assert.deepEqual(readdirSync(path.join(folders(name), 'spec')), []);
+  exitTask(taskOf(running).opts.id, 0);
+  await until('ended', stateIs(name, 'ended'));
+
+  const tasksBefore = tasks.size;
+  const input = {
+    parts: [{ name: 'output/a', sizeBytes: 1 }],
+    unpack: async (folderDir) => { writeFileSync(path.join(folderDir('output'), 'a'), 'x'); },
+    discard: async () => {},
+  };
+  const refused = await lifecycle.createRun(runner, { input });
+  const ended = await until('ended', stateIs(refused, 'ended'));
+  assert.equal(ended.outcome, 'failed');
+  assert.equal(ended.error.error, 'RUNNER_INPUT_UNSAFE');
+  assert.match(ended.error.detail, /"output\/a"/);
+  assert.equal(tasks.size, tasksBefore, 'no task was made');
+  assert.equal(existsSync(path.join(folders(refused), 'spec')), false, 'the folder that is not kept is gone');
 });
 
 test('a stop sends SIGTERM and records stopRequestedAt; one that ignores it is killed after the grace, stopped', async () => {

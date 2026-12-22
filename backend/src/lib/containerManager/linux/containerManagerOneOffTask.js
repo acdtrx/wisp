@@ -59,6 +59,8 @@ function log() {
  * @param {number | null} opts.cpuLimit - cores
  * @param {number | null} opts.memoryLimitMiB
  * @param {{ name: string, source: string, containerPath: string }[]} opts.binds - host folders bound read-write
+ * @param {(workingDir: string) => Promise<void>} opts.prepareWorkingDir - given the directory the process
+ *   starts in, before anything is made: runc makes it as root where it is missing, in a bind too. A failure fails the start
  * @param {string} opts.bridge
  * @param {string} opts.mac
  * @param {string} opts.logPath
@@ -92,6 +94,9 @@ export async function startOneOffTask(opts) {
     hostname: opts.hostname,
     mountSources: new Map(opts.binds.map((b) => [b.name, b.source])),
   });
+
+  await opts.prepareWorkingDir(spec.process.cwd);
+  signal?.throwIfAborted();
 
   await callUnary(getClient('containers'), 'create', {
     container: {
