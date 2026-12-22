@@ -288,8 +288,8 @@ kept over the template's one in-memory bus).
   ([`specs/CONTAINERS.md`](specs/CONTAINERS.md)).
 - `runners` — runners and their runs, a consumer of containerManager: it starts each run
   as a one-off task and owns everything else of it, the records (`runner.json`,
-  `run.json`), the run names, the host's pool of MAC addresses, the input and output
-  archives and the retention ([`specs/RUNNERS.md`](specs/RUNNERS.md)).
+  `run.json`), the run names, the host's pool of MAC addresses, the files a start sends
+  and a fetch returns, and the retention ([`specs/RUNNERS.md`](specs/RUNNERS.md)).
 - `containerApps` — the app recipe layer, a consumer of containerManager: it turns "a
   Jellyfin with these libraries" into containerManager calls. App identity lives in
   `container.json`'s `metadata`, which containerManager passes through untouched
