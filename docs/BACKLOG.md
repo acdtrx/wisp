@@ -297,6 +297,13 @@ an archive.** The multipart library refuses such a field name (`constructor`,
 (`backend/src/routes/runners.js`, `folderSchema`). Single files still go in, as
 `constructor/<path>`. Refusing the names when a runner is saved would close it.
 
+**A kept folder is made readable only up to the first entry that fails.** At a run's end,
+`openForReading` (`backend/src/lib/runners/runnerStore.js`) stops at the first entry it
+cannot read or change (a path deeper than Linux takes, say): the rest of that kept folder
+stays as the run left it, with only a line in Wisp's log, and a later fetch of an entry the
+owner cannot read answers 500. Passing over the entry that fails, and logging it, would
+open the rest.
+
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
 interactive session: start a run with a project folder, open a shell in it. Left as a
