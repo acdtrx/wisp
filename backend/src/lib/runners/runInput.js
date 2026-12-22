@@ -70,7 +70,8 @@ export function pathInFolder(raw, what) {
  * (`rel` null), `<folder>/<path>` for one file, `rel` its path in the folder.
  * Refused RUNNER_INPUT_FOLDER_UNKNOWN for a name that starts with none of the
  * runner's folders, RUNNER_INPUT_UNSAFE for a path that is absolute, leaves
- * the folder or is too long, VALIDATION_FAILED for one that names no file.
+ * the folder or is too long, VALIDATION_FAILED for one that has an empty
+ * segment or names no file.
  * @param {string} name
  * @param {Set<string>} folderNames
  * @returns {{ name: string, folder: string, rel: string | null }}
@@ -84,12 +85,13 @@ export function partTarget(name, folderNames) {
     throw createAppError('RUNNER_INPUT_FOLDER_UNKNOWN', `${what} is named for none of the runner's folders`);
   }
   if (slash === -1) return { name, folder, rel: null };
-  const raw = name.slice(slash).replace(/^\/+/, '');
+  const raw = name.slice(slash + 1);
+  if (raw.split('/').includes('')) {
+    throw createAppError('VALIDATION_FAILED', `${what} has an empty segment: a file's part is named <folder>/<path>, a folder's archive <folder>`);
+  }
   checkLength(what, raw, 'path');
   const rel = pathInFolder(raw, what);
-  if (rel === '' || raw.endsWith('/')) {
-    throw createAppError('VALIDATION_FAILED', `${what} names no file: a file's part is named <folder>/<path>, a folder's archive <folder>`);
-  }
+  if (rel === '') throw createAppError('VALIDATION_FAILED', `${what} names its folder, not a file in it`);
   return { name, folder, rel };
 }
 

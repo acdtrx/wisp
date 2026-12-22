@@ -104,7 +104,7 @@ test('a part is named for one of the runner\'s folders, or for a path in one', (
   const names = new Set(['spec']);
   assert.deepEqual(partTarget('spec', names), { name: 'spec', folder: 'spec', rel: null });
   assert.deepEqual(partTarget('spec/run.json', names), { name: 'spec/run.json', folder: 'spec', rel: 'run.json' });
-  assert.equal(partTarget('spec/./a//b.json', names).rel, 'a/b.json');
+  assert.equal(partTarget('spec/./a/b.json', names).rel, 'a/b.json');
   assert.equal(partTarget('spec/a/../b', names).rel, 'b');
   assert.equal(partTarget('spec/._x', names).rel, '._x');
   const refused = [
@@ -113,6 +113,7 @@ test('a part is named for one of the runner\'s folders, or for a path in one', (
     ['/spec/x', 'RUNNER_INPUT_UNSAFE'], ['spec/../x', 'RUNNER_INPUT_UNSAFE'], ['spec/a/../../x', 'RUNNER_INPUT_UNSAFE'],
     [`spec/${'n'.repeat(256)}`, 'RUNNER_INPUT_UNSAFE'],
     ['spec/', 'VALIDATION_FAILED'], ['spec/.', 'VALIDATION_FAILED'], ['spec/a/', 'VALIDATION_FAILED'],
+    ['spec//etc/passwd', 'VALIDATION_FAILED'], ['spec/a//b.json', 'VALIDATION_FAILED'],
   ];
   for (const [name, code] of refused) {
     assert.throws(() => partTarget(name, names), (err) => err.code === code && err.message.includes(`"${name.slice(0, 100)}`), name);
