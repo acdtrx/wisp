@@ -20,7 +20,9 @@ import { createWriteStream } from 'node:fs';
 
 import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
 import { openRunFile, openRunFolder } from './runOutput.js';
-import { makeRunDir, makeRunnerDir, runFolderPath, setRunnersRoot, writeRun, writeRunner, readRun } from './runnerStore.js';
+import {
+  makeInputStagingDir, makeRunDir, makeRunnerDir, readRun, removeInputLeftovers, runFolderPath, runnerDir, setRunnersRoot, writeRun, writeRunner,
+} from './runnerStore.js';
 import { readTar, tarEnd, tarHeader, tarPadding } from './tarArchive.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wisp-run-input-test-'));
@@ -518,4 +520,14 @@ test('one file of a kept folder is fetched by its path; what is no file there is
   } finally {
     chmodSync(path.join(out, 'deep'), 0o755);
   }
+});
+
+test('what a start was staging when Wisp stopped is removed whole, and nothing else of the runner', async () => {
+  await makeRunDir('r', 'stays');
+  const staging = await makeInputStagingDir('r');
+  writeFileSync(path.join(staging, '0'), 'half an upload');
+  await removeInputLeftovers('r');
+  const left = readdirSync(runnerDir('r'));
+  assert.ok(left.includes('runs'));
+  assert.ok(!left.includes(path.basename(staging)));
 });

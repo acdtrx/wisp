@@ -283,19 +283,19 @@ that same moment sends its own and restarts the grace period. Both reach only th
 own task.
 
 **A start with a large input can time out in the Run dialog and still start.** Once the
-archive is sent, the browser waits for the reply as for a short request (45 s,
-`frontend/src/api/upload.js`), while the server reads the staged archive again to check
-it against the runner's folders before it names the run. An input that takes longer to
+input is sent, the browser waits for the reply as for a short request (45 s,
+`frontend/src/api/upload.js`), while the server reads each staged archive again to check
+it before it names the run. An input that takes longer to
 check shows an error in the dialog, and the run starts anyway: a retry makes a second
 run. Only an input of several GB takes that long to check. The fix that removes it: the
-server checks the archive as it arrives, not in a second read.
+server checks each archive as it arrives, not in a second read.
 
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
 interactive session: start a run with a project folder, open a shell in it. Left as a
 feature of its own after runners (2026-12-21). **Revisit trigger:** runners are merged.
 
-**A container's folder mount takes only a zip.** A runner's input and output are `.tar.gz`
+**A container's folder mount takes only a zip.** A runner's folders are `.tar.gz`
 both ways ([RUNNERS.md](specs/RUNNERS.md)), while a folder mount's upload is a zip and nothing
 downloads a folder. The user wants `.tar.gz` for a container's folders too (2026-12-21).
 **Revisit trigger:** the next change to the mount upload, or a need to fetch a
