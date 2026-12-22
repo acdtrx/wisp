@@ -132,9 +132,9 @@ outcome is `failed`, never an error of this request.
 `PAYLOAD_TOO_LARGE` — more than 100 file parts | **422:** each with a `detail` that
 names the part, and the entry for one in an archive: `RUNNER_INPUT_INVALID` — a
 `<folder>` part that is not a `.tar.gz` that can be read; `RUNNER_INPUT_UNSAFE` — a
-part's path, or an archive's entry, that is absolute or leaves its folder, an entry of
-a kind that is not allowed, or a path or link target over 4096 bytes or with a segment
-over 255; `RUNNER_INPUT_FOLDER_UNKNOWN` — a part whose name starts with none of the
+part's path, or an archive's entry, that is absolute, leaves its folder or passes
+through a symbolic link the input makes, an entry of a kind that is not allowed, or a
+path or link target over 4096 bytes or with a segment over 255; `RUNNER_INPUT_FOLDER_UNKNOWN` — a part whose name starts with none of the
 runner's folders | **503:** `SHUTTING_DOWN`
 
 ### GET /api/runners/:name/runs/:run · `read`

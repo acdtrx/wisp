@@ -33,20 +33,22 @@ file and line. `README.md` and `CHANGELOG.md` are the builder's.
 
 ## Stored data
 
-`run.json` changes shape twice, each with its state migration (`CODING-RULES.md` §16),
-in the milestone that changes it:
+`run.json` changes shape twice: `input` becomes the list of parts, and
+`outputFetchedAt` goes while each folder gains `fetchedAt`. **Neither has a state
+migration**, by the user's decision: runners were released in one beta only, and no run
+it recorded is worth keeping. The code handles the new shape only
+(`CODING-RULES.md` §16), so a run recorded by v3.1.0-beta.1 is not one the new release
+reads: it is removed by hand on the hosts that have one, or leaves by the retention.
 
-- `input`, from `{ sizeBytes }` or `null` to the list of parts. A record written before
-  gets the empty list: its one archive had no part name, and its size is not kept.
-- `outputFetchedAt` goes, and each folder gains `fetchedAt`. A record written before
-  gives its `outputFetchedAt` to each of its kept folders: the whole archive held them
-  all.
+The builder reports what the new release shows for such a run (the runner's page, the
+run's page, a new start) and the by-hand step that removes it, each as observed on
+tini.
 
 ## Verification
 
 - Unit tests for the rules that need no host: a part's name, the checks of an archive
-  and of a file's path, the order of the parts, the output's path rules, the
-  migrations, the CLI's flags.
+  and of a file's path, the order of the parts, the output's path rules, the CLI's
+  flags.
 - What a run sees and leaves is checked on tini (`CODING-RULES.md` §14) with throwaway
   runners only, removed when the builder is done; the dialog and the run's page in a
   browser against tini.
@@ -67,8 +69,6 @@ in the milestone that changes it:
 - A start with 101 file parts answers 413 `PAYLOAD_TOO_LARGE`.
 - The run's record lists each part in `input` with its name and its size, in the order
   sent; a start with no part has `input: []`.
-- A record written by the release before reads with `input: []` after the start of the
-  new backend.
 - In the Run dialog each folder of the runner has a line with an archive to pick; a
   start with two picked shows the upload's progress, and the run's page then lists both
   parts with their sizes under Started from.
@@ -87,6 +87,9 @@ in the milestone that changes it:
   folder `other`, 422 `RUNNER_INPUT_FOLDER_UNKNOWN`, each naming the part. A file whose
   path passes through a symbolic link an earlier archive made answers 422
   `RUNNER_INPUT_UNSAFE`.
+- A file sent at the very path of a symbolic link an earlier archive made replaces the
+  link: the process reads the file's bytes there, and nothing was written where the
+  link pointed.
 - The record's `input` lists the file by its name and size, among the archives, in the
   order sent.
 - `wisp runners run <name> --folder spec=<dir> --file spec/run.json=<file>` sends both
@@ -106,9 +109,6 @@ in the milestone that changes it:
   `RUNNER_OUTPUT_NOT_FOUND`; a run that is on, 409 `RUNNER_RUN_STILL_ON`.
 - Once an archive was sent whole, that folder's `fetchedAt` is set in the run's record,
   and the other kept folder's is still `null`.
-- A record written by the release before, with an `outputFetchedAt`, has that time as
-  each kept folder's `fetchedAt` after the start of the new backend, and no
-  `outputFetchedAt`.
 - `GET …/runs/:run/output` answers 404 `ROUTE_NOT_FOUND`, and a runner's runs carry no
   `hasOutput`.
 - A run's page has a Download for each kept folder once the run has ended, and says

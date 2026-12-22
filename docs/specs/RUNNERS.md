@@ -103,16 +103,18 @@ can come back once its run is gone. Runs are listed by when they started.
     archive around it, and put at that path in the folder. The folders on the way are
     made.
 
-  The parts are unpacked in the order they are sent, and a file sent again at the same
-  path replaces the one before: a file sent after its folder's archive replaces the
-  archive's. A folder no part names starts empty.
+  The parts are unpacked in the order they are sent. A file or a symbolic link sent
+  again at the same path replaces the one before: a file sent after its folder's
+  archive replaces the archive's, and a link that is replaced is removed, never
+  followed. A folder no part names starts empty.
 
   Every part is received and checked before anything is unpacked. Each of these
   refuses the start, with an answer that names the part: a part that names none of the
   runner's folders; a `<folder>` part that is not a `.tar.gz`; a part's path, or an
-  archive's entry, that is absolute or leaves its folder; an entry that is anything but
-  a file, a folder or a symbolic link. Nothing is ever written outside the run's
-  folders, and a symbolic link is stored as a link, never followed.
+  archive's entry, that is absolute, leaves its folder, or passes through a symbolic
+  link the input makes, in that part or an earlier one; an entry that is anything but a
+  file, a folder or a symbolic link. Nothing is ever written outside the run's folders,
+  and a symbolic link is stored as a link, never followed.
 
 **What the process sees.** A root filesystem prepared from the image the library holds
 at that moment, and each of the run's folders at its `containerPath`. What must outlive
