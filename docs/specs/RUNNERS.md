@@ -63,6 +63,12 @@ folder and by file, and come out the same way: a start's parts
 - **A folder is filled at the start, or starts empty.** The process may write to every
   folder, kept or not: each is this run's own copy, so it can work in place.
 - **A folder hides what the image has at its path**, as a container's mount does.
+- **A folder is never inside another's path.** `/workspace` and `/workspace/cache`
+  together are refused when the runner is made or changed.
+- **The image's working directory may be a folder, or inside one.** Inside one, Wisp
+  makes it in the run's copy when the start did not send it, as the run's user: the
+  process can write where it starts. A file or a link the start sent at that path fails
+  the start: the run ends `failed`, with `RUNNER_INPUT_UNSAFE` in its record.
 - **Folders only.** A single file lives in a folder.
 - **A folder's archive is a `.tar.gz` of the folder's content**, in and out: its entries
   are what is in the folder (`run.json`, `src/main.c`), never the folder's own name. An

@@ -46,7 +46,7 @@ folders?, stopGraceSeconds?, keepRuns?, iconId? }`, each as
 `{ KEY: { value, secret? } }`.
 
 **202:** `{ jobId, kind, title, subject }`; `done` result: `{ name }` | **409:**
-`RUNNER_EXISTS` | **422:** `CONFIG_ERROR` — two folders with one name or one path;
+`RUNNER_EXISTS` | **422:** `CONFIG_ERROR` — two folders with one name or one path, or one inside another's path;
 `INVALID_CONTAINER_IMAGE_REF`
 
 *An `agent` token:* `network`. Its runner is on the default bridge.
