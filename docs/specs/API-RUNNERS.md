@@ -133,7 +133,8 @@ outcome is `failed`, never an error of this request.
 names the part, and the entry for one in an archive: `RUNNER_INPUT_INVALID` — a
 `<folder>` part that is not a `.tar.gz` that can be read; `RUNNER_INPUT_UNSAFE` — a
 part's path, or an archive's entry, that is absolute, leaves its folder or passes
-through a symbolic link the input makes, an entry of a kind that is not allowed, or a
+through a symbolic link the input makes, a path that is a folder at one place of the
+input and a file or a link at another, an entry of a kind that is not allowed, or a
 path or link target over 4096 bytes or with a segment over 255; `RUNNER_INPUT_FOLDER_UNKNOWN` — a part whose name starts with none of the
 runner's folders | **503:** `SHUTTING_DOWN`
 

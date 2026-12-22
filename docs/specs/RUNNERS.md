@@ -112,9 +112,11 @@ can come back once its run is gone. Runs are listed by when they started.
   refuses the start, with an answer that names the part: a part that names none of the
   runner's folders; a `<folder>` part that is not a `.tar.gz`; a part's path, or an
   archive's entry, that is absolute, leaves its folder, or passes through a symbolic
-  link the input makes, in that part or an earlier one; an entry that is anything but a
-  file, a folder or a symbolic link. Nothing is ever written outside the run's folders,
-  and a symbolic link is stored as a link, never followed.
+  link the input makes, in that part or an earlier one; a path that is a folder at one
+  place of the input and a file or a symbolic link at another, whichever comes first;
+  an entry that is anything but a file, a folder or a symbolic link. Nothing is ever
+  written outside the run's folders, and a symbolic link is stored as a link, never
+  followed.
 
 **What the process sees.** A root filesystem prepared from the image the library holds
 at that moment, and each of the run's folders at its `containerPath`. What must outlive
@@ -173,6 +175,12 @@ and its lease are removed, its name is withdrawn, and its folders that are not k
 deleted. Its record, its log and its kept folders stay: after a stop, a kill or a host
 that went down too, the kept folders are there as the run left them.
 
+**What the run's user could not read is opened once, at the end.** Before the record
+says `ended`, each file in a kept folder that its owner could not read gains the
+owner's read bit, and each folder its owner could not list or enter gains those two
+(a file left `000` becomes `400`, a folder `000` becomes `500`). Nothing else of a kept
+folder changes, and from then on no fetch writes to it.
+
 ## The record of a run
 
 A run's directory is `/var/lib/wisp/runners/<name>/runs/<run>/`:
@@ -208,7 +216,8 @@ runs/<run>/
 
 ## Output
 
-- The output is the run's kept folders, as they were when the run ended.
+- The output is the run's kept folders, as they were when the run ended, with the
+  modes opened then ([A run](#a-run)).
 - **It is fetched by folder or by file**, once the run has ended. While the run is on a
   fetch is refused.
   - **A kept folder**, as its archive: what a start takes for a folder, so a folder of
@@ -219,7 +228,8 @@ runs/<run>/
     names no file.
 - There is no archive of the whole output: a run with two kept folders is fetched in
   two.
-- It can be fetched any number of times, until the run is removed.
+- It can be fetched any number of times, until the run is removed, and fetches of one
+  run do not wait for each other.
 - Wisp sets no limit on a folder's size nor on what a run writes into its root
   filesystem: both are on the host's disk. Each part a start sends has the limit of
   every upload, 50 GiB. Kept folders are stored once per kept run.

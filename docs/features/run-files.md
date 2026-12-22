@@ -90,6 +90,9 @@ tini.
 - A file sent at the very path of a symbolic link an earlier archive made replaces the
   link: the process reads the file's bytes there, and nothing was written where the
   link pointed.
+- A file sent at the path of a folder an earlier archive made, an archive with a folder
+  at the path of a file sent before it, and an entry under the path of a file each
+  answer 422 `RUNNER_INPUT_UNSAFE` naming the part, and no run is made.
 - The record's `input` lists the file by its name and size, among the archives, in the
   order sent.
 - `wisp runners run <name> --folder spec=<dir> --file spec/run.json=<file>` sends both
@@ -109,6 +112,11 @@ tini.
   `RUNNER_OUTPUT_NOT_FOUND`; a run that is on, 409 `RUNNER_RUN_STILL_ON`.
 - Once an archive was sent whole, that folder's `fetchedAt` is set in the run's record,
   and the other kept folder's is still `null`.
+- A file and a folder a run left with the mode `000` in a kept folder have the modes
+  `400` and `500` on the host once the run has ended, and are in the fetched archive
+  with those modes and with what they hold. Fetching changes no mode on the host.
+- While a large kept folder of a run is being downloaded, a file of the same run is
+  fetched at once, and so is its other kept folder.
 - `GET …/runs/:run/output` answers 404 `ROUTE_NOT_FOUND`, and a runner's runs carry no
   `hasOutput`.
 - A run's page has a Download for each kept folder once the run has ended, and says
