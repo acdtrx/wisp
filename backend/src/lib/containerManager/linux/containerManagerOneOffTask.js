@@ -9,7 +9,7 @@
  * runs with, its limits included, is set in that one place.
  */
 import { readdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
@@ -39,6 +39,32 @@ function log() {
 }
 
 /**
+ * The task's OCI spec: a container's, its working directory cleaned (`..`,
+ * `.` and doubled slashes resolved). runc makes every segment of the path it
+ * is given, those before a `..` too, so it gets the path `prepareWorkingDir`
+ * does.
+ * @param {object} opts - as `startOneOffTask` takes them
+ * @param {object} imageConfig
+ * @param {string} resolvConfPath
+ */
+export function oneOffTaskSpec(opts, imageConfig, resolvConfPath) {
+  const spec = buildOCISpec({
+    name: opts.id,
+    command: opts.command,
+    env: Object.fromEntries(Object.entries(opts.env).map(([k, value]) => [k, { value }])),
+    cpuLimit: opts.cpuLimit,
+    memoryLimitMiB: opts.memoryLimitMiB,
+    mounts: opts.binds.map((b) => ({ name: b.name, type: 'directory', containerPath: b.containerPath })),
+  }, imageConfig, '', {
+    resolvConfPath,
+    hostname: opts.hostname,
+    mountSources: new Map(opts.binds.map((b) => [b.name, b.source])),
+  });
+  spec.process.cwd = posix.normalize(spec.process.cwd);
+  return spec;
+}
+
+/**
  * Start a one-off task: the containerd container `id` from `image`, its
  * snapshot, its network on `bridge` with `mac` (a DHCP lease, through CNI),
  * and its task, whose standard output and error the shim appends to
@@ -60,7 +86,7 @@ function log() {
  * @param {number | null} opts.memoryLimitMiB
  * @param {{ name: string, source: string, containerPath: string }[]} opts.binds - host folders bound read-write
  * @param {(workingDir: string) => Promise<void>} opts.prepareWorkingDir - given the directory the process
- *   starts in, before anything is made: runc makes it as root where it is missing, in a bind too. A failure fails the start
+ *   starts in, cleaned as the spec has it, before anything is made: runc makes it as root where it is missing, in a bind too. A failure fails the start
  * @param {string} opts.bridge
  * @param {string} opts.mac
  * @param {string} opts.logPath
@@ -82,19 +108,7 @@ export async function startOneOffTask(opts) {
   signal?.throwIfAborted();
 
   const resolvConfPath = await resolveContainerResolvConf(opts.bridge);
-  const spec = buildOCISpec({
-    name: id,
-    command: opts.command,
-    env: Object.fromEntries(Object.entries(opts.env).map(([k, value]) => [k, { value }])),
-    cpuLimit: opts.cpuLimit,
-    memoryLimitMiB: opts.memoryLimitMiB,
-    mounts: opts.binds.map((b) => ({ name: b.name, type: 'directory', containerPath: b.containerPath })),
-  }, imageConfig, '', {
-    resolvConfPath,
-    hostname: opts.hostname,
-    mountSources: new Map(opts.binds.map((b) => [b.name, b.source])),
-  });
-
+  const spec = oneOffTaskSpec(opts, imageConfig, resolvConfPath);
   await opts.prepareWorkingDir(spec.process.cwd);
   signal?.throwIfAborted();
 

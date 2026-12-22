@@ -314,6 +314,14 @@ other only through such a link are not refused either. Reading the image's links
 its root filesystem, which is prepared after the folders are. **Revisit trigger:** an
 image that does this is used.
 
+**A run whose input closes the way to its working directory fails as a server fault.** A
+start that sends a folder its owner cannot enter (`app/` with mode `0600`, `0444` or
+`0000`) on the way to the image's working directory (`WORKDIR /work/app/deep`, a folder at
+`/work`) ends the run `failed` with `INTERNAL_ERROR`, the raw cause `EACCES`
+(`backend/src/lib/runners/runWorkingDir.js`, `makeWorkingDir`). The run could not have
+started there either way, but the cause is the input's mode, and the error should say so.
+Found by the review of the feature (2026-12-23).
+
 **A change made while the events stream opens is not sent on it.** `GET /api/events`
 gathers and sends every topic's first frame, and only then subscribes to the changes
 (`backend/src/routes/events.js`): a list that changes in between (45 to 80 ms on

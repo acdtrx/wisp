@@ -14,11 +14,11 @@ import { createAppError, wrapAppError } from '../appErrors.js';
  * the segments under it. Null when it is a folder's own path, or outside
  * every folder.
  * @param {{ name: string, containerPath: string }[]} folders - as the run's record holds them
- * @param {string} workingDir - as the image gives it
+ * @param {string} workingDir - the task's, cleaned: no `.` or `..` segment
  * @returns {{ folder: string, segments: string[] } | null}
  */
 export function workingDirPlace(folders, workingDir) {
-  const at = path.posix.normalize(`${workingDir}/`);
+  const at = `${workingDir}/`;
   const folder = folders.find((f) => at.startsWith(`${f.containerPath}/`));
   if (!folder) return null;
   const segments = at.slice(folder.containerPath.length).split('/').filter((s) => s !== '');
@@ -46,7 +46,7 @@ async function makeIn(parent, dir) {
  * there is left as it is. Anything else there, or on the way, came with the
  * start and is refused RUNNER_INPUT_UNSAFE, a symbolic link never followed.
  * @param {{ name: string, containerPath: string }[]} folders
- * @param {string} workingDir
+ * @param {string} workingDir - cleaned, as `workingDirPlace` takes it
  * @param {(folder: string) => string} folderDir
  */
 export async function makeWorkingDir(folders, workingDir, folderDir) {
