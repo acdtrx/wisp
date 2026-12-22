@@ -132,7 +132,8 @@ from, so it is complete: no command, flag or argument exists outside it.
 | `host` | `stats`, `hardware` |
 | `jobs` | `list`, `wait` |
 
-**A runner is defined and run, never deleted.** Its output is fetched as one archive.
+**A runner is defined and run, never deleted.** Its output is fetched by folder or by
+file.
 
 **A VM is started and stopped, never created or edited, and the host is only read.**
 The rest is not an `agent` token's to do.
@@ -164,10 +165,10 @@ env and mounts among them. There is no command group per part of a container.
 | `runners create <name> --image <ref> [settings]` | `POST /api/runners` | Creates a runner with the [settings](#a-runners-settings-flags) given: one job |
 | `runners set <name> [settings]` | `PATCH /api/runners/:name` | Changes the settings given, and leaves the rest |
 | `runners update <name> [--image <ref>]` | `POST /api/runners/:name/image-update` | Pulls the image again, or moves the runner to another |
-| `runners run <name> [--label <text>] [--env KEY=VALUE] [--folder <name>=<path>] [--input <archive>]` | `POST /api/runners/:name/runs`; with `--wait` or `--follow`, `GET …/runs/:run/logs` then `GET …/runs/:run` | Starts a run, prints its name and ends ([below](#starting-a-run)) |
+| `runners run <name> [--label <text>] [--env KEY=VALUE] [--folder <name>=<path>] [--file <folder>/<path>=<file>]` | `POST /api/runners/:name/runs`; with `--wait` or `--follow`, `GET …/runs/:run/logs` then `GET …/runs/:run` | Starts a run, prints its name and ends ([below](#starting-a-run)) |
 | `runners logs <name> <run>` | `GET …/runs/:run/logs` | The last lines (`--lines`, default 100), then ends; `--follow` keeps printing until the run ends |
 | `runners stop <name> <run>` | `POST …/runs/:run/stop`; with `--kill`, `…/kill` | Asks the run to stop and ends at once; the run's record says when it has ended |
-| `runners output <name> <run> [--to <file>]` | `GET …/runs/:run/output` | Saves the run's output as `<runner>-<run>.tar.gz` in the current folder, or as the file given; `--to -` writes it to standard output (`wisp runners output build brave-otter --to - \| tar xz`) |
+| `runners output <name> <run> <folder>[/<path>] [--to <file>]` | `GET …/runs/:run/output/:folder`, or `…/output/:folder/*` with a path | A kept folder is saved as `<runner>-<run>-<folder>.tar.gz` in the current folder, and one file of it under its own name; `--to` names the file to write, and `--to -` writes to standard output (`wisp runners output build brave-otter output --to - \| tar xz`, `wisp runners output bench brave-otter record/run.json --to -`) |
 | `images list` | `GET /api/containers/images` | |
 | `images push <archive>` | `POST /api/containers/images/upload` | An archive file, or `-` for standard input (`docker save myapp:v1 \| wisp images push -`). Prints the `localhost/` name each image is stored under |
 | `images check` | `POST /api/containers/images/check-updates` | Checks every image for a newer one, as one job. Prints how many images were checked, how many have a newer one and how many containers run an older one; `overview` then shows which |
@@ -222,11 +223,17 @@ For `runners create` and `runners set`.
 
 ### Starting a run
 
-- **`--folder <name>=<path>`** fills one of the runner's folders from a folder on this
-  machine; it may be repeated. The CLI makes the archive as it sends it, with modes,
-  links and empty folders kept, and nothing is written on this machine.
-- **`--input <archive>`** sends a `.tar.gz` made beforehand, or `-` for standard input.
-  It is not given together with `--folder`.
+- **`--folder <name>=<path>`** fills one of the runner's folders; it may be repeated.
+  A `<path>` that is a folder on this machine is sent as its archive, which the CLI
+  makes as it sends it, with modes, links and empty folders kept: nothing is written on
+  this machine. A `<path>` that is a file is a `.tar.gz` of the folder's content made
+  beforehand, sent as it is.
+- **`--file <folder>/<path>=<file>`** puts one file of this machine at a path in one of
+  the runner's folders (`--file spec/run.json=./run.json`); it may be repeated.
+- **`-` as the `<path>` or the `<file>` is standard input**, in one flag of a command
+  at most.
+- **The parts are sent in the order the flags are given**, which is the order they are
+  unpacked in: a `--file` after its folder's `--folder` replaces the archive's file.
 - **`runners run` ends when the run is named**, and prints the name: a run can last
   hours. `--wait` ends when the run does and prints its record; `--follow` also prints
   its log as it comes. With either, the exit code is `0` only for a run that exited

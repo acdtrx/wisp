@@ -50,25 +50,31 @@ and `runner.json` in it is the runner's record:
 ## Folders
 
 A folder is how files get into a run and out of it. The runner lists them, and every
-run gets its own copy of each: empty, or filled by what the start sent.
+run gets its own copy of each: empty, or filled by what the start sent. Files go in by
+folder and by file, and come out the same way: a start's parts
+([A run](#a-run)) and a fetch ([Output](#output)) name a folder, or a file in one.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `name` | string | A single path segment, unique among the runner's folders. It names the folder in the archive a start sends and in the one a fetch returns |
+| `name` | string | A single path segment, unique among the runner's folders. It names the folder in what a start sends and in what a fetch asks for |
 | `containerPath` | string | Where the process sees it, an absolute path in the container, unique among the runner's folders |
 | `keep` | boolean | `true`: the folder stays with the run's record when the run ends, and is its output. `false`: it is deleted when the run ends |
 
 - **A folder is filled at the start, or starts empty.** The process may write to every
   folder, kept or not: each is this run's own copy, so it can work in place.
 - **A folder hides what the image has at its path**, as a container's mount does.
-- **Folders only.** A single file travels inside a folder.
-- **Both archives keep** file modes, symbolic links and empty folders. What a start
-  unpacks belongs to the run's user, whatever owner the archive names.
-- **An entry whose name starts with `._` is left out of what a start unpacks**, at any
-  depth, and is never a reason to refuse the archive: macOS's `tar` adds one beside
-  each file that has extended attributes, the top-level folders included. A file
-  really named so does not travel in an input.
-- A runner with no folders takes no archive and leaves no output.
+- **Folders only.** A single file lives in a folder.
+- **A folder's archive is a `.tar.gz` of the folder's content**, in and out: its entries
+  are what is in the folder (`run.json`, `src/main.c`), never the folder's own name. An
+  archive is not tied to a runner: it fills whichever folder the start names.
+- **An archive keeps** file modes, symbolic links and empty folders, in and out. What a
+  start unpacks belongs to the run's user, whatever owner the archive names. A file
+  sent by itself gets the mode `0644`.
+- **An archive's entry whose name starts with `._` is left out of what a start
+  unpacks**, at any depth, and is never a reason to refuse the archive: macOS's `tar`
+  adds one beside each file that has extended attributes. A file really named so does
+  not travel in an archive.
+- A runner with no folders takes no input and leaves no output.
 
 For example, a build that reads a spec and leaves a bundle has `spec` at `/spec`, not
 kept, and `output` at `/output`, kept. A project worked on in place has `project` at
@@ -88,17 +94,25 @@ can come back once its run is gone. Runs are listed by when they started.
 - **env**: names and values added to the runner's for this run; a name the runner also
   has takes the start's value. They are stored in the run's record and shown with it, so
   a secret belongs in the runner's env.
-- **input**: one `.tar.gz`, sent with the start itself, that fills the run's folders.
-  Each entry at its top level is a folder named as one of the runner's folders, and
-  what is under it is unpacked into that folder (`spec/run.json` becomes `run.json` in
-  the folder `spec`). A leading `./` is ignored. A folder the archive does not name
-  starts empty.
+- **input**: any number of parts, at most 100, sent with the start itself. Each part's
+  name says where it goes:
+  - **`<folder>`**, one of the runner's folders: the part is a `.tar.gz`, and its
+    content is unpacked into that folder (its entry `src/main.c` becomes `src/main.c`
+    in the folder). A leading `./` is ignored.
+  - **`<folder>/<path>`** (`spec/run.json`): the part is one file, sent as it is with no
+    archive around it, and put at that path in the folder. The folders on the way are
+    made.
 
-  The archive is received and checked before anything is unpacked. Each of these
-  refuses the start: a top-level entry that is not a folder or names none of the
-  runner's; an entry whose path is absolute or leaves its folder; an entry that is
-  anything but a file, a folder or a symbolic link. Nothing is ever written outside the
-  run's folders, and a symbolic link is stored as a link, never followed.
+  The parts are unpacked in the order they are sent, and a file sent again at the same
+  path replaces the one before: a file sent after its folder's archive replaces the
+  archive's. A folder no part names starts empty.
+
+  Every part is received and checked before anything is unpacked. Each of these
+  refuses the start, with an answer that names the part: a part that names none of the
+  runner's folders; a `<folder>` part that is not a `.tar.gz`; a part's path, or an
+  archive's entry, that is absolute or leaves its folder; an entry that is anything but
+  a file, a folder or a symbolic link. Nothing is ever written outside the run's
+  folders, and a symbolic link is stored as a link, never followed.
 
 **What the process sees.** A root filesystem prepared from the image the library holds
 at that moment, and each of the run's folders at its `containerPath`. What must outlive
@@ -144,8 +158,8 @@ not a new one for every run:
 | `interrupted` | The run was on when the host went down, or its end was not seen; the exit code is unknown |
 
 - **What refuses a start makes no run**: a runner that is not there, a body that fails
-  its schema, an upload that is not a `.tar.gz` or holds an entry that is refused. They
-  answer the start with their error, and no name is taken.
+  its schema, a part that is refused. They answer the start with their error, and no
+  name is taken.
 - **Wisp sets no time limit on a run.** A run that must not outlast a time is stopped by
   its own process, or by whoever started it.
 - **A restart of Wisp leaves a run on**, as it leaves a container. When Wisp starts,
@@ -183,25 +197,29 @@ runs/<run>/
 | `stopRequestedAt` | string \| null | ISO 8601, when a stop was asked; a run that is on with this set is stopping |
 | `image`, `imageDigest` | string | The image the run started from, and its digest in the library then |
 | `command`, `cpuLimit`, `memoryLimitMiB`, `stopGraceSeconds` | | The runner's values at the start |
-| `folders` | array | The runner's folders at the start: `name`, `containerPath`, `keep` |
+| `folders` | array | The runner's folders at the start: `name`, `containerPath`, `keep`, and `fetchedAt`: ISO 8601, when a kept folder's archive was last fetched whole; `null` when never, and for a folder that is not kept |
 | `env` | object | The names and values the start gave (the runner's own are not copied) |
-| `input` | `{ sizeBytes }` \| null | The size of the archive the start sent, `null` with none |
+| `input` | array | The parts the start sent, in the order sent, each `{ name, sizeBytes }`: where it went (`seed`, `spec/run.json`) and its size as it was sent. Empty with none |
 | `network` | `{ interface, mac, ip, ip6 }` | The run's bridge and addresses; `ip` and `ip6` are kept after the end, as what it had |
 | `mdnsHostname` | string \| null | The name it is published under, while it is on |
 | `usage` | `{ cpuSeconds, memoryPeakBytes, oomKills }` \| null | What the run used, read when it ended: CPU time, the most memory it held, and how many of its processes the kernel killed for memory. `null` while it is on and when the end was not seen |
-| `outputFetchedAt` | string \| null | ISO 8601, when the output was last fetched in full; `null` when never |
 
 ## Output
 
 - The output is the run's kept folders, as they were when the run ended.
-- **It is fetched as one archive**, a `.tar.gz` with each kept folder at its top level
-  under its name, once the run has ended. While the run is on the fetch is refused. It
-  has the shape a start takes: an output can be sent as the input of another run. A
-  symbolic link is archived as a link, never followed.
-- With no kept folder the archive is empty.
+- **It is fetched by folder or by file**, once the run has ended. While the run is on a
+  fetch is refused.
+  - **A kept folder**, as its archive: what a start takes for a folder, so a folder of
+    an output can be sent as the input of another run. A symbolic link is archived as a
+    link, never followed. A kept folder with nothing in it gives an empty archive.
+  - **One file of a kept folder**, by its path in the folder (`record/run.json`), as it
+    is. A path that names a folder or a symbolic link, or that passes through a link,
+    names no file.
+- There is no archive of the whole output: a run with two kept folders is fetched in
+  two.
 - It can be fetched any number of times, until the run is removed.
 - Wisp sets no limit on a folder's size nor on what a run writes into its root
-  filesystem: both are on the host's disk. The archive a start sends has the limit of
+  filesystem: both are on the host's disk. Each part a start sends has the limit of
   every upload, 50 GiB. Kept folders are stored once per kept run.
 
 ## Retention
@@ -210,8 +228,8 @@ runs/<run>/
   each older ended run is removed: its record, its log and its kept folders together.
 - A run that is on is never removed, and does not count.
 - **Whether an output was fetched changes nothing**: a caller that must not lose one
-  sets `keepRuns` above what it starts between two collections, and reads
-  `outputFetchedAt`.
+  sets `keepRuns` above what it starts between two collections, and reads each kept
+  folder's `fetchedAt`.
 - **No run is deleted by a caller.** A run leaves by this rule, or with its runner.
 - Lowering `keepRuns` takes effect at the next start.
 

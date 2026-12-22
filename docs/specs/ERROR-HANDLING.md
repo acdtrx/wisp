@@ -184,6 +184,7 @@ Each code a client can receive, with its status.
 | `CONTAINER_RUN_NOT_FOUND` | 404 | The container has no run by that id |
 | `RUNNER_NOT_FOUND` | 404 | No runner by that name |
 | `RUNNER_RUN_NOT_FOUND` | 404 | The runner holds no run by that name |
+| `RUNNER_OUTPUT_NOT_FOUND` | 404 | The run has no kept folder by that name, or the folder has no file at that path |
 | `LIBRARY_FILE_NOT_FOUND` | 404 | The image library has no file by that name |
 | `MOUNT_NOT_FOUND` | 404 | No host mount with that id |
 | `NETWORK_BRIDGE_NOT_FOUND` | 404 | No managed bridge by that name |
@@ -221,7 +222,7 @@ Each code a client can receive, with its status.
 | `RUNNER_EXISTS` | 409 | A runner by that name exists |
 | `RUNNER_BUSY` | 409 | A job runs on the runner (its create, its image update, its delete); the detail names it |
 | `RUNNER_RUN_NOT_ON` | 409 | A stop or a kill of a run that has ended |
-| `RUNNER_RUN_STILL_ON` | 409 | The output of a run that has not ended was asked for |
+| `RUNNER_RUN_STILL_ON` | 409 | A folder or a file of the output of a run that has not ended was asked for |
 | `LIBRARY_FILE_EXISTS` | 409 | The image library has a file by that name |
 | `LIBRARY_FILE_IN_USE` | 409 | VMs use the library file; the detail names them |
 | `MOUNT_DUPLICATE` | 409 | A host mount with that path or id exists |
@@ -290,9 +291,9 @@ Each code a client can receive, with its status.
 | `CONTAINER_MOUNT_SOURCE_MISSING` | 422 | The mount's host source does not exist |
 | `CONTAINER_MOUNT_SOURCE_WRONG_TYPE` | 422 | The mount's host source is not the expected file or directory |
 | `CONTAINER_MOUNT_SOURCE_UNSAFE` | 422 | The mount's host source resolves outside its storage |
-| `RUNNER_INPUT_INVALID` | 422 | The input is not a `.tar.gz` that can be read |
-| `RUNNER_INPUT_UNSAFE` | 422 | The input holds an entry with an absolute path, a path that leaves its folder, a kind that is not allowed, or a path or link target over 4096 bytes or with a segment over 255; the detail names it |
-| `RUNNER_INPUT_FOLDER_UNKNOWN` | 422 | The input holds an entry at its top level that is not one of the runner's folders; the detail names it |
+| `RUNNER_INPUT_INVALID` | 422 | A part of the input sent for a folder is not a `.tar.gz` that can be read; the detail names the part |
+| `RUNNER_INPUT_UNSAFE` | 422 | A part of the input has a path, or holds an entry, that is absolute or leaves its folder, an entry of a kind that is not allowed, or a path or link target over 4096 bytes or with a segment over 255; the detail names the part, and the entry |
+| `RUNNER_INPUT_FOLDER_UNKNOWN` | 422 | A part of the input is named for none of the runner's folders; the detail names the part |
 | `CONTAINER_MOUNT_FILE_TOO_LARGE` | 422 | The mount file exceeds the content cap |
 | `CONTAINER_MOUNT_FILE_NOT_UTF8` | 422 | The mount file is not UTF-8 text |
 | `MOUNT_INVALID` | 422 | The host mount's settings are invalid |

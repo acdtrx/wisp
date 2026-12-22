@@ -32,7 +32,7 @@ in [UI.md](UI.md); the three shapes (view, edit, act) are in `FRONTEND-RULES.md`
 
 | Group | Shows | Changed by | Request |
 |---|---|---|---|
-| **Runs** | A table of every run Wisp holds, newest first: its name with its label under it, its state or outcome, when it started, how long it lasted, and its address while it is on. Under the table, how many ended runs are kept | A row opens the run's page. On a row, as icons: Stop for a run that is on; Download output for an ended run with a kept folder | The run routes |
+| **Runs** | A table of every run Wisp holds, newest first: its name with its label under it, its state or outcome, when it started, how long it lasted, and its address while it is on. Under the table, how many ended runs are kept | A row opens the run's page. On a row, as an icon: Stop for a run that is on | The run routes |
 | **Image** | The image, and the digest the library holds for it | Update: pull it again, or move to another image, typed or picked with Browse | `POST …/image-update` |
 | **Environment** | Each variable; a secret shows as "Secret" | Add, Edit, Remove | `PATCH` `{ envPatch }` |
 | **Folders** | Each folder: its name, its path in the container, and "Kept" or "Not kept" | Add, Edit, Remove | `PATCH` `{ folders }`, the whole list |
@@ -54,8 +54,12 @@ in [UI.md](UI.md); the three shapes (view, edit, act) are in `FRONTEND-RULES.md`
 Opened by Run, on the page and on the row. Every field is optional:
 
 - **Label**, a line of text.
-- **Input**, a `.tar.gz` picked from this machine, with a line naming the runner's
-  folders it may fill. A runner with no folders has no such field.
+- **Input**, one line for each of the runner's folders, by its name. A folder takes
+  one **archive**, a `.tar.gz` of its content picked from this machine, and any number
+  of **files**, each put at the folder's top under its own name. What is picked is
+  listed under the folder with its size, and can be removed. A folder's files are sent
+  after its archive, so a file replaces the archive's file of that name. A runner with
+  no folders has no such field.
 - **Variables** for this run, as names and values, with a line saying that they are
   stored and shown with the run.
 
@@ -66,9 +70,8 @@ shows in the dialog, which stays open.
 ## A run's page
 
 - **Header**: the runner's name, as a link back to its page, then the run's name; its
-  label beside it; its state or outcome. Tabs: Overview and Logs. Actions: **Stop**
-  while the run is on; **Download output** once it has ended, when it has a kept
-  folder. A "More" menu holds Kill while the run is on.
+  label beside it; its state or outcome. Tabs: Overview and Logs. One action, **Stop**,
+  while the run is on. A "More" menu holds Kill while the run is on.
 - **Figures**, while the run is on, as its stats stream and its record carry them: the
   address, the name on the LAN and how long it has been on, then CPU and memory, laid
   out as a container's are ([UI-CONTAINER.md](UI-CONTAINER.md), The page). Once it has
@@ -80,8 +83,8 @@ shows in the dialog, which stays open.
 |---|---|
 | **Run** | State, outcome and exit code; when it started and ended, and how long it lasted; the label; for a run that failed to start, the error |
 | **Usage** (once ended) | CPU time, the most memory held, and how many processes were killed for memory, in red when not 0. Left out when Wisp did not see the end |
-| **Folders** | Each folder: its name, its path, and "Kept", "Not kept" or, once the run has ended, "Deleted" for one that was not kept. Download output, and when the output was last fetched |
-| **Started from** | The image and its digest, the command, the limits, the variables the start gave, and the size of the input |
+| **Folders** | Each folder: its name, its path, and "Kept", "Not kept" or, once the run has ended, "Deleted" for one that was not kept. Once the run has ended, each kept folder has **Download**, which saves its archive, and says when it was last fetched |
+| **Started from** | The image and its digest, the command, the limits, the variables the start gave, and the parts of the input, each by its name and size |
 | **Network** | The address, the MAC, the bridge and the name on the LAN |
 
 - **A stop asks nothing** and shows "Stopping" until the run ends. Kill asks first.

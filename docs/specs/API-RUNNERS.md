@@ -60,9 +60,7 @@ folders?, stopGraceSeconds?, keepRuns?, iconId? }`, each as
 
 - `env` has a container's shape: a secret entry is `{ value: null, secret: true, isSet }`.
 - `runs`: every run Wisp holds for the runner, newest first, each
-  `{ name, label, state, outcome, exitCode, startedAt, endedAt, stopRequestedAt, ip,
-  hasOutput }`. `hasOutput` is true when the run has a kept folder, so that its output
-  is more than an empty archive.
+  `{ name, label, state, outcome, exitCode, startedAt, endedAt, stopRequestedAt, ip }`.
 
 A change to the runner or to one of its runs is announced on the
 [`changes`](API.md#changes-topic-payload) topic as `{ kind: "runner", id: <name> }`.
@@ -110,26 +108,34 @@ Start a run. The body is one of two:
 - **JSON**, for a start with no input: `{ label?, env? }`. No body at all starts a run
   with neither.
 - **Multipart**, for a start with an input: the text parts `label` and `env` (a JSON
-  object, as text), both optional, then one file part, the `.tar.gz`. The parts come in
-  that order. The file is streamed to a staging file as it arrives, with the answers of
-  [a container's mount uploads](API-CONTAINERS.md#mount-backing-store-filesmountname)
-  for a second file part, a body that stalls and a file over 50 GiB. Entries named
-  `._<name>` are left out ([RUNNERS.md](RUNNERS.md#folders)).
+  object, as text), both optional, then the file parts, at most 100. The text parts
+  come first, and the file parts in the order they are to be unpacked.
+  - **A file part's field name is where it goes**
+    ([RUNNERS.md → A run](RUNNERS.md#a-run)): `<folder>` for a folder's `.tar.gz`
+    (`seed`), `<folder>/<path>` for one file (`spec/run.json`). The file name a part
+    carries is not read.
+  - Each file part is streamed to a staging file as it arrives, with the answers of
+    [a container's mount uploads](API-CONTAINERS.md#mount-backing-store-filesmountname)
+    for a body that stalls and a file over 50 GiB.
+  - An archive's entries named `._<name>` are left out
+    ([RUNNERS.md](RUNNERS.md#folders)).
 
 `label` is at most 200 characters. `env` is `{ KEY: "value" }`, its names by the rules
 of a container's env.
 
-**201:** `{ name }`: the run's name. The answer comes once the input is received and
+**201:** `{ name }`: the run's name. The answer comes once every part is received and
 checked and the run is named, before anything is unpacked: the run is then `starting`,
 and what follows is in its record. A start that fails from here on is a run whose
 outcome is `failed`, never an error of this request.
 
-**409:** `RUNNER_BUSY` | **413:** `UPLOAD_TOO_LARGE` | **422:** `RUNNER_INPUT_INVALID` — not a `.tar.gz` that can be
-read; `RUNNER_INPUT_UNSAFE` — an entry with an absolute path, a path that leaves its
-folder, a kind that is not allowed, or a path or link target over 4096 bytes or with a
-segment over 255, `detail` naming it;
-`RUNNER_INPUT_FOLDER_UNKNOWN` — an entry at the top level that is not one of the
-runner's folders, `detail` naming it | **503:** `SHUTTING_DOWN`
+**409:** `RUNNER_BUSY` | **413:** `UPLOAD_TOO_LARGE` — a part over 50 GiB;
+`PAYLOAD_TOO_LARGE` — more than 100 file parts | **422:** each with a `detail` that
+names the part, and the entry for one in an archive: `RUNNER_INPUT_INVALID` — a
+`<folder>` part that is not a `.tar.gz` that can be read; `RUNNER_INPUT_UNSAFE` — a
+part's path, or an archive's entry, that is absolute or leaves its folder, an entry of
+a kind that is not allowed, or a path or link target over 4096 bytes or with a segment
+over 255; `RUNNER_INPUT_FOLDER_UNKNOWN` — a part whose name starts with none of the
+runner's folders | **503:** `SHUTTING_DOWN`
 
 ### GET /api/runners/:name/runs/:run · `read`
 
@@ -176,16 +182,29 @@ SSE stream of the run's live figures, as a container's
 uptime }`; the three sampled figures are `null` when the run is not `running`. The
 stream ends when the run does, after one event with the state `ended`.
 
-### GET /api/runners/:name/runs/:run/output · `agent`
+### GET /api/runners/:name/runs/:run/output/:folder · `agent`
 
-Download the run's output ([RUNNERS.md → Output](RUNNERS.md#output)):
-`application/gzip`, as an attachment named `<runner>-<run>.tar.gz`, made as it is sent.
-When the whole archive was sent, the run's `outputFetchedAt` is set.
+Download one kept folder of the run's output ([RUNNERS.md → Output](RUNNERS.md#output)),
+as its archive: `application/gzip`, as an attachment named
+`<runner>-<run>-<folder>.tar.gz`, made as it is sent. When the whole archive was sent,
+the folder's `fetchedAt` is set in the run's record.
 
-**409:** `RUNNER_RUN_STILL_ON` — the run has not ended
+**404:** `RUNNER_OUTPUT_NOT_FOUND` — the run has no kept folder by that name | **409:**
+`RUNNER_RUN_STILL_ON` — the run has not ended
 
-It is `agent`, not `read`: a folder can hold what a `read` token must not see, as a
-mount's content can.
+### GET /api/runners/:name/runs/:run/output/:folder/* · `agent`
+
+Download one file of a kept folder, the rest of the URL being its path in the folder
+(`…/output/record/sessions/1.json`): `application/octet-stream` with its
+`Content-Length`, as an attachment under the file's own name. It sets no `fetchedAt`.
+
+**400:** `VALIDATION_FAILED` — a path with an empty segment, `.` or `..` | **404:**
+`RUNNER_OUTPUT_NOT_FOUND` — no kept folder by that name, or no file at that path:
+nothing is there, or a folder, or a symbolic link, or the path passes through a link |
+**409:** `RUNNER_RUN_STILL_ON`
+
+Both are `agent`, not `read`: a folder can hold what a `read` token must not see, as a
+mount's content can. There is no route for the whole output.
 
 ## What other routes gain
 
