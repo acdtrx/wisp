@@ -11,12 +11,12 @@
  * file with extended attributes.
  */
 import { constants, createReadStream } from 'node:fs';
-import { chmod, lstat, lutimes, mkdir, open, rename, symlink, unlink, utimes } from 'node:fs/promises';
+import { chmod, lutimes, mkdir, open, rename, symlink, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 
-import { createAppError, isAppError, wrapAppError } from '../appErrors.js';
+import { createAppError, wrapAppError } from '../appErrors.js';
 
 import { readTar, TarFormatError } from './tarArchive.js';
 
@@ -110,37 +110,30 @@ function readEvents(archivePath) {
   return readTar(gunzip);
 }
 
-/**
- * What the parts checked so far make, by path under the run's folders: their
- * folders and links, never their files, so that a large input is checked in
- * little memory.
- */
+/** What a refusal calls each kind of entry. */
+const KIND_TEXT = { file: 'a file', directory: 'a folder', symlink: 'a symbolic link' };
+
+/** What the parts checked so far put at each path under the run's folders (`<folder>/<path>`). */
 class InputTree {
-  dirs = new Set();
-  links = new Set();
+  kinds = new Map();
 
   /**
-   * Take what `what` puts at `target` (`<folder>/<path>`): refused when a
-   * folder on the way is a symbolic link, when a folder is put at a link's
-   * path and when a link is put at a folder's. A file or a link put at a
-   * link's path replaces it.
+   * Take what `what` puts at `target`. Refused under a file or a symbolic
+   * link, and when a folder and a file or a link meet at one path, whichever
+   * came first. A file or a link replaces a file or a link.
    */
   put(what, target, kind) {
-    const segments = target.split('/');
-    for (let i = 1; i < segments.length; i++) {
-      const above = segments.slice(0, i).join('/');
-      if (this.links.has(above)) throw unsafe(what, `is under "${shown(above)}", a symbolic link the input makes`);
-      this.dirs.add(above);
+    for (let i = target.indexOf('/'); i !== -1; i = target.indexOf('/', i + 1)) {
+      const above = target.slice(0, i);
+      const there = this.kinds.get(above);
+      if (there === undefined) this.kinds.set(above, 'directory');
+      else if (there !== 'directory') throw unsafe(what, `is under "${shown(above)}", ${KIND_TEXT[there]} the input makes`);
     }
-    if (kind === 'directory') {
-      if (this.links.has(target)) throw unsafe(what, 'is a folder at the path of a symbolic link the input makes');
-      this.dirs.add(target);
-    } else if (kind === 'symlink') {
-      if (this.dirs.has(target)) throw unsafe(what, 'is a symbolic link at the path of a folder the input makes');
-      this.links.add(target);
-    } else {
-      this.links.delete(target);
+    const there = this.kinds.get(target);
+    if (there !== undefined && (there === 'directory') !== (kind === 'directory')) {
+      throw unsafe(what, `is ${KIND_TEXT[kind]} at the path of ${KIND_TEXT[there]} the input makes`);
     }
+    this.kinds.set(target, kind);
   }
 }
 
@@ -191,14 +184,11 @@ export async function checkInput(parts, folders) {
 /** Make `target`'s place: the folders on the way made, and a file or a link that is there removed, never followed. */
 async function clearPlace(target) {
   await mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
-  const existing = await lstat(target).catch((err) => {
-    if (err.code === 'ENOENT') return null;
-    throw err;
-  });
-  if (existing?.isDirectory()) {
-    throw createAppError('INTERNAL_ERROR', `"${path.basename(target)}" is a folder an earlier part or entry made, which a file or a link does not replace`);
+  try {
+    await unlink(target);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
   }
-  if (existing) await unlink(target);
 }
 
 /**
@@ -271,7 +261,7 @@ export async function unpackInput(parts, folderDir) {
       if (part.rel === null) await unpackArchive(part.file, root, dirs);
       else await putFile(part.file, path.join(root, part.rel));
     } catch (err) {
-      throw wrapAppError(isAppError(err) ? err.code : 'INTERNAL_ERROR', `${partText(part.name)} could not be unpacked`, err);
+      throw wrapAppError('INTERNAL_ERROR', `${partText(part.name)} could not be unpacked`, err);
     }
   }
   dirs.sort((a, b) => b.depth - a.depth);

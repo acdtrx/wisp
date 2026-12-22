@@ -245,9 +245,37 @@ test('a read-only folder of one part takes what a later part puts in it, and end
   chmodSync(at('spec/ro'), 0o755);
 });
 
-test('a file over a folder is not refused by the check, and fails the unpack naming the part', async () => {
-  const list = parts(['spec', archive([{ path: 'a/', kind: 'directory' }])], ['spec', archive([{ path: 'a', content: 'x' }])]);
-  await assert.rejects(unpacked(list), (err) => err.code === 'INTERNAL_ERROR' && /The part "spec" could not be unpacked: "a" is a folder/.test(err.message));
+test('a folder and a file or a link at one path refuse the start, whichever comes first, in one archive and across parts', async () => {
+  const folder = { path: 'a/', kind: 'directory' };
+  const under = { path: 'a/x', content: 'x' };
+  const file = { path: 'a', content: 'x' };
+  const link = { path: 'a', kind: 'symlink', linkpath: 'b' };
+  const cases = [
+    [folder, file, /its entry "a" is a file at the path of a folder/], [under, file, /is a file at the path of a folder/],
+    [folder, link, /is a symbolic link at the path of a folder/], [file, folder, /its entry "a\/" is a folder at the path of a file/],
+    [link, folder, /is a folder at the path of a symbolic link/], [file, under, /its entry "a\/x" is under "spec\/a", a file/],
+    [link, under, /is under "spec\/a", a symbolic link/],
+  ];
+  for (const [first, second, says] of cases) {
+    for (const list of [parts(['spec', archive([first, second])]), parts(['spec', archive([first])], ['spec', archive([second])])]) {
+      const err = await refusal(list);
+      assert.equal(err?.code, 'RUNNER_INPUT_UNSAFE', `${says}`);
+      assert.match(err.message, says);
+      assert.match(err.message, /The part "spec"/);
+    }
+  }
+  const sent = plain('x');
+  const byPath = [
+    [['spec', archive([under])], ['spec/a', sent], 'The part "spec/a" is a file at the path of a folder'],
+    [['spec/a', sent], ['spec', archive([folder])], 'The part "spec": its entry "a/" is a folder at the path of a file'],
+    [['spec/a', sent], ['spec/a/x', sent], 'The part "spec/a/x" is under "spec/a", a file'],
+  ];
+  for (const [first, second, says] of byPath) {
+    const err = await refusal(parts(first, second));
+    assert.equal(err?.code, 'RUNNER_INPUT_UNSAFE', says);
+    assert.ok(err.message.includes(says), err.message);
+  }
+  assert.equal(await refusal(parts(['spec/a', sent], ['output/a/x', sent])), null, 'another folder is another path');
 });
 
 /** Whether this process holds `file` open. */
