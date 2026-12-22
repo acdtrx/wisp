@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { defaultRunDraft, emptyEnvRow, LABEL_MAX, runDraftProblems, runStart, withFolderInput } from './runDraft.js';
+import { addFiles, defaultRunDraft, emptyEnvRow, LABEL_MAX, runDraftProblems, runStart, withFolderInput } from './runDraft.js';
 
 const FOLDERS = [{ name: 'spec' }, { name: 'data' }];
 const row = (key, value) => ({ ...emptyEnvRow(), key, value });
@@ -23,6 +23,23 @@ test('a start sends the label trimmed, the variables by name, and each picked ar
   });
   draft = withFolderInput(draft, 'spec', { archive: null });
   assert.deepEqual(runStart(draft, FOLDERS).parts, [{ name: 'data', file: data }]);
+});
+
+test('a folder\'s files follow its archive, each under its own name; a name picked again replaces', () => {
+  const file = (name, size = 1) => ({ name, size });
+  assert.deepEqual(addFiles([file('a', 1), file('b', 1)], [file('a', 2), file('c', 1)]), [file('a', 2), file('b', 1), file('c', 1)]);
+  let draft = withFolderInput(defaultRunDraft(), 'data', { files: [file('run.json')] });
+  draft = withFolderInput(draft, 'spec', { files: [file('run.json'), file('x')] });
+  draft = withFolderInput(draft, 'spec', { archive: file('seed.tar.gz') });
+  assert.deepEqual(runStart(draft, FOLDERS).parts.map((p) => p.name), ['spec', 'spec/run.json', 'spec/x', 'data/run.json']);
+});
+
+test('a name with a double quote, and more than 100 parts, keep it from being started', () => {
+  const quoted = withFolderInput(defaultRunDraft(), 'spec', { files: [{ name: 'a"b' }] });
+  assert.match(runDraftProblems(quoted).input, /spec\/a"b/);
+  const many = (n) => withFolderInput(defaultRunDraft(), 'spec', { files: Array.from({ length: n }, (_, i) => ({ name: `f${i}` })) });
+  assert.equal(runDraftProblems(many(100)).input, undefined);
+  assert.match(runDraftProblems(many(101)).input, /at most 100/);
 });
 
 test('a long label, a value without a name and two variables of one name are problems', () => {

@@ -153,6 +153,7 @@ type call struct {
 	args     []string
 	values   map[string]string
 	lists    map[string][]string // the values of a flag that may be repeated, in order
+	repeated []flagValue         // every value in lists, in the order given across flags
 	switches map[string]bool
 	// command is what follows `--` on a command that TakesCommand; nil when
 	// no `--` was given.
@@ -229,6 +230,9 @@ func resolveCommand(args []string) (*command, []string, error) {
 	return cmd, args[2:], nil
 }
 
+// flagValue is one value given to a flag that may be repeated.
+type flagValue struct{ flag, value string }
+
 // parseArgs reads a command's flags and arguments, in either order; `--`
 // ends the flags.
 func (c *call) parseArgs(args []string) error {
@@ -279,6 +283,7 @@ func (c *call) parseArgs(args []string) error {
 		}
 		if def.Repeat {
 			c.lists[name] = append(c.lists[name], value)
+			c.repeated = append(c.repeated, flagValue{name, value})
 			continue
 		}
 		if _, seen := c.values[name]; seen {

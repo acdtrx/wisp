@@ -606,17 +606,23 @@ func followRun(ctx context.Context, client *api.Client, runner, run string, w fu
 	}
 }
 
-// runInput reads --folder <name>=<path> into the start's file parts, in the
-// order given: a folder here is sent as the archive of its content, a file
-// or standard input (-) as it is. A folder that cannot be sent whole is
-// refused here, before anything is sent.
+// runInput reads --folder <name>=<path> and --file <folder>/<path>=<file>
+// into the start's file parts, in the order the flags were given: a folder
+// here is sent as the archive of its content, a file or standard input (-)
+// as it is. A folder that cannot be sent whole is refused here, before
+// anything is sent.
 func (c *call) runInput() ([]api.Part, error) {
 	var parts []api.Part
 	stdin := false
-	for _, spec := range c.lists["folder"] {
-		name, path, ok := strings.Cut(spec, "=")
-		if !ok || name == "" || path == "" {
-			return nil, usagef(c.cmd.Path, "--folder takes <name>=<path>, not %q", spec)
+	for _, given := range c.repeated {
+		if given.flag != "folder" && given.flag != "file" {
+			continue
+		}
+		takes := map[string]string{"folder": "<name>=<path>", "file": "<folder>/<path>=<file>"}[given.flag]
+		name, path, ok := strings.Cut(given.value, "=")
+		folder, rel, inFolder := strings.Cut(name, "/")
+		if !ok || folder == "" || path == "" || inFolder != (given.flag == "file") || inFolder && rel == "" {
+			return nil, usagef(c.cmd.Path, "--%s takes %s, not %q", given.flag, takes, given.value)
 		}
 		if path == "-" {
 			if stdin {
@@ -633,6 +639,9 @@ func (c *call) runInput() ([]api.Part, error) {
 		if !info.IsDir() {
 			parts = append(parts, api.Part{Name: name, FileName: filepath.Base(path), Write: c.copyFile(path)})
 			continue
+		}
+		if given.flag == "file" {
+			return nil, usagef(c.cmd.Path, "%s is a folder: --folder sends one", path)
 		}
 		write, err := c.folderArchive(path)
 		if err != nil {

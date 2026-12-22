@@ -225,6 +225,27 @@ func TestRunnersRunSendsLabelEnvThenAPartPerFolder(t *testing.T) {
 	}
 }
 
+func TestRunnersRunSendsFilesAndFoldersInTheOrderGiven(t *testing.T) {
+	a, r := newAgentWisp(t)
+	sent := takesStarts(a, "bench")
+	dir := t.TempDir()
+	file := filepath.Join(t.TempDir(), "mine.json")
+	os.WriteFile(file, []byte("{}"), 0o644)
+	r.stdin = "FROM STDIN"
+	r.do("runners", "run", "bench", "--file", "spec/a=b="+file, "--file", "spec/deep/run.json="+file, "--folder", "spec="+dir, "--file=spec/x=-").wantCode(2)
+	r.do("runners", "run", "bench", "--file", "spec/deep/run.json="+file, "--folder", "spec="+dir, "--file=spec/x=-").wantCode(0)
+	var got []string
+	for _, p := range sent() {
+		got = append(got, p.name)
+	}
+	if strings.Join(got, " ") != "spec/deep/run.json spec spec/x" {
+		t.Fatalf("parts %q", got)
+	}
+	if p := sent(); p[0].content != "{}" || p[2].content != "FROM STDIN" || !p[0].file || !p[2].file {
+		t.Fatalf("contents %+v", p)
+	}
+}
+
 func TestAWrongRunInputExits2AndSendsNothing(t *testing.T) {
 	a, r := newAgentWisp(t)
 	dir := t.TempDir()
@@ -234,6 +255,12 @@ func TestAWrongRunInputExits2AndSendsNothing(t *testing.T) {
 		{"--folder", "spec="},
 		{"--folder", "spec=" + filepath.Join(dir, "none")},
 		{"--folder", "a=-", "--folder", "b=-"},
+		{"--folder", "spec/x=" + dir},
+		{"--file", "spec=" + dir},
+		{"--file", "spec/=" + dir},
+		{"--file", "/x=" + dir},
+		{"--file", "spec/x=" + dir},
+		{"--file", "spec/x=-", "--folder", "a=-"},
 		{"--input", "x.tar.gz"},
 	} {
 		before := a.requestCount()

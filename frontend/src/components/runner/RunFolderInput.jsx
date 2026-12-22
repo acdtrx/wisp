@@ -1,8 +1,9 @@
 import { useRef } from 'react';
-import { FileArchive, X } from 'lucide-react';
+import { FileArchive, FilePlus, X } from 'lucide-react';
 
 import { formatBytes } from '../../utils/formatters.js';
 import IconButton from '../shared/IconButton.jsx';
+import { addFiles } from './runDraft.js';
 
 /** One picked file: its name, its size, and a way to take it back. */
 function PickedFile({ file, what, onRemove, disabled }) {
@@ -17,11 +18,12 @@ function PickedFile({ file, what, onRemove, disabled }) {
 
 /**
  * A folder of the runner in the Run dialog's Input (docs/specs/UI-RUNNER.md, The Run
- * dialog): its name and path, a control that picks its archive, and what is picked with
- * its size. `picked` is the draft's `folderInput`; `onPick` gets the fields that change.
+ * dialog): its name and path, a control that picks its archive and one that adds files,
+ * and what is picked, each with its size. `picked` is the draft's `folderInput`; `onPick` gets the fields that change.
  */
 export default function RunFolderInput({ folder, picked, onPick, disabled }) {
   const archiveInput = useRef(null);
+  const filesInput = useRef(null);
   return (
     <div className="border-t border-surface-border py-1.5 first:border-t-0">
       <div className="flex items-center gap-2">
@@ -48,10 +50,40 @@ export default function RunFolderInput({ folder, picked, onPick, disabled }) {
           disabled={disabled}
           onClick={() => archiveInput.current?.click()}
         />
+        <input
+          ref={filesInput}
+          type="file"
+          multiple
+          aria-label={`Files for ${folder.name}`}
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            if (files.length > 0) onPick({ files: addFiles(picked.files, files) });
+            e.target.value = '';
+          }}
+        />
+        <IconButton
+          icon={FilePlus}
+          variant="neutral"
+          label={`Add files to ${folder.name}`}
+          disabled={disabled}
+          onClick={() => filesInput.current?.click()}
+        />
       </div>
-      {picked.archive && (
+      {(picked.archive || picked.files.length > 0) && (
         <ul className="mt-1 space-y-0.5">
-          <PickedFile file={picked.archive} what="archive" disabled={disabled} onRemove={() => onPick({ archive: null })} />
+          {picked.archive && (
+            <PickedFile file={picked.archive} what="archive" disabled={disabled} onRemove={() => onPick({ archive: null })} />
+          )}
+          {picked.files.map((file) => (
+            <PickedFile
+              key={file.name}
+              file={file}
+              what="file"
+              disabled={disabled}
+              onRemove={() => onPick({ files: picked.files.filter((f) => f !== file) })}
+            />
+          ))}
         </ul>
       )}
     </div>

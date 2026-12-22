@@ -96,12 +96,62 @@ test('an entry\'s path: ./ dropped, absolute and leaving refused', () => {
   assert.throws(() => pathInFolder('a/../../x', 'x'), { code: 'RUNNER_INPUT_UNSAFE' });
 });
 
-test('a part is named for one of the runner\'s folders', () => {
+test('a part is named for one of the runner\'s folders, or for a path in one', () => {
   const names = new Set(['spec']);
-  assert.deepEqual(partTarget('spec', names), { name: 'spec', folder: 'spec' });
-  for (const name of ['other', '', 'Spec', './spec']) {
-    assert.throws(() => partTarget(name, names), (err) => err.code === 'RUNNER_INPUT_FOLDER_UNKNOWN' && err.message.includes(`"${name}"`), name);
+  assert.deepEqual(partTarget('spec', names), { name: 'spec', folder: 'spec', rel: null });
+  assert.deepEqual(partTarget('spec/run.json', names), { name: 'spec/run.json', folder: 'spec', rel: 'run.json' });
+  assert.equal(partTarget('spec/./a//b.json', names).rel, 'a/b.json');
+  assert.equal(partTarget('spec/a/../b', names).rel, 'b');
+  assert.equal(partTarget('spec/._x', names).rel, '._x');
+  const refused = [
+    ['other', 'RUNNER_INPUT_FOLDER_UNKNOWN'], ['', 'RUNNER_INPUT_FOLDER_UNKNOWN'], ['Spec', 'RUNNER_INPUT_FOLDER_UNKNOWN'],
+    ['./spec', 'RUNNER_INPUT_FOLDER_UNKNOWN'], ['other/x', 'RUNNER_INPUT_FOLDER_UNKNOWN'], ['../spec/x', 'RUNNER_INPUT_FOLDER_UNKNOWN'],
+    ['/spec/x', 'RUNNER_INPUT_UNSAFE'], ['spec/../x', 'RUNNER_INPUT_UNSAFE'], ['spec/a/../../x', 'RUNNER_INPUT_UNSAFE'],
+    [`spec/${'n'.repeat(256)}`, 'RUNNER_INPUT_UNSAFE'],
+    ['spec/', 'VALIDATION_FAILED'], ['spec/.', 'VALIDATION_FAILED'], ['spec/a/', 'VALIDATION_FAILED'],
+  ];
+  for (const [name, code] of refused) {
+    assert.throws(() => partTarget(name, names), (err) => err.code === code && err.message.includes(`"${name.slice(0, 100)}`), name);
   }
+});
+
+/** A staged file with this content. */
+function plain(content) {
+  const file = path.join(scratch(), 'staged');
+  writeFileSync(file, content, { mode: 0o600 });
+  return file;
+}
+
+test('a file goes to its path with the mode 0644, the folders on the way made', async () => {
+  const at = await unpacked(parts(['spec/run.json', plain('{"n":1}')], ['spec/a/b.json', plain('b')], ['output/._x', plain('kept')], ['spec/empty', plain('')]));
+  assert.equal(readFileSync(at('spec/run.json'), 'utf8'), '{"n":1}');
+  assert.equal(modeOf(at('spec/run.json')), 0o644);
+  assert.equal(readFileSync(at('spec/a/b.json'), 'utf8'), 'b');
+  assert.equal(modeOf(at('spec/a')), 0o755);
+  assert.equal(readFileSync(at('output/._x'), 'utf8'), 'kept', 'only an archive leaves ._ names out');
+  assert.equal(readFileSync(at('spec/empty'), 'utf8'), '');
+});
+
+test('of a file and its folder\'s archive, the one sent last is what is there', async () => {
+  const seed = archive([{ path: 'run.json', content: 'archive', mode: 0o400 }]);
+  let at = await unpacked(parts(['spec', seed], ['spec/run.json', plain('file')]));
+  assert.equal(readFileSync(at('spec/run.json'), 'utf8'), 'file');
+  assert.equal(modeOf(at('spec/run.json')), 0o644);
+  at = await unpacked(parts(['spec/run.json', plain('file')], ['spec', seed]));
+  assert.equal(readFileSync(at('spec/run.json'), 'utf8'), 'archive');
+});
+
+test('a file through a link the input makes is refused; one at the link\'s path replaces it, never followed', async () => {
+  const outside = path.join(scratch(), 'outside');
+  writeFileSync(outside, 'untouched');
+  const seed = archive([{ path: 'l', kind: 'symlink', linkpath: outside }, { path: 'd', kind: 'symlink', linkpath: '/etc' }]);
+  const err = await refusal(parts(['spec', seed], ['spec/d/x', plain('x')]));
+  assert.equal(err?.code, 'RUNNER_INPUT_UNSAFE');
+  assert.match(err.message, /The part "spec\/d\/x" is under "spec\/d"/);
+  const at = await unpacked(parts(['spec', seed], ['spec/l', plain('a file now')], ['spec/d', plain('x')], ['spec/other', plain('y')]));
+  assert.ok(lstatSync(at('spec/l')).isFile());
+  assert.equal(readFileSync(at('spec/l'), 'utf8'), 'a file now');
+  assert.equal(readFileSync(outside, 'utf8'), 'untouched');
 });
 
 test('each refused archive answers its code, naming the part and the entry', async () => {

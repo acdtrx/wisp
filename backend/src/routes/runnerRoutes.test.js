@@ -183,11 +183,11 @@ const start = (parts) => {
 };
 
 test('a multipart start gives the operation its label, its env and each file part, staged, in the order sent', async () => {
-  const res = await start([['label', 'nightly'], ['env', '{"A":"b"}'], ['spec', 'ARCHIVE', 'in.tar.gz'], ['env', 'ANOTHER', 'x'], ['spec', '', 'x']]);
+  const res = await start([['label', 'nightly'], ['env', '{"A":"b"}'], ['spec', 'ARCHIVE', 'in.tar.gz'], ['spec/a b/é.json', 'ANOTHER', 'x'], ['spec', '', 'x']]);
   assert.equal(res.statusCode, 201, res.body);
   assert.deepEqual(received, [{
     label: 'nightly', env: { A: 'b' }, parts: [
-      { name: 'spec', sizeBytes: 7, content: 'ARCHIVE' }, { name: 'env', sizeBytes: 7, content: 'ANOTHER' }, { name: 'spec', sizeBytes: 0, content: '' },
+      { name: 'spec', sizeBytes: 7, content: 'ARCHIVE' }, { name: 'spec/a b/é.json', sizeBytes: 7, content: 'ANOTHER' }, { name: 'spec', sizeBytes: 0, content: '' },
     ],
   }]);
   const bare = await start([['label', 'no input']]);

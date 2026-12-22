@@ -491,13 +491,16 @@ func commandTable() []*command {
 				"does not see.\n\n" +
 				"Each --folder fills one of the runner's folders, from a folder here or from a .tar.gz of\n" +
 				"the folder's content (its entries are what is in the folder: src/main.c, never\n" +
-				"spec/src/main.c). What is sent is unpacked in the order the flags are given. The Wisp\n" +
-				"checks all of it before it names the run: a start it refuses makes no run.\n\n" +
+				"spec/src/main.c). Each --file puts one file at a path in a folder. What is sent is\n" +
+				"unpacked in the order the flags are given, so a --file after its folder's --folder\n" +
+				"replaces the archive's file. The Wisp checks all of it before it names the run: a start\n" +
+				"it refuses makes no run.\n\n" +
 				"--wait ends when the run does and prints its record; --follow also prints its log as it\n" +
 				"comes. With either, the exit code is 0 only for a run that exited with 0, and an\n" +
 				"interrupt (Ctrl-C) ends the wait, never the run.",
 			Flags: []flagDef{
 				{Name: "folder", Value: "<name>=<path>", Repeat: true, Usage: "Fills the runner's folder <name>. A <path> that is a folder on this machine is archived as it is sent, its modes, links and empty folders kept; one that is a file is a .tar.gz of the folder's content made beforehand; - reads that .tar.gz from standard input. May be repeated."},
+				{Name: "file", Value: "<folder>/<path>=<file>", Repeat: true, Usage: "Puts one file at <path> in the runner's folder <folder>, as it is, the folders on the way made; - as the <file> reads standard input, which one flag of a command can do. May be repeated."},
 				{Name: "label", Value: "<text>", Usage: "A line of text kept with the run, at most 200 characters."},
 				{Name: "env", Value: "KEY=VALUE", Repeat: true, Usage: "Adds an env variable for this run, over the runner's. Kept in the run's record: a secret belongs in the runner's env. May be repeated."},
 				{Name: "wait", Usage: "Wait for the run to end, then print its record."},
@@ -505,7 +508,7 @@ func commandTable() []*command {
 				{Name: "json", Usage: "Print the API's JSON instead of text, unchanged: { name }, or the run's record with --wait or --follow (the log then goes to standard error)."},
 			},
 			Example: "wisp runners run build --label 'nightly' --env MODE=fast --folder spec=./spec\n" +
-				"wisp runners run build --folder spec=./spec.tar.gz --folder cache=./cache\nwisp runners run hello --follow",
+				"wisp runners run build --folder spec=./spec.tar.gz --folder cache=./cache\nwisp runners run bench --folder seed=seed.tar.gz --file spec/run.json=./run.json\nwisp runners run hello --follow",
 			run: runRunnersRun,
 		},
 		{

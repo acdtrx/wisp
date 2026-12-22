@@ -1,16 +1,17 @@
 /**
  * A run's input (docs/specs/RUNNERS.md, A run → What a start takes): parts,
- * each a `.tar.gz` of the content of the runner's folder it is named for.
- * Every part is checked, in the order sent, before the run is named, and
- * unpacked in that order as its launch's first step. Nothing is written
- * outside the run's folders: no entry may be absolute, leave its folder, be
- * anything but a file, a folder or a symbolic link, or pass through a
- * symbolic link the input makes. An entry named `._<name>`, or under a folder
+ * each a `.tar.gz` of the content of the runner's folder it is named for, or
+ * one file for the path in a folder it is named for. Every part is checked,
+ * in the order sent, before the run is named, and unpacked in that order as
+ * its launch's first step. Nothing is written outside the run's folders: no
+ * path, a part's or an entry's, may be absolute, leave its folder or pass
+ * through a symbolic link the input makes, and an entry is a file, a folder
+ * or a symbolic link. An entry named `._<name>`, or under a folder
  * so named, is left out before any check: macOS's `tar` adds one beside each
  * file with extended attributes.
  */
 import { constants, createReadStream } from 'node:fs';
-import { chmod, lstat, lutimes, mkdir, open, symlink, unlink, utimes } from 'node:fs/promises';
+import { chmod, lstat, lutimes, mkdir, open, rename, symlink, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { createGunzip } from 'node:zlib';
 
@@ -24,6 +25,8 @@ export const INPUT_MAX_PARTS = 100;
 const ALLOWED_KINDS = new Set(['file', 'directory', 'symlink']);
 /** Bits a file unpacked keeps: setuid and setgid are dropped, as the file belongs to the run's user, not the archive's. */
 const KEPT_MODE_BITS = 0o1777;
+/** The mode of a file sent by itself. */
+const SENT_FILE_MODE = 0o644;
 /** The longest path, and path segment, an entry may have (Linux's PATH_MAX and NAME_MAX), in bytes. */
 const PATH_MAX_BYTES = 4096;
 const SEGMENT_MAX_BYTES = 255;
@@ -62,17 +65,31 @@ export function pathInFolder(raw, what) {
 }
 
 /**
- * Where a part goes, from its name: the folder its archive fills. Refused
- * RUNNER_INPUT_FOLDER_UNKNOWN for a name that is none of the runner's folders.
+ * Where a part goes, from its name: `<folder>` for that folder's archive
+ * (`rel` null), `<folder>/<path>` for one file, `rel` its path in the folder.
+ * Refused RUNNER_INPUT_FOLDER_UNKNOWN for a name that starts with none of the
+ * runner's folders, RUNNER_INPUT_UNSAFE for a path that is absolute, leaves
+ * the folder or is too long, VALIDATION_FAILED for one that names no file.
  * @param {string} name
  * @param {Set<string>} folderNames
- * @returns {{ name: string, folder: string }}
+ * @returns {{ name: string, folder: string, rel: string | null }}
  */
 export function partTarget(name, folderNames) {
-  if (!folderNames.has(name)) {
-    throw createAppError('RUNNER_INPUT_FOLDER_UNKNOWN', `${partText(name)} is named for none of the runner's folders`);
+  const what = partText(name);
+  if (name.startsWith('/')) throw unsafe(what, 'has an absolute path');
+  const slash = name.indexOf('/');
+  const folder = slash === -1 ? name : name.slice(0, slash);
+  if (!folderNames.has(folder)) {
+    throw createAppError('RUNNER_INPUT_FOLDER_UNKNOWN', `${what} is named for none of the runner's folders`);
   }
-  return { name, folder: name };
+  if (slash === -1) return { name, folder, rel: null };
+  const raw = name.slice(slash).replace(/^\/+/, '');
+  checkLength(what, raw, 'path');
+  const rel = pathInFolder(raw, what);
+  if (rel === '' || raw.endsWith('/')) {
+    throw createAppError('VALIDATION_FAILED', `${what} names no file: a file's part is named <folder>/<path>, a folder's archive <folder>`);
+  }
+  return { name, folder, rel };
 }
 
 /** The entry is, or is under, one named `._<name>`: macOS's AppleDouble file, never part of an input. */
@@ -152,14 +169,17 @@ async function checkArchive({ name, folder, file }, tree) {
  * Every part's name is checked before any archive is read.
  * @param {{ name: string, file: string, sizeBytes: number }[]} parts - `file`: where the part is staged
  * @param {{ name: string }[]} folders
- * @returns {Promise<{ name: string, folder: string, file: string, sizeBytes: number }[]>}
+ * @returns {Promise<{ name: string, folder: string, rel: string | null, file: string, sizeBytes: number }[]>}
  *   the parts as `unpackInput` takes them
  */
 export async function checkInput(parts, folders) {
   const names = new Set(folders.map((f) => f.name));
   const checked = parts.map((part) => ({ ...part, ...partTarget(part.name, names) }));
   const tree = new InputTree();
-  for (const part of checked) await checkArchive(part, tree);
+  for (const part of checked) {
+    if (part.rel === null) await checkArchive(part, tree);
+    else tree.put(partText(part.name), `${part.folder}/${part.rel}`, 'file');
+  }
   return checked;
 }
 
@@ -222,20 +242,29 @@ async function unpackArchive(archivePath, root, dirs) {
   }
 }
 
+/** Put a file sent by itself at its place: moved there, its staging directory being on the same filesystem. */
+async function putFile(staged, target) {
+  await clearPlace(target);
+  await rename(staged, target);
+  await chmod(target, SENT_FILE_MODE);
+}
+
 /**
  * Unpack checked parts into the run's folders, in their order,
  * `folderDir(name)` each folder's directory on the host (made, empty,
  * before). Modes, symbolic links, empty folders and times are kept; a
  * folder's mode and time are set after the last part, so that a read-only
  * one takes what a later part puts in it.
- * @param {{ name: string, folder: string, file: string }[]} parts - as `checkInput` answered them
+ * @param {{ name: string, folder: string, rel: string | null, file: string }[]} parts - as `checkInput` answered them
  * @param {(folder: string) => string} folderDir
  */
 export async function unpackInput(parts, folderDir) {
   const dirs = [];
   for (const part of parts) {
     try {
-      await unpackArchive(part.file, folderDir(part.folder), dirs);
+      const root = folderDir(part.folder);
+      if (part.rel === null) await unpackArchive(part.file, root, dirs);
+      else await putFile(part.file, path.join(root, part.rel));
     } catch (err) {
       throw wrapAppError(isAppError(err) ? err.code : 'INTERNAL_ERROR', `${partText(part.name)} could not be unpacked`, err);
     }

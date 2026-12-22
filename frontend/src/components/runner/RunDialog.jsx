@@ -111,7 +111,7 @@ export default function RunDialog({ runner, onClose }) {
             ))}
           </div>
           <p className="mt-1 text-[11px] text-text-muted">
-            Optional: for each folder, a .tar.gz of its content. A folder with nothing picked starts empty.
+            {runDraftProblems(draft).input ?? 'Optional: for each folder, a .tar.gz of its content, and files put at its top, over the archive’s. A folder with nothing picked starts empty.'}
           </p>
         </fieldset>
       )}
