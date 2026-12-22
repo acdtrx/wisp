@@ -82,7 +82,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     followRunLog: () => ({ stop() {} }),
     runLogReadStream: () => Readable.from(['hi\n']),
     openRunFile: async (...args) => ({ stream: Readable.from([args.join('|')]), size: Buffer.byteLength(args.join('|')), fileName: args[3].split('/').at(-1) }),
-    openRunFolder: async (...args) => ({ stream: Readable.from(['ARCHIVE']), markFetched: async () => { fetched.push(args); } }),
+    openRunFolder: async (...args) => ({ stream: folderStream(), markFetched: async () => { fetched.push(args); } }),
     assertNoRunnerUsesImage: async () => {},
     readRunLogTail: async () => [],
     listRunnersForOverview: async () => [],
@@ -92,6 +92,8 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
   },
 });
 
+/** The archive a folder's fetch sends. */
+let folderStream = () => Readable.from(['ARCHIVE']);
 /** Each folder a fetch was recorded for: [runner, run, folder]. */
 const fetched = [];
 
@@ -290,6 +292,23 @@ test('a file of a kept folder is a download by its whole path, with its length a
   assert.equal(res.headers['content-type'], 'application/octet-stream');
   assert.equal(res.headers['content-length'], String(Buffer.byteLength(res.body)));
   assert.equal(res.headers['content-disposition'], "attachment; filename*=UTF-8''a%20%C3%A9.json");
+  assert.equal(fetched.length, before);
+});
+
+test('a folder whose archive fails, before its first byte or part way, is not recorded as fetched', async (t) => {
+  const whole = folderStream;
+  t.after(() => { folderStream = whole; });
+  const before = fetched.length;
+  const url = '/api/runners/hello/runs/brave-otter/output/output';
+  folderStream = () => new Readable({ read() { this.destroy(new Error('the folder cannot be read')); } });
+  const res = await app.inject({ method: 'GET', url, headers: as(AGENT_TOKEN) });
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.json().error, 'INTERNAL_ERROR');
+  folderStream = () => Readable.from((async function* fails() {
+    yield 'ARCH';
+    throw new Error('the folder cannot be read');
+  })());
+  await app.inject({ method: 'GET', url, headers: as(AGENT_TOKEN) }).catch(() => { /* cut off: no whole answer */ });
   assert.equal(fetched.length, before);
 });
 

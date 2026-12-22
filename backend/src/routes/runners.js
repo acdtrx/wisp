@@ -487,7 +487,8 @@ export default async function runnerRoutes(fastify) {
     },
   });
 
-  // Made as it is sent; the folder's fetchedAt is set once all of it was. No
+  // Made as it is sent; the folder's fetchedAt is set once all of it was: an
+  // archive that failed never ends, though the error's answer finishes. No
   // HEAD: it would send nothing, and count as a fetch.
   fastify.get('/runners/:name/runs/:run/output/:folder', {
     config: { auth: 'agent', answers: 'download' },
@@ -497,6 +498,7 @@ export default async function runnerRoutes(fastify) {
       const { name, run, folder } = request.params;
       const { stream, markFetched } = await openRunFolder(name, run, folder);
       reply.raw.once('finish', () => {
+        if (!stream.readableEnded) return;
         markFetched().catch((err) => request.log.warn({ err: err?.message || err, runner: name, run, folder }, '[runners] recording that a folder was fetched failed'));
       });
       stream.once('error', (err) => request.log.warn({ err: err?.message || err, runner: name, run, folder }, '[runners] sending a folder failed'));
