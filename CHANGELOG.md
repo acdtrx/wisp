@@ -38,6 +38,8 @@
 - **The installer shows its last lines** — the follower reads the log to its end and then removes it; the "Access:" line was lost once in five pushes.
 - **noVNC ships once** — a release held it under `frontend/public` and `frontend/dist`; the built copy is the one served.
 - **A VM started outside Wisp with no saved definition is not shown** — a transient domain (`virsh create`) is not listed and answers as not found, where it listed and every change to it failed; its name stays taken. `VM_TRANSIENT` is gone.
+- **An installed app's top bar is not blurred on an iPhone** — iOS 26 and later dim and blur the top of a home-screen web app unless a fixed bar sits at its top edge, which the top bar now is.
+- **A stop sends SIGTERM once** — a stop asked in the moment a run's launch finished sent it twice and started the grace period again.
 
 ## 2026-12-22
 
