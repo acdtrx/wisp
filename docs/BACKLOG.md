@@ -505,10 +505,6 @@ the row is for.
 
 ## Frontend
 
-**A confirm or an editor left open when a job starts can still be sent.** A Kill
-confirm, or a runner's or a container's editor, opened before a job took the workload
-keeps its button on; the server refuses with the busy code and the form shows it.
-
 **Sidebar: manual within-section workload ordering.** A third sort mode alongside
 alphabetical and online-first; the order lives on the section assignments so it is the
 single ordering shared by every consumer. **Revisit trigger:** the existing sorts

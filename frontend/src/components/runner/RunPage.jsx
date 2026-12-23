@@ -21,6 +21,7 @@ import RecordGate from '../shared/RecordGate.jsx';
 import Tab from '../shared/Tab.jsx';
 import UsageFigures from '../shared/UsageFigures.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
+import { WorkloadBusyContext } from '../shared/workloadBusy.js';
 import WorkloadGone from '../shared/WorkloadGone.jsx';
 import WorkloadHeader, { HeaderName, HeaderPill, HeaderTabs } from '../shared/WorkloadHeader.jsx';
 import {
@@ -119,90 +120,92 @@ export default function RunPage({ runner, name }) {
   ]];
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <WorkloadHeader
-        wrap
-        actions={(
-          <>
-            {on && (
-              <IconButton
-                icon={Square}
-                label={stopping ? 'Stopping' : 'Stop'}
-                variant="neutral"
-                size="lg"
-                reason={busy ?? undefined}
-                busy={act.isBusy('stop') || stopping}
-                onClick={() => headerAction('stop', () => stopRun(runner, name), "Couldn't stop the run")}
+    <WorkloadBusyContext value={busy}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <WorkloadHeader
+          wrap
+          actions={(
+            <>
+              {on && (
+                <IconButton
+                  icon={Square}
+                  label={stopping ? 'Stopping' : 'Stop'}
+                  variant="neutral"
+                  size="lg"
+                  reason={busy ?? undefined}
+                  busy={act.isBusy('stop') || stopping}
+                  onClick={() => headerAction('stop', () => stopRun(runner, name), "Couldn't stop the run")}
+                />
+              )}
+              <MoreMenu items={moreItems} />
+            </>
+          )}
+        >
+          {/* On a phone the label and the tabs wrap under the names: the run's name is never cut, its runner's may be. */}
+          <Link to={`/runner/${encodeURIComponent(runner)}`} className="min-w-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
+            {runner}
+          </Link>
+          <span aria-hidden className="text-text-muted">/</span>
+          <HeaderName whole>{name}</HeaderName>
+          {run?.label && <span className="min-w-0 max-w-48 truncate text-xs text-text-muted" title={run.label}>{run.label}</span>}
+          {run && <HeaderPill tone={STATE_PILL[tone]}>{runStateText(run)}</HeaderPill>}
+          <HeaderTabs label="Run tabs">
+            <Tab to={`${base}/overview`} active={activeTab === 'overview'}>Overview</Tab>
+            <Tab to={`${base}/logs`} active={activeTab === 'logs'}>Logs</Tab>
+          </HeaderTabs>
+        </WorkloadHeader>
+
+        {(act.errors.length > 0 || (run != null && record.error)) && (
+          <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
+            <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
+            {run != null && <RecordError record={record} what="run" />}
+          </div>
+        )}
+
+        {activeTab === 'logs' ? (
+          <RecordGate record={record} what="run" loading={<Loader2 size={20} className="m-8 animate-spin text-text-muted" />}>
+            {() => (
+              <LogViewer
+                url={runLogsUrl(runner, name)}
+                endLine={logEnd}
+                download={{ href: runLogDownloadUrl(runner, name), name: `${runner}-${name}.log`, label: "Download the run's log" }}
               />
             )}
-            <MoreMenu items={moreItems} />
-          </>
-        )}
-      >
-        {/* On a phone the label and the tabs wrap under the names: the run's name is never cut, its runner's may be. */}
-        <Link to={`/runner/${encodeURIComponent(runner)}`} className="min-w-0 truncate text-sm text-text-muted hoverable:hover:text-accent-text hoverable:hover:underline">
-          {runner}
-        </Link>
-        <span aria-hidden className="text-text-muted">/</span>
-        <HeaderName whole>{name}</HeaderName>
-        {run?.label && <span className="min-w-0 max-w-48 truncate text-xs text-text-muted" title={run.label}>{run.label}</span>}
-        {run && <HeaderPill tone={STATE_PILL[tone]}>{runStateText(run)}</HeaderPill>}
-        <HeaderTabs label="Run tabs">
-          <Tab to={`${base}/overview`} active={activeTab === 'overview'}>Overview</Tab>
-          <Tab to={`${base}/logs`} active={activeTab === 'logs'}>Logs</Tab>
-        </HeaderTabs>
-      </WorkloadHeader>
-
-      {(act.errors.length > 0 || (run != null && record.error)) && (
-        <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
-          <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
-          {run != null && <RecordError record={record} what="run" />}
-        </div>
-      )}
-
-      {activeTab === 'logs' ? (
-        <RecordGate record={record} what="run" loading={<Loader2 size={20} className="m-8 animate-spin text-text-muted" />}>
-          {() => (
-            <LogViewer
-              url={runLogsUrl(runner, name)}
-              endLine={logEnd}
-              download={{ href: runLogDownloadUrl(runner, name), name: `${runner}-${name}.log`, label: "Download the run's log" }}
-            />
-          )}
-        </RecordGate>
-      ) : (
-        <WorkloadBody figures={(Form) => (run ? <RunFigures run={run} Form={Form} /> : <Form />)}>
-          <RecordGate
-            record={record}
-            what="run"
-            loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
-          >
-            {(data) => (
-              <>
-                <RunRunGroup run={data} now={now} />
-                <RunUsageGroup run={data} />
-                <RunFoldersGroup run={data} />
-                <RunStartedFromGroup run={data} />
-                <RunNetworkGroup run={data} />
-              </>
-            )}
           </RecordGate>
-        </WorkloadBody>
-      )}
+        ) : (
+          <WorkloadBody figures={(Form) => (run ? <RunFigures run={run} Form={Form} /> : <Form />)}>
+            <RecordGate
+              record={record}
+              what="run"
+              loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
+            >
+              {(data) => (
+                <>
+                  <RunRunGroup run={data} now={now} />
+                  <RunUsageGroup run={data} />
+                  <RunFoldersGroup run={data} />
+                  <RunStartedFromGroup run={data} />
+                  <RunNetworkGroup run={data} />
+                </>
+              )}
+            </RecordGate>
+          </WorkloadBody>
+        )}
 
-      <ConfirmDialog
-        open={confirmKill}
-        title={`Kill ${name}?`}
-        confirmLabel="Kill"
-        onConfirm={() => {
-          setConfirmKill(false);
-          headerAction('kill', () => killRun(runner, name), "Couldn't kill the run");
-        }}
-        onCancel={() => setConfirmKill(false)}
-      >
-        <p>Its processes get SIGKILL now, with no time to finish. Its kept folders stay as it leaves them.</p>
-      </ConfirmDialog>
-    </div>
+        <ConfirmDialog
+          open={confirmKill}
+          title={`Kill ${name}?`}
+          confirmLabel="Kill"
+          onConfirm={() => {
+            setConfirmKill(false);
+            headerAction('kill', () => killRun(runner, name), "Couldn't kill the run");
+          }}
+          onCancel={() => setConfirmKill(false)}
+        >
+          <p>Its processes get SIGKILL now, with no time to finish. Its kept folders stay as it leaves them.</p>
+        </ConfirmDialog>
+      </div>
+    </WorkloadBusyContext>
   );
 }
 

@@ -1,6 +1,14 @@
+import { useContext } from 'react';
+
 import Modal from './Modal.jsx';
 import Button from './Button.jsx';
+import { WorkloadBusyContext } from './workloadBusy.js';
 
+/**
+ * The confirm of a destructive or weighty action (docs/FRONTEND-RULES.md, Confirmation
+ * and alert dialogs). Over a workload's page its button is off, saying why, while a job
+ * holds the workload.
+ */
 export default function ConfirmDialog({
   open,
   title,
@@ -12,6 +20,7 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
+  const held = useContext(WorkloadBusyContext);
   return (
     <Modal
       open={open}
@@ -31,7 +40,7 @@ export default function ConfirmDialog({
           <Button onClick={onCancel}>{cancelLabel}</Button>
           {/* The danger fill inverts its label in dark (the variant's dark:text-surface):
               white on the lifted coral falls under 3:1. */}
-          <Button variant={variant === 'primary' ? 'primary' : 'danger'} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant={variant === 'primary' ? 'primary' : 'danger'} onClick={onConfirm} disabled={!!held} title={held ?? undefined}>{confirmLabel}</Button>
         </div>
       </div>
     </Modal>

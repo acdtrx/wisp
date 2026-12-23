@@ -39,6 +39,7 @@ import ContainerStorageGroup from './ContainerStorageGroup.jsx';
 import ScheduledRestartBadge from './ScheduledRestartBadge.jsx';
 import TabSpinner from '../shared/TabSpinner.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
+import { WorkloadBusyContext } from '../shared/workloadBusy.js';
 import WorkloadHeader, {
   HeaderAction, HeaderIcon, HeaderKind, HeaderName, HeaderPill, HeaderTabs,
 } from '../shared/WorkloadHeader.jsx';
@@ -155,158 +156,160 @@ export default function ContainerOverviewPanel({ name }) {
   const groupProps = { config, busy, act, update: patchContainer };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <WorkloadHeader
-        actions={(
-          <>
-            {config.pendingRestart && (
-              <span className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1">
-                Restart to apply
-              </span>
-            )}
-            {restartScheduled && <ScheduledRestartBadge scheduledRestart={config.scheduledRestart} className="mr-1" />}
-            {isStopped && (
-              <HeaderAction icon={Play} label="Start" primary onClick={() => store().startContainer(name)} reason={busy} loading={actionLoading === 'start'} />
-            )}
-            {(isRunning || restartScheduled) && (
-              <HeaderAction
-                icon={Square}
-                label={restartScheduled ? 'Stop (cancel the scheduled restart)' : 'Stop'}
-                onClick={() => store().stopContainer(name)}
-                reason={busy}
-                loading={actionLoading === 'stop'}
-              />
-            )}
-            {isRunning && (
-              <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().restartContainer(name)} reason={busy} loading={actionLoading === 'restart'} />
-            )}
-            <MoreMenu items={moreItems} />
-          </>
-        )}
-      >
-        <HeaderIcon icon={IconComp} colorClass={iconColor} lit={state === 'running'} changing={iconChanging} />
-        <HeaderName>{name}</HeaderName>
-        <HeaderPill tone={STATE_PILL[state]} capitalize>{state ?? 'unknown'}</HeaderPill>
-        <HeaderKind>{appEntry ? appEntry.label : 'Container'}</HeaderKind>
-        <HeaderTabs label="Container tabs">
-          {tabButton('overview', 'Overview')}
-          {tabButton('logs', 'Logs')}
-          {/* The console is desktop-only. */}
-          {tabButton('console', 'Console', 'lg')}
-        </HeaderTabs>
-      </WorkloadHeader>
-
-      {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
-        <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
-          <ErrorBanner error={actionError} onDismiss={() => store().dismissActionError(name)} />
-          <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
-          {record.data != null && <RecordError record={record} what="container" />}
-        </div>
-      )}
-
-      {activeTab === 'console' ? (
-        <RecordGate record={record} what="container" loading={<TabSpinner />}>
-          {() => (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <Suspense fallback={<TabSpinner />}>
-                <ContainerConsolePanel containerName={name} />
-              </Suspense>
-            </div>
-          )}
-        </RecordGate>
-      ) : activeTab === 'logs' ? (
-        <RecordGate record={record} what="container" loading={<TabSpinner />}>
-          {() => (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <ContainerLogsPanel containerName={name} />
-            </div>
-          )}
-        </RecordGate>
-      ) : (
-          <WorkloadBody figures={(Form) => <ContainerFigures state={state} Form={Form} />}>
-            <RecordGate
-              record={record}
-              what="container"
-              loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
-            >
-              {() => (
-                <>
-                  {appEntry && <appEntry.Groups key={name} {...groupProps} />}
-                  <ContainerImageGroup {...groupProps} />
-                  {!appEntry && <EnvironmentGroup kind="Container" {...groupProps} />}
-                  {!appEntry && <ContainerStorageGroup {...groupProps} />}
-                  <ContainerNetworkGroup {...groupProps} locked={locked} />
-                  <ContainerLimitsGroup {...groupProps} />
-                  <ContainerStartupGroup {...groupProps} backupReason={backupReason} onBackUp={() => setDialog('backup')} />
-                  <ContainerAdvancedGroup {...groupProps} />
-                </>
+    <WorkloadBusyContext value={busy}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <WorkloadHeader
+          actions={(
+            <>
+              {config.pendingRestart && (
+                <span className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1">
+                  Restart to apply
+                </span>
               )}
-            </RecordGate>
-          </WorkloadBody>
-      )}
+              {restartScheduled && <ScheduledRestartBadge scheduledRestart={config.scheduledRestart} className="mr-1" />}
+              {isStopped && (
+                <HeaderAction icon={Play} label="Start" primary onClick={() => store().startContainer(name)} reason={busy} loading={actionLoading === 'start'} />
+              )}
+              {(isRunning || restartScheduled) && (
+                <HeaderAction
+                  icon={Square}
+                  label={restartScheduled ? 'Stop (cancel the scheduled restart)' : 'Stop'}
+                  onClick={() => store().stopContainer(name)}
+                  reason={busy}
+                  loading={actionLoading === 'stop'}
+                />
+              )}
+              {isRunning && (
+                <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().restartContainer(name)} reason={busy} loading={actionLoading === 'restart'} />
+              )}
+              <MoreMenu items={moreItems} />
+            </>
+          )}
+        >
+          <HeaderIcon icon={IconComp} colorClass={iconColor} lit={state === 'running'} changing={iconChanging} />
+          <HeaderName>{name}</HeaderName>
+          <HeaderPill tone={STATE_PILL[state]} capitalize>{state ?? 'unknown'}</HeaderPill>
+          <HeaderKind>{appEntry ? appEntry.label : 'Container'}</HeaderKind>
+          <HeaderTabs label="Container tabs">
+            {tabButton('overview', 'Overview')}
+            {tabButton('logs', 'Logs')}
+            {/* The console is desktop-only. */}
+            {tabButton('console', 'Console', 'lg')}
+          </HeaderTabs>
+        </WorkloadHeader>
 
-      <ConfirmDialog
-        open={dialog === 'delete'}
-        title={`Delete ${name}?`}
-        confirmLabel="Delete"
-        onConfirm={handleDelete}
-        onCancel={() => { setDialog(null); setDeleteFiles(true); }}
-      >
-        <p>The container, its settings and its logs are deleted. This cannot be undone.</p>
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
-          <input type="checkbox" checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} className="rounded-sm border-surface-border" />
-          Also delete the files it keeps on this host
-        </label>
-        {!deleteFiles && (
-          <p className="mt-2 text-xs text-text-muted">
-            Its <span className="font-mono">files/</span> folder stays on the host, and a new container named &ldquo;{name}&rdquo;
-            can&rsquo;t be created until that folder is moved or removed.
-          </p>
+        {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
+          <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
+            <ErrorBanner error={actionError} onDismiss={() => store().dismissActionError(name)} />
+            <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
+            {record.data != null && <RecordError record={record} what="container" />}
+          </div>
         )}
-      </ConfirmDialog>
 
-      <ConfirmDialog
-        open={dialog === 'eject'}
-        title="Eject the app?"
-        confirmLabel="Eject"
-        onConfirm={handleEject}
-        onCancel={() => setDialog(null)}
-      >
-        <p>
-          {name} becomes a plain container: its variables and storage are kept as the app left them, and you edit
-          them yourself from then on.
-        </p>
-        <p className="mt-2 text-xs text-text-muted">This cannot be undone.</p>
-      </ConfirmDialog>
+        {activeTab === 'console' ? (
+          <RecordGate record={record} what="container" loading={<TabSpinner />}>
+            {() => (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <Suspense fallback={<TabSpinner />}>
+                  <ContainerConsolePanel containerName={name} />
+                </Suspense>
+              </div>
+            )}
+          </RecordGate>
+        ) : activeTab === 'logs' ? (
+          <RecordGate record={record} what="container" loading={<TabSpinner />}>
+            {() => (
+              <div className="flex min-h-0 flex-1 flex-col">
+                <ContainerLogsPanel containerName={name} />
+              </div>
+            )}
+          </RecordGate>
+        ) : (
+            <WorkloadBody figures={(Form) => <ContainerFigures state={state} Form={Form} />}>
+              <RecordGate
+                record={record}
+                what="container"
+                loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
+              >
+                {() => (
+                  <>
+                    {appEntry && <appEntry.Groups key={name} {...groupProps} />}
+                    <ContainerImageGroup {...groupProps} />
+                    {!appEntry && <EnvironmentGroup kind="Container" {...groupProps} />}
+                    {!appEntry && <ContainerStorageGroup {...groupProps} />}
+                    <ContainerNetworkGroup {...groupProps} locked={locked} />
+                    <ContainerLimitsGroup {...groupProps} />
+                    <ContainerStartupGroup {...groupProps} backupReason={backupReason} onBackUp={() => setDialog('backup')} />
+                    <ContainerAdvancedGroup {...groupProps} />
+                  </>
+                )}
+              </RecordGate>
+            </WorkloadBody>
+        )}
 
-      {dialog === 'rename' && (
-        <RenameDialog
-          name={name}
-          maxLength={63}
-          hint="Letters, digits, dots, dashes and underscores; its page, logs and local name follow it."
-          update={patchContainer}
-          onRenamed={followRename}
+        <ConfirmDialog
+          open={dialog === 'delete'}
+          title={`Delete ${name}?`}
+          confirmLabel="Delete"
+          onConfirm={handleDelete}
+          onCancel={() => { setDialog(null); setDeleteFiles(true); }}
+        >
+          <p>The container, its settings and its logs are deleted. This cannot be undone.</p>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
+            <input type="checkbox" checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} className="rounded-sm border-surface-border" />
+            Also delete the files it keeps on this host
+          </label>
+          {!deleteFiles && (
+            <p className="mt-2 text-xs text-text-muted">
+              Its <span className="font-mono">files/</span> folder stays on the host, and a new container named &ldquo;{name}&rdquo;
+              can&rsquo;t be created until that folder is moved or removed.
+            </p>
+          )}
+        </ConfirmDialog>
+
+        <ConfirmDialog
+          open={dialog === 'eject'}
+          title="Eject the app?"
+          confirmLabel="Eject"
+          onConfirm={handleEject}
+          onCancel={() => setDialog(null)}
+        >
+          <p>
+            {name} becomes a plain container: its variables and storage are kept as the app left them, and you edit
+            them yourself from then on.
+          </p>
+          <p className="mt-2 text-xs text-text-muted">This cannot be undone.</p>
+        </ConfirmDialog>
+
+        {dialog === 'rename' && (
+          <RenameDialog
+            name={name}
+            maxLength={63}
+            hint="Letters, digits, dots, dashes and underscores; its page, logs and local name follow it."
+            update={patchContainer}
+            onRenamed={followRename}
+            onClose={() => setDialog(null)}
+          />
+        )}
+
+        <IconPickerModal
+          open={dialog === 'icon'}
+          currentIconId={config.iconId || getDefaultContainerIconId()}
+          onSelect={(iconId) => store().setContainerIcon(name, iconId)}
           onClose={() => setDialog(null)}
         />
-      )}
 
-      <IconPickerModal
-        open={dialog === 'icon'}
-        currentIconId={config.iconId || getDefaultContainerIconId()}
-        onSelect={(iconId) => store().setContainerIcon(name, iconId)}
-        onClose={() => setDialog(null)}
-      />
-
-      {dialog === 'backup' && (
-        <BackupModal
-          name={name}
-          subjectLabel="Container"
-          settingsRecord={settingsRecord}
-          runningJobId={backupJob?.kind === JOB_KIND.CONTAINER_BACKUP ? backupJob.jobId : null}
-          start={(destinationIds) => startContainerBackup(name, { destinationIds })}
-          onClose={() => setDialog(null)}
-        />
-      )}
-    </div>
+        {dialog === 'backup' && (
+          <BackupModal
+            name={name}
+            subjectLabel="Container"
+            settingsRecord={settingsRecord}
+            runningJobId={backupJob?.kind === JOB_KIND.CONTAINER_BACKUP ? backupJob.jobId : null}
+            start={(destinationIds) => startContainerBackup(name, { destinationIds })}
+            onClose={() => setDialog(null)}
+          />
+        )}
+      </div>
+    </WorkloadBusyContext>
   );
 }

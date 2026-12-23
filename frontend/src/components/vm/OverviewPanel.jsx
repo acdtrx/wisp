@@ -38,6 +38,7 @@ import VmUsbGroup from './VmUsbGroup.jsx';
 import { profileText, takesFirstBootSetup } from './vmForms.js';
 import TabSpinner from '../shared/TabSpinner.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
+import { WorkloadBusyContext } from '../shared/workloadBusy.js';
 import WorkloadHeader, {
   HeaderAction, HeaderIcon, HeaderKind, HeaderName, HeaderPill, HeaderTabs,
 } from '../shared/WorkloadHeader.jsx';
@@ -166,138 +167,140 @@ export default function OverviewPanel({ name }) {
   const groupProps = { config, busy, act, update: patchVm };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <WorkloadHeader
-        actions={(
-          <>
-            {needsStart && (
-              <span
-                className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1"
-                title={staleBinary && !config.pendingRestart
-                  ? 'QEMU was updated since the VM started: stop and start it to run the new one. A reboot keeps the running QEMU.'
-                  : 'Saved changes apply when the VM is stopped and started again. A reboot from the guest or Restart keeps the running settings.'}
-              >
-                Stop and start to apply
-              </span>
-            )}
-            {isStopped && (
-              <HeaderAction icon={Play} label="Start" primary onClick={() => store().startVM(name)} reason={busy} loading={actionLoading === 'start'} />
-            )}
-            {!isStopped && (
-              <>
-                <HeaderAction icon={Square} label="Stop" onClick={() => store().stopVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'stop' || actionLoading === 'force-stop'} />
-                <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().rebootVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'reboot'} />
-              </>
-            )}
-            <MoreMenu items={moreItems} />
-          </>
-        )}
-      >
-        <HeaderIcon icon={IconComp} colorClass={STATE_ICON_COLOR[state] || STATE_ICON_COLOR.nostate} lit={isRunning} changing={iconChanging} />
-        <HeaderName>{name}</HeaderName>
-        <HeaderPill tone={STATE_PILL[state]} capitalize>{STATE_TEXT[state] ?? state ?? 'unknown'}</HeaderPill>
-        <HeaderKind>{`${profileText(config.profile)} VM`}</HeaderKind>
-        {/* The console is desktop-only: below lg Overview is the one tab, so none shows. */}
-        <HeaderTabs label="VM tabs" from="lg">
-          {tabButton('overview', 'Overview')}
-          {tabButton('console', 'Console')}
-        </HeaderTabs>
-      </WorkloadHeader>
-
-      {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
-        <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
-          <ErrorBanner error={actionError} onDismiss={() => store().dismissActionError(name)} />
-          <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
-          {record.data != null && <RecordError record={record} what="VM" />}
-        </div>
-      )}
-
-      {activeTab === 'console' ? (
-        <RecordGate record={record} what="VM" loading={<TabSpinner />}>
-          {() => (
-            <Suspense fallback={<TabSpinner />}>
-              <ConsolePanel vmName={name} />
-            </Suspense>
-          )}
-        </RecordGate>
-      ) : (
-          <WorkloadBody figures={(Form) => <VmFigures state={state} Form={Form} />}>
-            <RecordGate
-              record={record}
-              what="VM"
-              loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
-            >
-              {() => (
+    <WorkloadBusyContext value={busy}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <WorkloadHeader
+          actions={(
+            <>
+              {needsStart && (
+                <span
+                  className="mr-auto shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-[11px] font-medium text-status-warning lg:mr-1"
+                  title={staleBinary && !config.pendingRestart
+                    ? 'QEMU was updated since the VM started: stop and start it to run the new one. A reboot keeps the running QEMU.'
+                    : 'Saved changes apply when the VM is stopped and started again. A reboot from the guest or Restart keeps the running settings.'}
+                >
+                  Stop and start to apply
+                </span>
+              )}
+              {isStopped && (
+                <HeaderAction icon={Play} label="Start" primary onClick={() => store().startVM(name)} reason={busy} loading={actionLoading === 'start'} />
+              )}
+              {!isStopped && (
                 <>
-                  <VmSizeGroup {...groupProps} lockReason={lockReason} />
-                  <VmDisksGroup {...groupProps} lockReason={lockReason} />
-                  <VmNetworkGroup {...groupProps} lockReason={lockReason} />
-                  {takesFirstBootSetup(config.profile) && <VmFirstBootGroup {...groupProps} />}
-                  <VmUsbGroup {...groupProps} />
-                  <Card title="Start-up">
-                    <GroupSwitch
-                      label="Start with the host"
-                      hint="Started when the host boots."
-                      checked={config.autostart === true}
-                      onChange={(on) => act.run(() => patchVm({ autostart: on }), { key: 'autostart', about: `Couldn't turn start with the host ${on ? 'on' : 'off'}` })}
-                      busy={act.isBusy('autostart')}
-                      reason={busy ?? undefined}
-                    />
-                  </Card>
-                  <VmSystemGroup {...groupProps} lockReason={lockReason} />
+                  <HeaderAction icon={Square} label="Stop" onClick={() => store().stopVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'stop' || actionLoading === 'force-stop'} />
+                  <HeaderAction icon={RotateCcw} label="Restart" onClick={() => store().rebootVM(name)} reason={busy ?? notRunning} loading={actionLoading === 'reboot'} />
                 </>
               )}
-            </RecordGate>
-          </WorkloadBody>
-      )}
+              <MoreMenu items={moreItems} />
+            </>
+          )}
+        >
+          <HeaderIcon icon={IconComp} colorClass={STATE_ICON_COLOR[state] || STATE_ICON_COLOR.nostate} lit={isRunning} changing={iconChanging} />
+          <HeaderName>{name}</HeaderName>
+          <HeaderPill tone={STATE_PILL[state]} capitalize>{STATE_TEXT[state] ?? state ?? 'unknown'}</HeaderPill>
+          <HeaderKind>{`${profileText(config.profile)} VM`}</HeaderKind>
+          {/* The console is desktop-only: below lg Overview is the one tab, so none shows. */}
+          <HeaderTabs label="VM tabs" from="lg">
+            {tabButton('overview', 'Overview')}
+            {tabButton('console', 'Console')}
+          </HeaderTabs>
+        </WorkloadHeader>
 
-      <ConfirmDialog
-        open={dialog === 'delete'}
-        title={`Delete ${name}?`}
-        confirmLabel="Delete"
-        onConfirm={handleDelete}
-        onCancel={() => { setDialog(null); setDeleteDisks(true); }}
-      >
-        <p>The VM and its definition are deleted. This cannot be undone.</p>
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
-          <input type="checkbox" checked={deleteDisks} onChange={(e) => setDeleteDisks(e.target.checked)} className="rounded-sm border-surface-border" />
-          Also delete its disks and its folder on this host
-        </label>
-        {!deleteDisks && (
-          <p className="mt-2 text-xs text-text-muted">
-            Its folder stays on the host, and a new VM named &ldquo;{name}&rdquo; can&rsquo;t be created until that folder is moved or removed.
-          </p>
+        {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
+          <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
+            <ErrorBanner error={actionError} onDismiss={() => store().dismissActionError(name)} />
+            <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
+            {record.data != null && <RecordError record={record} what="VM" />}
+          </div>
         )}
-      </ConfirmDialog>
 
-      {dialog === 'rename' && (
-        <RenameDialog
-          name={name}
-          maxLength={128}
-          hint="Letters, digits, dots, dashes and underscores; its disks and page follow it."
-          update={patchVm}
-          onRenamed={followRename}
+        {activeTab === 'console' ? (
+          <RecordGate record={record} what="VM" loading={<TabSpinner />}>
+            {() => (
+              <Suspense fallback={<TabSpinner />}>
+                <ConsolePanel vmName={name} />
+              </Suspense>
+            )}
+          </RecordGate>
+        ) : (
+            <WorkloadBody figures={(Form) => <VmFigures state={state} Form={Form} />}>
+              <RecordGate
+                record={record}
+                what="VM"
+                loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
+              >
+                {() => (
+                  <>
+                    <VmSizeGroup {...groupProps} lockReason={lockReason} />
+                    <VmDisksGroup {...groupProps} lockReason={lockReason} />
+                    <VmNetworkGroup {...groupProps} lockReason={lockReason} />
+                    {takesFirstBootSetup(config.profile) && <VmFirstBootGroup {...groupProps} />}
+                    <VmUsbGroup {...groupProps} />
+                    <Card title="Start-up">
+                      <GroupSwitch
+                        label="Start with the host"
+                        hint="Started when the host boots."
+                        checked={config.autostart === true}
+                        onChange={(on) => act.run(() => patchVm({ autostart: on }), { key: 'autostart', about: `Couldn't turn start with the host ${on ? 'on' : 'off'}` })}
+                        busy={act.isBusy('autostart')}
+                        reason={busy ?? undefined}
+                      />
+                    </Card>
+                    <VmSystemGroup {...groupProps} lockReason={lockReason} />
+                  </>
+                )}
+              </RecordGate>
+            </WorkloadBody>
+        )}
+
+        <ConfirmDialog
+          open={dialog === 'delete'}
+          title={`Delete ${name}?`}
+          confirmLabel="Delete"
+          onConfirm={handleDelete}
+          onCancel={() => { setDialog(null); setDeleteDisks(true); }}
+        >
+          <p>The VM and its definition are deleted. This cannot be undone.</p>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
+            <input type="checkbox" checked={deleteDisks} onChange={(e) => setDeleteDisks(e.target.checked)} className="rounded-sm border-surface-border" />
+            Also delete its disks and its folder on this host
+          </label>
+          {!deleteDisks && (
+            <p className="mt-2 text-xs text-text-muted">
+              Its folder stays on the host, and a new VM named &ldquo;{name}&rdquo; can&rsquo;t be created until that folder is moved or removed.
+            </p>
+          )}
+        </ConfirmDialog>
+
+        {dialog === 'rename' && (
+          <RenameDialog
+            name={name}
+            maxLength={128}
+            hint="Letters, digits, dots, dashes and underscores; its disks and page follow it."
+            update={patchVm}
+            onRenamed={followRename}
+            onClose={() => setDialog(null)}
+          />
+        )}
+
+        <IconPickerModal
+          open={dialog === 'icon'}
+          currentIconId={config.iconId || getDefaultIconId(config.profile)}
+          onSelect={(iconId) => store().setVmIcon(name, iconId)}
           onClose={() => setDialog(null)}
         />
-      )}
 
-      <IconPickerModal
-        open={dialog === 'icon'}
-        currentIconId={config.iconId || getDefaultIconId(config.profile)}
-        onSelect={(iconId) => store().setVmIcon(name, iconId)}
-        onClose={() => setDialog(null)}
-      />
-
-      {dialog === 'backup' && (
-        <BackupModal
-          name={name}
-          subjectLabel="VM"
-          settingsRecord={settingsRecord}
-          runningJobId={backupJob?.jobId ?? null}
-          start={(destinationIds) => startBackup(name, { destinationIds })}
-          onClose={() => setDialog(null)}
-        />
-      )}
-    </div>
+        {dialog === 'backup' && (
+          <BackupModal
+            name={name}
+            subjectLabel="VM"
+            settingsRecord={settingsRecord}
+            runningJobId={backupJob?.jobId ?? null}
+            start={(destinationIds) => startBackup(name, { destinationIds })}
+            onClose={() => setDialog(null)}
+          />
+        )}
+      </div>
+    </WorkloadBusyContext>
   );
 }

@@ -18,6 +18,7 @@ import RecordError from '../shared/RecordError.jsx';
 import RecordGate from '../shared/RecordGate.jsx';
 import WorkloadHeader, { HeaderIcon, HeaderKind, HeaderName, HeaderPill } from '../shared/WorkloadHeader.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
+import { WorkloadBusyContext } from '../shared/workloadBusy.js';
 import WorkloadGone from '../shared/WorkloadGone.jsx';
 import { getDefaultContainerIconId, getVmIcon } from '../shared/vmIcons.jsx';
 import RunnerAdvancedGroup from './RunnerAdvancedGroup.jsx';
@@ -102,78 +103,80 @@ export default function RunnerPage({ name }) {
   const groupProps = { config, busy, act, update: patchRunner };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <WorkloadHeader
-        actions={(
-          <>
-            <IconButton icon={Play} label="Run" variant="primary" size="lg" reason={busy ?? undefined} onClick={() => setDialog('run')} />
-            <MoreMenu items={moreItems} />
-          </>
-        )}
-      >
-        <HeaderIcon
-          icon={IconComp}
-          colorClass={runsOn > 0 ? CONTAINER_STATE_ICON_COLOR.running : CONTAINER_STATE_ICON_COLOR.stopped}
-          lit={runsOn > 0}
-          changing={iconChanging}
-        />
-        <HeaderName>{name}</HeaderName>
-        <HeaderPill tone={runsOn > 0 ? 'bg-status-running-soft text-status-running' : undefined}>{runsOnText(runsOn)}</HeaderPill>
-        <HeaderKind>Runner</HeaderKind>
-      </WorkloadHeader>
-
-      {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
-        <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
-          <ErrorBanner error={actionError} onDismiss={() => store().dismissActionError(name)} />
-          <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
-          {record.data != null && <RecordError record={record} what="runner" />}
-        </div>
-      )}
-
-      <WorkloadBody figures={(Form) => (config.runs ? <RunnerFigures config={config} Form={Form} /> : <Form />)}>
-        <RecordGate
-          record={record}
-          what="runner"
-          loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
-        >
-          {() => (
+    <WorkloadBusyContext value={busy}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <WorkloadHeader
+          actions={(
             <>
-              <RunnerRunsGroup config={config} busy={busy} act={act} />
-              <RunnerImageGroup config={config} busy={busy} onUpdate={() => setDialog('image')} />
-              <EnvironmentGroup kind="Runner" note={LATER_RUNS_NOTE} {...groupProps} />
-              <RunnerFoldersGroup {...groupProps} />
-              <RunnerLimitsGroup {...groupProps} />
-              <RunnerNetworkGroup {...groupProps} />
-              <RunnerAdvancedGroup {...groupProps} />
+              <IconButton icon={Play} label="Run" variant="primary" size="lg" reason={busy ?? undefined} onClick={() => setDialog('run')} />
+              <MoreMenu items={moreItems} />
             </>
           )}
-        </RecordGate>
-      </WorkloadBody>
+        >
+          <HeaderIcon
+            icon={IconComp}
+            colorClass={runsOn > 0 ? CONTAINER_STATE_ICON_COLOR.running : CONTAINER_STATE_ICON_COLOR.stopped}
+            lit={runsOn > 0}
+            changing={iconChanging}
+          />
+          <HeaderName>{name}</HeaderName>
+          <HeaderPill tone={runsOn > 0 ? 'bg-status-running-soft text-status-running' : undefined}>{runsOnText(runsOn)}</HeaderPill>
+          <HeaderKind>Runner</HeaderKind>
+        </WorkloadHeader>
 
-      <ConfirmDialog
-        open={dialog === 'delete'}
-        title={`Delete ${name}?`}
-        confirmLabel="Delete"
-        onConfirm={() => { setDialog(null); store().deleteRunner(name); }}
-        onCancel={() => setDialog(null)}
-      >
-        <p>
-          The runner goes, with
-          {runsOn > 0 ? ` its ${runsOn === 1 ? 'run that is on, killed,' : `${runsOn} runs that are on, killed,`} and` : ''}
-          {' '}the records, logs and kept folders of its runs. This cannot be undone.
-        </p>
-      </ConfirmDialog>
+        {(actionError || act.errors.length > 0 || (record.data != null && record.error)) && (
+          <div className="shrink-0 space-y-1.5 border-b border-surface-border bg-surface px-4 py-2">
+            <ErrorBanner error={actionError} onDismiss={() => store().dismissActionError(name)} />
+            <CommandErrors commands={[act]} prefix={(_key, _cmd, about) => about} />
+            {record.data != null && <RecordError record={record} what="runner" />}
+          </div>
+        )}
 
-      <IconPickerModal
-        open={dialog === 'icon'}
-        currentIconId={config.iconId || getDefaultContainerIconId()}
-        onSelect={(iconId) => store().setRunnerIcon(name, iconId)}
-        onClose={() => setDialog(null)}
-      />
+        <WorkloadBody figures={(Form) => (config.runs ? <RunnerFigures config={config} Form={Form} /> : <Form />)}>
+          <RecordGate
+            record={record}
+            what="runner"
+            loading={<div className="flex justify-center py-8 text-text-muted"><Loader2 size={20} className="animate-spin" /></div>}
+          >
+            {() => (
+              <>
+                <RunnerRunsGroup config={config} busy={busy} act={act} />
+                <RunnerImageGroup config={config} busy={busy} onUpdate={() => setDialog('image')} />
+                <EnvironmentGroup kind="Runner" note={LATER_RUNS_NOTE} {...groupProps} />
+                <RunnerFoldersGroup {...groupProps} />
+                <RunnerLimitsGroup {...groupProps} />
+                <RunnerNetworkGroup {...groupProps} />
+                <RunnerAdvancedGroup {...groupProps} />
+              </>
+            )}
+          </RecordGate>
+        </WorkloadBody>
 
-      {dialog === 'run' && <RunDialog runner={name} onClose={() => setDialog(null)} />}
+        <ConfirmDialog
+          open={dialog === 'delete'}
+          title={`Delete ${name}?`}
+          confirmLabel="Delete"
+          onConfirm={() => { setDialog(null); store().deleteRunner(name); }}
+          onCancel={() => setDialog(null)}
+        >
+          <p>
+            The runner goes, with
+            {runsOn > 0 ? ` its ${runsOn === 1 ? 'run that is on, killed,' : `${runsOn} runs that are on, killed,`} and` : ''}
+            {' '}the records, logs and kept folders of its runs. This cannot be undone.
+          </p>
+        </ConfirmDialog>
 
-      {dialog === 'image' && <RunnerImageEditor config={config} onStarted={followImageUpdate} onClose={() => setDialog(null)} />}
-    </div>
+        <IconPickerModal
+          open={dialog === 'icon'}
+          currentIconId={config.iconId || getDefaultContainerIconId()}
+          onSelect={(iconId) => store().setRunnerIcon(name, iconId)}
+          onClose={() => setDialog(null)}
+        />
+
+        {dialog === 'run' && <RunDialog runner={name} onClose={() => setDialog(null)} />}
+
+        {dialog === 'image' && <RunnerImageEditor config={config} onStarted={followImageUpdate} onClose={() => setDialog(null)} />}
+      </div>
+    </WorkloadBusyContext>
   );
 }
