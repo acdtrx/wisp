@@ -276,17 +276,18 @@ a capability grant or image setting can't fix it).
 **containerManager's smaller duplicates (the rest of audit C-7).** Left by phase 5's
 milestone 4, which took only the wait for a stop, "is on" and the name check: the
 manifest walk written twice (`containerManagerPull.js` `resolveManifest` and
-`containerManagerOciSize.js`); two shapes of progress callback; files off the
-`containerManager*` naming scheme; `containerError` defined twice; the darwin stub
-importing from `../linux/` (docs/reviews/2026-11-17/AUDIT.md, C-7; 2026-11-22).
-**Revisit trigger:** the next change to one of them.
+`containerManagerOciSize.js` `resolveLeafImageManifest`); two names for a progress
+callback (`onStep`, `onProgress`); the darwin stub importing from `../linux/`, and the
+files off the `containerManager*` naming scheme, which are mostly the same
+platform-neutral modules (docs/reviews/2026-11-17/AUDIT.md, C-7; 2026-11-22). (ruled
+2026-12-23: after the 3.1.0 release.) **Revisit trigger:** the next change to one of
+them.
 
 **containerApps' duplicates (audit C-8).** Four modules alias `createAppError` as
-`containerError`; `jellyfin.js` copies two validators; the backend and frontend app
-registries both hold each app's label, description and default image; `applyAppConfig`
-(`containerApps/index.js`) is the layer's most fragile function
-(docs/reviews/2026-11-17/AUDIT.md, C-8; 2026-11-22). **Revisit trigger:** the next app,
-or the next change to `applyAppConfig`.
+`containerError`; the backend and frontend app registries both hold each app's label,
+description, default image and `allowCustomImage`
+(docs/reviews/2026-11-17/AUDIT.md, C-8; 2026-11-22). (ruled 2026-12-23: after the 3.1.0
+release.) **Revisit trigger:** the next app.
 
 **A container that exits while its lock is held keeps its run open.** The exit settle
 skips the run when a backup, app save, config PATCH or mount operation holds the
@@ -371,13 +372,13 @@ now respect (`-n standby`). **Revisit trigger:** disks on a host with `drivetemp
 reach standby.
 
 **host and storage's smaller duplicates (audit V-11), and the silent catches left (V-6).**
-Left by phase 5 of the 2026-11-17 plan, which did not reach them: `smbMount.js` and
-`diskMount.js` are near-twins; three error factories are byte-identical; the storage
-facade's generic exports (`start`, `stop`, `getDevices`, `onChange`, `refresh`) are
-renamed by every caller. Milestone 1 logged the failed host reads; the other silent
-catches the audit counted in host, storage and mdns were not counted again
-(docs/reviews/2026-11-17/AUDIT.md, V-6 and V-11; 2026-11-22). **Revisit trigger:** the
-next change to the mount helpers, or the docs and rule sweep (phase 8).
+Left by phase 5 of the 2026-11-17 plan, which did not reach them: `unmountSMB` and
+`unmountDisk` are twins; the storage and host facades' generic exports (`start`, `stop`,
+`getDevices`, `onChange`, `refresh`) are renamed by every caller. Milestone 1 logged the
+failed host reads; the other silent catches the audit counted in host, storage and mdns
+were not counted again (docs/reviews/2026-11-17/AUDIT.md, V-6 and V-11; 2026-11-22).
+(ruled 2026-12-23: after the 3.1.0 release.) **Revisit trigger:** the next change to the
+mount helpers.
 
 ## Frontend
 
