@@ -430,11 +430,6 @@ same by the code (`vmManagerBackup.js` lists `<root>/vms/<vmName>/`, and nothing
 **Revisit trigger:** a user who renamed a workload looking for its backups, or the next work
 on backups.
 
-**A backup that fails on a tool error records `INTERNAL_ERROR`.** A backup that fails
-inside its run on a tool error (tar exit 2) records `INTERNAL_ERROR`, not a backup code:
-the managers' backup paths leave such failures uncoded (found on tini, 2026-11-20).
-**Revisit trigger:** a client that branches on a backup failure's code.
-
 ## Host, storage, stats
 
 **The first stats tick of a VM or container shows zero rates.** With no previous sample

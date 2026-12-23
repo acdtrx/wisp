@@ -39,7 +39,8 @@ mockModule('./sections.js', ['renameWorkloadAssignment', 'removeWorkloadAssignme
 mockModule('./containerMdnsReconciler.js', ['publishContainer', 'unpublishContainer']);
 
 const {
-  editVmConfig, saveVmCloudInit, startVmCreateJob, startVmDeleteJob, startVmRestoreJob, startVmStopJob, startVmForceStopJob,
+  editVmConfig, saveVmCloudInit, startVmBackupJob, startVmCreateJob, startVmDeleteJob, startVmRestoreJob, startVmStopJob,
+  startVmForceStopJob,
 } = await import('./vmOperations.js');
 const { readJob, whenJobEnds } = await import('./jobs/index.js');
 const { acquireVmOperationLock } = await import('./vmOperationLock.js');
@@ -119,6 +120,34 @@ test('a delete that failed before the VM was gone runs no follow-ups', async () 
 });
 
 const SETUP = { hostname: 'w', username: 'wisp', password: 'pw' };
+
+/** A shut-off VM `v` and one destination, for a backup job. */
+function standInBackup() {
+  impl.listVMs = async () => [{ name: 'v', stateCode: 5 }];
+  impl.isShutOff = () => true;
+  impl.resolveBackupDestinations = async () => [{ id: 'local', path: '/b', label: 'Local' }];
+}
+
+test('a backup that fails on a tool error is a failed backup: BACKUP_FAILED on the job and in the attempt', async () => {
+  standInBackup();
+  impl.backupToEachDestination = async () => { throw new Error('tar exited 2: /b: No space left on device'); };
+  const { jobId } = await startVmBackupJob({ name: 'v', destinationIds: ['local'], log });
+  assert.equal(await whenJobEnds(jobId), 'error');
+  assert.equal(readJob(jobId).error, 'BACKUP_FAILED');
+  const [, attempt] = calls.find(([name]) => name === 'recordBackupAttempt');
+  assert.equal(attempt.ok, false);
+  assert.equal(attempt.error.code, 'BACKUP_FAILED');
+  assert.equal(attempt.error.message, 'The backup of v failed');
+  assert.equal(attempt.error.raw, 'tar exited 2: /b: No space left on device');
+});
+
+test('a backup that fails with an error of its own keeps that code', async () => {
+  standInBackup();
+  impl.backupToEachDestination = async () => { throw createAppError('BACKUP_DEST_NOT_WRITABLE', 'Backup destination not writable: /b'); };
+  const { jobId } = await startVmBackupJob({ name: 'v', destinationIds: ['local'], log });
+  assert.equal(await whenJobEnds(jobId), 'error');
+  assert.equal(readJob(jobId).error, 'BACKUP_DEST_NOT_WRITABLE');
+});
 
 test('a restore as new shows how far the copy of its disks is, then ends with the new name', async () => {
   impl.planBackupRestore = async () => ({ newVmName: 'copy' });

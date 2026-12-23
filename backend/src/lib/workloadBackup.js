@@ -7,6 +7,7 @@
  * cue). A manual or scheduled backup is a job of its own; the safety backup
  * runs inside the restore's job, under the lock that job holds.
  */
+import { isAppError, wrapAppError } from './appErrors.js';
 import { resolveBackupDestinations, backupToEachDestination } from './backupDestinations.js';
 import { recordBackupAttempt } from './backupStatus.js';
 import { startJob } from './jobs/index.js';
@@ -20,6 +21,9 @@ import { startJob } from './jobs/index.js';
  * Back a workload up to each destination and record the attempt, success or
  * failure, before answering: run inside a job. Resolves `{ timestamp }`, the
  * last destination's backup folder name (its host path stays on the server).
+ * A failure no factory coded (a tool's exit, a write on a full disk) is still
+ * a failed backup: it is recorded and thrown as `BACKUP_FAILED`, the tool's
+ * text its cause.
  *
  * @param {object} opts
  * @param {{ type: 'vm' | 'container', name: string }} opts.subject
@@ -35,8 +39,9 @@ export async function backUpWorkload({ subject, origin, destinations, backupOne,
   try {
     last = await backupToEachDestination(destinations, { push: report, backupOne, afterEach });
   } catch (err) {
-    await recordBackupAttempt({ ...attempt, ok: false, error: err });
-    throw err;
+    const failure = isAppError(err) ? err : wrapAppError('BACKUP_FAILED', `The backup of ${subject.name} failed`, err);
+    await recordBackupAttempt({ ...attempt, ok: false, error: failure });
+    throw failure;
   }
   await recordBackupAttempt({ ...attempt, ok: true, timestamp: last?.timestamp });
   return { timestamp: last?.timestamp };
