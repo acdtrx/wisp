@@ -68,20 +68,32 @@ network:
 YAML
   must "$QUICK_SEC" chmod 600 -- "$tmp"
   must "$QUICK_SEC" mv -fT -- "$tmp" "$FILE"
-  must "$NETPLAN_APPLY_SEC" netplan apply
+  local rc=0 why
+  bounded "$NETPLAN_APPLY_SEC" netplan apply || rc=$?
+  (( rc == 0 )) && return 0
+  # A file netplan cannot apply fails every later `netplan generate`, the boot's
+  # included: it is taken back, with whatever the apply made of it.
+  why="$BOUNDED_ERR"
+  remove_file_and_links
+  (( rc == 124 )) && fail "netplan apply did not finish within ${NETPLAN_APPLY_SEC} s; $BRIDGE was not created"
+  fail "netplan apply failed (exit $rc)${why:+: $why}; $BRIDGE was not created"
 }
 
-# The links go before netplan forgets them: `netplan apply` leaves a bridge it
+# The bridge's file, then its links by hand: `netplan apply` leaves a bridge it
 # no longer defines in place.
-delete() {
-  [[ -e "$FILE" || -d "/sys/class/net/$BRIDGE" || -d "/sys/class/net/$VLAN_IFACE" ]] \
-    || not_found "no VLAN bridge $BRIDGE"
+remove_file_and_links() {
   must "$QUICK_SEC" rm -f -- "$FILE"
   if [[ -L "/sys/class/net/$VLAN_IFACE/master" ]]; then
     bounded "$QUICK_SEC" ip link set "$VLAN_IFACE" nomaster || true
   fi
   [[ ! -d "/sys/class/net/$BRIDGE" ]] || bounded "$QUICK_SEC" ip link del "$BRIDGE" || true
   [[ ! -d "/sys/class/net/$VLAN_IFACE" ]] || bounded "$QUICK_SEC" ip link del "$VLAN_IFACE" || true
+}
+
+delete() {
+  [[ -e "$FILE" || -d "/sys/class/net/$BRIDGE" || -d "/sys/class/net/$VLAN_IFACE" ]] \
+    || not_found "no VLAN bridge $BRIDGE"
+  remove_file_and_links
   must "$NETPLAN_APPLY_SEC" netplan apply
 }
 

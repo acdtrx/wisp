@@ -189,14 +189,6 @@ backend reading setup's, or a check tying them, like `check-bounds.mjs`'s lock p
 would hold them together (found in the phase-7 setup audit, 2026-11-19). **Revisit
 trigger:** the stub's address or path is to change.
 
-**A VLAN bridge whose `netplan apply` fails leaves its file behind.** `wisp-bridge` (Host
-Mgmt's VLAN bridges, `lib/networking/linux/managedBridges.js`) writes
-`/etc/netplan/91-wisp-vlan__*.yaml` and runs `netplan apply`; when the apply fails, the
-helper removes nothing, so the file stays and fails every later `netplan generate` — the
-boot's, and setup's container-dns step's, which renders the container DNS stub — until
-the bridge is deleted in the UI. The helper should take back its file when the apply
-fails. **Revisit trigger:** a VLAN bridge create that fails at its apply.
-
 **A paused container's stats stream has no local name.** Seen on tini (2026-11-24): with
 a running container's task paused (`ctr tasks pause`, outside Wisp), its stats stream
 sent `mdnsHostname: null` while `ip` stayed, and the name was back on resume. Not looked
