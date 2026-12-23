@@ -11,7 +11,7 @@ If this file exists, the backend parses `KEY=value` lines (comments and blank li
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `WISP_PORT` | `8080` | Port the Wisp server listens on (serves both API and SPA). Digits, 1–65535. |
-| `WISP_DEFAULT_BRIDGE` | (unset) | Override default bridge for new VM NICs; backend auto-detects if unset. Must name an existing host bridge, checked at startup (Linux). |
+| `WISP_DEFAULT_BRIDGE` | (unset) | Override the bridge new VMs, containers and runners attach to; unset: the one holding the host's default route. Must name an existing host bridge, checked at startup (Linux). |
 | `GITHUB_TOKEN` | (unset) | Optional; some download flows in the backend. |
 | `WISP_CONFIG_PATH` | (unset) | **Development and tests only.** Override path for `wisp-config.json`; default `<project>/config/wisp-config.json`. Absolute. Its directory holds `wisp-password`, the migration ledger and `certificate.json` too; `runtime.env` and `backup-status.json` stay in `<project>/config/`. An installed Wisp refuses to start with it set (`CONFIG_PATH_NOT_ALLOWED`, [Password Storage](#password-storage)). No Wisp tool writes this key. |
 | `WISP_CONTAINERD_SOCK` | `/run/containerd/containerd.sock` | containerd's gRPC socket. Absolute. |

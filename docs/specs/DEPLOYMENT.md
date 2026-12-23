@@ -84,7 +84,7 @@ Then the install works to the end unattended, in a process of its own that ignor
 4. It starts Wisp, waiting until it is ready.
 
 - **The install has no rollback.** When setup fails, it says so, and that Wisp is stopped with the new tree in place, and to run the install again.
-- **The log.** The install writes to `/tmp/wisp-install.<id>.log`, which the installer follows: removed when the install succeeds, kept and named when it fails. A dropped connection or Ctrl-C stops only the following.
+- **The log.** The install writes to `/tmp/wisp-install.<id>.log`, which the installer follows, and removes once the install has succeeded and its last line was shown. It is kept, and named, when the install fails, and kept when nobody followed it to the end: a dropped connection or Ctrl-C stops only the following.
 
 One install, update or setup runs at a time: each takes `/run/wisp.lock` for its whole run.
 
@@ -253,7 +253,7 @@ Every helper is written in one dialect ([CODING-RULES §12](../CODING-RULES.md),
 
 | Helper | Calls | What it does |
 |--------|-------|--------------|
-| `wisp-os-update` | `list`, `upgrade` | `list`: syncs the package lists and prints `PKG<TAB>name<TAB>from<TAB>to` lines plus `TOTAL <bytes>`. `upgrade`: a full non-interactive upgrade (`dist-upgrade`, keeping changed config files); progress on stderr. A package lock held elsewhere is exit 75. It sets its own environment (`DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=a`, `UCF_FORCE_CONFFOLD=1`), because sudo drops the caller's. The contract is [HOST-MONITORING.md → OS updates](HOST-MONITORING.md#os-updates) |
+| `wisp-os-update` | `list`, `upgrade` | `list`: syncs the package lists and prints `PKG<TAB>name<TAB>from<TAB>to` lines. `upgrade`: a full non-interactive upgrade (`dist-upgrade`, keeping changed config files); progress on stderr. A package lock held elsewhere is exit 75. It sets its own environment (`DEBIAN_FRONTEND=noninteractive`, `NEEDRESTART_MODE=a`, `UCF_FORCE_CONFFOLD=1`), because sudo drops the caller's. The contract is [HOST-MONITORING.md → OS updates](HOST-MONITORING.md#os-updates) |
 | `wisp-mount` | See STORAGE | Mounts SMB shares and adopted removable drives under `/mnt/wisp/`. Calls and rules: [STORAGE.md → Privileged helper](STORAGE.md#privileged-helper) |
 | `wisp-dmidecode` | (no argument) | The RAM modules (`dmidecode --type 17`) as a JSON array; `[]` only when DMI lists none (a VM, usually) |
 | `wisp-smartctl` | `<disk>` | One disk's SMART data as smartctl's JSON; a disk in standby answers `{"standby":true}` and is not woken |

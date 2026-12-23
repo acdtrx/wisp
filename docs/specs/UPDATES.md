@@ -33,7 +33,7 @@ Each step a stop may cut short runs so that a TERM reaches the updater at once a
 
 **Setup** — the one list of steps the installer and the updater both run, by path from the install tree (settled 2026-11-18; [DEPLOYMENT.md → Setup](DEPLOYMENT.md#setup)). No migration step: the backend runs the state migrations at its start ([State migrations](#state-migrations)). A failed step fails the run, naming it; the updater turns that into a rollback.
 
-**The page** (Host → Software) — after Update, the install job downloads (progress in the jobs tray); once it hands over to the updater (its `done`, or its stream ending as the backend stops), the UI **polls `GET /api/host` every 5 s** comparing `wispVersion` to the target. On match → reload page. After 12 failed polls (1 min): show "may be slow" hint. It gives up with a "check journalctl" message only once the updater can no longer be running: after its unit's `TimeoutStartSec` and the `TimeoutStopSec` its rollback gets, so a long state migration inside the start is followed to the end.
+**The page** (Host → Software) — after Update, the install job downloads (progress in the jobs tray); once the job reports `restarting`, its handover to the updater, the UI **polls `GET /api/host` every 5 s** comparing `wispVersion` to the target. On match → reload page. After 12 failed polls (1 min): show "may be slow" hint. It gives up with a "check journalctl" message only once the updater can no longer be running: after its unit's `TimeoutStartSec` and the `TimeoutStopSec` its rollback gets, so a long state migration inside the start is followed to the end.
 
 ## API
 
@@ -156,7 +156,7 @@ In every other case the rollback **begins** with `systemctl stop wisp` — after
 Limits, by design:
 
 - **What the failed release added goes** (settled 2026-11-22). The restored release's setup installs exactly its own set of helpers and sudo rules and removes any other `wisp-*` ([DEPLOYMENT.md → The helpers](DEPLOYMENT.md#the-helpers)). What stays: packages setup installed or upgraded, a bridge it made, and what the state migrations changed outside `config/`.
-- **After a rollback the staged tree and the target file stay** under `/var/lib/wisp/updates`, and the rollback's last line says so; a new download of that version replaces them (backlog).
+- **After a rollback the staged tree and the target file stay** under `/var/lib/wisp/updates`, and the rollback's last line says so; the next download, of any version, removes the staged tree.
 - **No retry inside the rollback.** The rollback runs from the `EXIT` trap and, but for a failed restore (above), never aborts: each step that fails logs a `rollback-warning:` line and the rollback carries on to starting the service. An install that fails inside it says that the helpers, sudo rules, units and the backend's dependencies may still be the new release's.
 - **Stops and bounds** (settled 2026-11-19).
   - `wisp-updater.service` has `KillMode=mixed`: on its start timeout systemd sends TERM to the updater alone, which passes it on, and then rolls back. Its EXIT trap's first action is to let TERM and INT no longer cut the rollback short.

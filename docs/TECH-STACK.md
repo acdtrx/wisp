@@ -167,7 +167,7 @@ alone, and nothing installs the root's packages there.
 | Schema validation | ajv | ^8.20 | The validator of every route's input and every MCP tool's arguments: two instances (JSON bodies uncoerced, string parts coerced), strict, unknown keys refused. At Fastify's major (its own compiler bundles ajv 8): one validator for the routes' and the tools' schemas, rather than Fastify's single coercing instance and a hand-written argument check per tool. |
 | CORS | @fastify/cors | ^11.2 | Cross-origin support for development mode only. |
 | File uploads | @fastify/multipart | ^10.0 | Streaming multipart uploads (50GB limit). |
-| Static files | @fastify/static | ^10.1 | Serves the prebuilt SPA (`frontend/dist/`) and `/vendor/` (noVNC). |
+| Static files | @fastify/static | ^10.1 | Serves the prebuilt SPA (`frontend/dist/`), noVNC in it. |
 | WebSocket | @fastify/websocket | ^11.2 | WebSocket support for VNC console proxy and container interactive shell. |
 | Hypervisor | dbus-next | ^0.10 | Pure-JS DBus client for communicating with libvirt via its DBus API (`org.libvirt`). Chosen over native bindings (node-libvirt) because it requires no native compilation, works across Node versions, and libvirt's DBus API is a stable first-class interface. |
 | XML parsing | fast-xml-parser | ^5.5.7 | Parse and build libvirt domain XML. No regex-based XML manipulation anywhere. |
@@ -204,7 +204,7 @@ alone, and nothing installs the root's packages there.
 | Markdown | marked + dompurify | ^18 / ^3 | Parses GitHub-flavored release notes (marked) and sanitizes the HTML (dompurify) before injection in the Wisp Update section. |
 | HTTP client | Native `fetch` | — | No Axios or similar; plain browser fetch API. |
 | Offline shell | Native Service Worker | — | Hand-written `public/sw.js` (~140 lines); no Workbox / `vite-plugin-pwa`. Precache list baked into `dist/sw.js` at build time by `scripts/generate-sw-precache.js` from Vite's build manifest (`build.manifest: true`). Requires a secure context (HTTPS or localhost). |
-| VNC console | noVNC | vendored, pinned in `scripts/vendor-novnc.sh` | ESM source files served from `public/vendor/novnc/`. Not installed via npm. See [noVNC.md](specs/noVNC.md). |
+| VNC console | noVNC | vendored, pinned in `scripts/vendor-novnc.sh` | ESM source files served from `/vendor/novnc/`. Not installed via npm. See [noVNC.md](specs/noVNC.md). |
 | Container console | @xterm/xterm | ^6.0 | In-browser terminal emulator for container shell sessions. |
 | Terminal layout | @xterm/addon-fit | ^0.11 | Fits the terminal to its container element; paired with resize WebSocket control messages. |
 

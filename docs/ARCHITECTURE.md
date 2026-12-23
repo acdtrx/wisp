@@ -7,7 +7,7 @@
 
 - A **single Node process** (`wisp.service`) on the host it manages, beside the libvirt
   daemon and containerd: it serves the API, the consoles, background work, the built
-  frontend from `frontend/dist/` and the vendored noVNC under `/vendor/`.
+  frontend from `frontend/dist/`, the vendored noVNC in it (`/vendor/`).
 - **The `wisp` CLI is a second program**, run on a client machine by an agent or the
   user: it talks to the REST API over HTTP with an API token and shares no code with the
   backend. Wisp serves its binaries from `cli/` in the install tree

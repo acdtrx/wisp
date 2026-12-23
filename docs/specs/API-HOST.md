@@ -124,7 +124,7 @@ prints ([CLI.md](CLI.md)); the Home page's tiles are derived from the same gathe
 
 ### GET /api/host/bridges · `read`
 
-List network bridge interfaces available on the host. The list is ordered so that non-`virbr*` bridges (e.g. `br0`) appear first when `WISP_DEFAULT_BRIDGE` is unset; when set, that bridge is first.
+List network bridge interfaces available on the host. The default bridge comes first (`WISP_DEFAULT_BRIDGE`, or the one holding the host's default route), `virbr*` last.
 
 - **200:** `["br0", "virbr0"]`
 
@@ -267,9 +267,9 @@ Check for OS package updates ([HOST-MONITORING.md](HOST-MONITORING.md#os-updates
 
 ### GET /api/host/updates/packages · `read`
 
-What the last [check](#post-apihostupdatescheck--admin) (or upgrade) found: the structured list of upgradable packages plus an estimated total download size. It only reads: it starts no job (settled 2026-11-20 — a read token can no longer start one).
+What the last [check](#post-apihostupdatescheck--admin) (or upgrade) found: the structured list of upgradable packages. It only reads: it starts no job (settled 2026-11-20 — a read token can no longer start one).
 
-- **200:** `{ packages: [{ name: string, from: string|null, to: string }], downloadBytes: number, checkedAt: string | null }` — `checkedAt` is the ISO 8601 time of the check the list comes from; before any check `{ packages: [], downloadBytes: 0, checkedAt: null }`
+- **200:** `{ packages: [{ name: string, from: string|null, to: string }], checkedAt: string | null }` — `checkedAt` is the ISO 8601 time of the check the list comes from; before any check `{ packages: [], checkedAt: null }`
 
 ### POST /api/host/updates/upgrade · `admin`
 
