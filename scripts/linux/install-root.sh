@@ -12,8 +12,9 @@
 # the bridge, after the backend's dependencies and the answers), and Wisp
 # started, waiting until it is ready. The install has no rollback: a failure
 # says what state it left. This process follows the log until the work
-# ends; a dropped connection or Ctrl-C stops only the following. The log is
-# removed once the install has succeeded, and kept, and named, when it fails.
+# ends; a dropped connection or Ctrl-C stops only the following. It removes the
+# log once the install has succeeded and was shown to its last line; a failed
+# install's is kept, and named, and so is one nobody followed to the end.
 # A directory push.sh made for the tree is removed when the install ends,
 # however it ends: by the work once it has started, else by this process.
 #
@@ -68,7 +69,7 @@ wisp_port() {
 # --- The work, in its own session ---
 if [[ "${1:-}" == --work ]]; then
   shift
-  SOURCE_DIR="$1" INSTALL_DIR="$2" DEPLOY_USER="$3" DEPLOY_GROUP="$4" LOG="$5" REMOVE_DIR="$6"
+  SOURCE_DIR="$1" INSTALL_DIR="$2" DEPLOY_USER="$3" DEPLOY_GROUP="$4" REMOVE_DIR="$5"
   trap '' HUP
   NET_PLAN_DIR=""
   trap 'rm -rf "$WISP_INSTALL_ANSWERS" ${NET_PLAN_DIR:+"$NET_PLAN_DIR"} ${REMOVE_DIR:+"$REMOVE_DIR"}' EXIT
@@ -118,8 +119,6 @@ if [[ "${1:-}" == --work ]]; then
     no_kvm_statement
     echo ""
   fi
-  # Whoever follows the log still reads it to the end.
-  rm -f "$LOG"
   exit 0
 fi
 
@@ -276,7 +275,7 @@ echo ""
 # The work owns the answers from here, and the lock (fd 8); it plans again.
 rm -rf "$NET_PLAN_DIR"
 trap - EXIT
-setsid "$0" --work "$SOURCE_DIR" "$INSTALL_DIR" "$DEPLOY_USER" "$DEPLOY_GROUP" "$LOG" "$REMOVE_DIR" \
+setsid "$0" --work "$SOURCE_DIR" "$INSTALL_DIR" "$DEPLOY_USER" "$DEPLOY_GROUP" "$REMOVE_DIR" \
   < /dev/null >> "$LOG" 2>&1 &
 WORK_PID=$!
 # Ctrl-C: the following stops, by the signal, so a caller's shell stops too;
@@ -286,7 +285,22 @@ trap 'echo ""; echo "Stopped following. The install goes on; its log is $LOG"; t
 # From here this process only follows and waits: an output gone with a dropped
 # connection (a write fails) must not end it before the work.
 set +e
-tail -n +1 -f --pid="$WORK_PID" "$LOG"
+# follow_work: the log on stdout as the work writes it. The read made after the
+# work was seen ended is the last one, so no line is missed (`tail --pid` of
+# Ubuntu's coreutils makes none). Fails when some of it could not be written.
+follow_work() {
+  local ended=0 failed=0
+  exec 9< "$LOG"
+  while (( ! ended )); do
+    kill -0 "$WORK_PID" 2>/dev/null || ended=1
+    cat <&9 || failed=1
+    (( ended )) || sleep 0.5
+  done
+  exec 9<&-
+  return "$failed"
+}
+shown=1
+follow_work || shown=0
 rc=0
 wait "$WORK_PID" || rc=$?
 # The work removes these when it ends; and so does this, for a work that did
@@ -295,5 +309,7 @@ rm -rf "$WISP_INSTALL_ANSWERS"
 if (( rc != 0 )); then
   echo "" >&2
   echo "ERROR: the install failed; its log is $LOG" >&2
+elif (( shown )); then
+  rm -f "$LOG"
 fi
 exit "$rc"

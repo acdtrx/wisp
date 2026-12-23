@@ -53,14 +53,6 @@ would set only the socket's. **Revisit trigger:** a host whose ttrpc or debug so
 group matters, or a containerd release whose default configuration the line edit
 misreads.
 
-**The installer's follower can miss the install's last lines.** The work removes its
-log once the install succeeds, and the foreground follows it with `tail -f --pid`: once
-in five pushes (2026-11-20) the output stopped after "Install path:", without the
-"Access:" line, though the install succeeded (rc 0). The follower and the removal race;
-the work could leave the log to the follower to remove, or the follower read it to its
-end before the work removes it. **Revisit trigger:** an operator missing the access line,
-or a closing message that matters more being lost.
-
 **ifupdown hosts.** Setup makes the bridge only where netplan runs the network (ruled
 2026-11-20: netplan only for now). A Debian server installed with Debian's own installer
 runs it with ifupdown (`/etc/network/interfaces`) and is refused, with "run the uplink
