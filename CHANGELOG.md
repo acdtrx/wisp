@@ -2,6 +2,12 @@
 
 ## 2026-12-23
 
+### New Features
+- **Help text opens on a tap** — the help icon by a card's title opens its text in a popover, on a phone too; hovering still shows it on a desktop.
+- **A stored first boot password can be removed** — a Remove beside the password field takes the stored one away on save, which asks first; the guest locks the password at its next boot.
+- **The app says when the host cannot run VMs** — on a host without `/dev/kvm`, New VM, Create and a VM's Start are off and say why; `GET /api/host` carries `canRunVms`.
+- **New workloads attach to the bridge that holds the default route** — where it was the first bridge found, so another bridge on the host could win; `WISP_DEFAULT_BRIDGE` still overrides, now for containers and runners too.
+
 ### Bug Fixes
 - **A run can write where it starts** — an image whose `WORKDIR` is inside one of the runner's folders (`WORKDIR /workspace/app`, a folder at `/workspace`) found that directory missing or not its own when the start did not send it, and two levels deep the run and its runner could not be removed. Wisp now makes it, as the run's user; a file or a link sent at that path fails the run (`RUNNER_INPUT_UNSAFE`).
 - **A runner's folder inside another's path is refused** — `/workspace` with `/workspace/cache` answers an error that names both when the runner is made or changed: a run with such folders could leave a directory Wisp cannot remove.
@@ -18,6 +24,19 @@
 - **A VM restore as new shows its progress** — the tray shows a percent while the disks are copied back.
 - **A backup that fails on a tool error is recorded as a failed backup** — `BACKUP_FAILED` with the tool's text, where it was `INTERNAL_ERROR`.
 - **A VLAN bridge that netplan cannot apply leaves nothing behind** — its netplan file stayed and failed every later `netplan generate`, the boot's included, until the bridge was deleted.
+- **A VM page opens while its guest hangs** — a read waits 2 s for the guest agent, where it waited up to 30 s; an answer that comes later still shows.
+- **A guest's avahi keeps its name** — first boot setup sets `publish-aaaa-on-ipv4=no` in the guest's avahi config, so the guest does not rename itself `<name>-2`.
+- **A workload's first figures are not zeros** — a VM's or a container's CPU, disk and network rates show a dash until there are two samples to measure between.
+- **A one-off host stats read is a real figure** — `GET /api/host/stats`, `wisp host stats` and MCP's `get_host_stats` measure over about 250 ms of their own, where they averaged since whoever read last and read 0 after a start.
+- **An unchanged app save asks for no restart** — re-saving a Zot or Jellyfin config that changed nothing no longer shows "restart required".
+- **Devices of an app that sets them are set in one place** — on Jellyfin the shared devices are the app config's alone; a change from the Advanced card, lost at the app's next save before, is refused and the row is hidden.
+- **An unreadable run log has one error** — `LOG_READ_FAILED` from the logs stream and the download, where they answered `CONTAINERD_ERROR` and `INTERNAL_ERROR`.
+- **The OS update list has no download size** — the figure was always 0; `downloadBytes` is gone from `GET /api/host/updates/packages`.
+- **A drive Wisp cannot adopt says why** — a detected filesystem such as `iso9660` names the reason on its Adopt button, and its UUID shows whole.
+- **An update that does not come back says so** — the update page starts waiting for the new version when the install hands over, so its "may be slow" and "stuck" notes show when the backend never returns.
+- **A rolled-back update's files go at the next download** — every staged tree is removed before a new one is made, where a failed release kept a few hundred MB for good.
+- **The installer shows its last lines** — the follower reads the log to its end and then removes it; the "Access:" line was lost once in five pushes.
+- **noVNC ships once** — a release held it under `frontend/public` and `frontend/dist`; the built copy is the one served.
 
 ## 2026-12-22
 
