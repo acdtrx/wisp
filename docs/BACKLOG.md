@@ -297,13 +297,6 @@ an archive.** The multipart library refuses such a field name (`constructor`,
 (`backend/src/routes/runners.js`, `folderSchema`). Single files still go in, as
 `constructor/<path>`. Refusing the names when a runner is saved would close it.
 
-**A kept folder is made readable only up to the first entry that fails.** At a run's end,
-`openForReading` (`backend/src/lib/runners/runnerStore.js`) stops at the first entry it
-cannot read or change (a path deeper than Linux takes, say): the rest of that kept folder
-stays as the run left it, with only a line in Wisp's log, and a later fetch of an entry the
-owner cannot read answers 500. Passing over the entry that fails, and logging it, would
-open the rest.
-
 **A run cannot write where it starts when the image reaches a folder by a link of its own.**
 Whether the image's `WORKDIR` is inside a runner's folder is read from the two paths as
 they are written, not through the image's symbolic links. With `/link -> /workspace` in
@@ -321,16 +314,6 @@ start that sends a folder its owner cannot enter (`app/` with mode `0600`, `0444
 (`backend/src/lib/runners/runWorkingDir.js`, `makeWorkingDir`). The run could not have
 started there either way, but the cause is the input's mode, and the error should say so.
 Found by the review of the feature (2026-12-23).
-
-**A change made while the events stream opens is not sent on it.** `GET /api/events`
-gathers and sends every topic's first frame, and only then subscribes to the changes
-(`backend/src/routes/events.js`): a list that changes in between (45 to 80 ms on
-`wisp.local`) stays stale on that stream until its next change. Subscribing before the
-first gather closes it; `latestGatherSender` already lets the newer gather win. Found by
-reading, while looking for why a deleted runner stayed in the side bar until a refresh
-(2026-12-22, v3.1.0-beta.1): that delete came 11 s after the stream opened, ended in
-87 ms with no error and left nothing on disk, so this gap does not explain it, and
-nothing else was found. **Revisit trigger:** the side bar misses a change again.
 
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
