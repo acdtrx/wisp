@@ -511,9 +511,10 @@ test('what the owner could not read is opened, once, and nothing else changes: m
 test('an entry that cannot be opened is passed over, and the rest of the folder is opened', async () => {
   const top = path.join(scratch(), 'left');
   mkdirSync(top);
-  // A chain of folders whose whole path is longer than the system takes, made one step at a time.
+  // A chain of folders whose whole path is longer than the system takes, made one step at a time
+  // (`cd -P`: dash refuses a plain cd once the path it keeps for it is too long).
   const step = 'd'.repeat(200);
-  execFileSync('sh', ['-c', `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do mkdir ${step} && cd ${step} || exit 1; done`], { cwd: top });
+  execFileSync('sh', ['-c', `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do mkdir ${step} && cd -P ${step} || exit 1; done`], { cwd: top });
   writeFileSync(path.join(top, 'z-after'), 'x');
   chmodSync(path.join(top, 'z-after'), 0o000);
   const passed = [];
