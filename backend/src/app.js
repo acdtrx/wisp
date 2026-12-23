@@ -47,7 +47,6 @@ const projectRoot = resolve(__dirname, '..', '..');
 const isDev = process.env.NODE_ENV === 'development';
 
 const distPath = resolve(projectRoot, 'frontend/dist');
-const publicVendorPath = resolve(projectRoot, 'frontend/public/vendor');
 const indexHtmlPath = resolve(distPath, 'index.html');
 
 // In prod the backend also serves the SPA, with baseline security headers on
@@ -272,17 +271,11 @@ export async function buildApp(log) {
   app.register(consoleRoutes, { prefix: '/ws' });
   app.register(containerConsoleRoutes, { prefix: '/ws' });
 
-  // SPA static serving — only in prod; dev hits vite on :5173. /vendor/* serves
-  // noVNC. The dist root has wildcard:false so unmatched paths fall through to
+  // SPA static serving — only in prod; dev hits vite on :5173. The built tree
+  // holds noVNC too (vendor/). wildcard:false, so unmatched paths fall through to
   // setNotFoundHandler (which returns index.html for client-side routing).
   // Dotfiles (noVNC's `.pinned` record) are build bookkeeping, never served.
   if (!isDev && existsSync(distPath)) {
-    await registerPluginWithPublicRoutes(fastifyStatic, {
-      root: publicVendorPath,
-      prefix: '/vendor/',
-      decorateReply: false,
-      dotfiles: 'ignore',
-    });
     await registerPluginWithPublicRoutes(fastifyStatic, {
       root: distPath,
       wildcard: false,

@@ -14,7 +14,7 @@
 # outside the directories it names stays out until it is named; inside a
 # shipped directory a new file ships unless NEVER names it. The backend
 # (without its tests, the helpers' and the migrations' test benches and the
-# route tests' fixtures), the built frontend and noVNC, cli/ (the `wisp` CLI's
+# route tests' fixtures), the built frontend (noVNC in it), cli/ (the `wisp` CLI's
 # binaries, built here for every platform, and its install scripts, which the
 # backend serves; not the CLI's Go source),
 # shared/ (the wire's names, which the backend loads), the install, setup and
@@ -68,13 +68,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const [stage, list] = process.argv.slice(2);
 // What ships, by path from the tree's top. The frontend ships only what the
-// backend serves: dist/ (the built SPA, with the service worker, the manifest
-// and the icons Vite copies in from public/) and public/vendor/ (noVNC, which
-// the build fetches; served under /vendor/). RELEASE is written after this.
+// backend serves: dist/, the built SPA with what Vite copies in from public/
+// (the service worker, the manifest, the icons, and noVNC in vendor/, which the
+// build fetches). RELEASE is written after this.
 const SHIPS = [
   /^backend\//, /^shared\//, /^systemd\//, /^config\/[^/]+\.example$/,
   /^scripts\/(?:install|wispctl)\.sh$/, /^scripts\/linux\//, /^cli\/install\.(?:sh|ps1)$/,
-  /^frontend\/dist\//, /^frontend\/public\/vendor\//, /^screenshots\//,
+  /^frontend\/dist\//, /^screenshots\//,
   /^(?:package\.json|CHANGELOG\.md|LICENSE|README\.md)$/,
 ];
 // Inside those, what a host never runs: the unit tests beside their code, the
@@ -92,9 +92,7 @@ for (const file of [...new Set(listed)].sort()) {
   if (ships(file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile()) copy(file);
 }
 // Build output, not in git's list.
-for (const dir of ['frontend/dist', 'frontend/public/vendor']) {
-  fs.cpSync(dir, path.join(stage, dir), { recursive: true, preserveTimestamps: true, filter: (src) => fs.statSync(src).isDirectory() || ships(src) });
-}
+fs.cpSync('frontend/dist', path.join(stage, 'frontend/dist'), { recursive: true, preserveTimestamps: true, filter: (src) => fs.statSync(src).isDirectory() || ships(src) });
 NODE
 
 # The CLI, for every platform of docs/specs/CLI.md: static and cgo-free, its
@@ -138,8 +136,7 @@ const exactly = (rel, want) => {
   if (missing.length) problems.push(`${rel || '.'}/ lacks: ${missing.join(', ')}`);
 };
 exactly('', ['CHANGELOG.md', 'LICENSE', 'README.md', 'RELEASE', 'backend', 'cli', 'config', 'frontend', 'package.json', 'screenshots', 'scripts', 'shared', 'systemd']);
-exactly('frontend', ['dist', 'public']);
-exactly('frontend/public', ['vendor']);
+exactly('frontend', ['dist']);
 exactly('scripts', ['install.sh', 'linux', 'wispctl.sh']);
 const CLI_BINARIES = cliPlatforms.map((p) => `wisp-${p}`);
 exactly('cli', ['install.ps1', 'install.sh', ...CLI_BINARIES].sort());
@@ -147,7 +144,7 @@ const REQUIRED = [
   ['scripts/install.sh', 'x'], ['scripts/linux/install-tree.sh', 'x'], ['backend/scripts/wisp-updater', 'x'],
   ['backend/package.json'], ['backend/package-lock.json'], ['backend/.npmrc'], ['backend/src/index.js'],
   ['backend/migrations', 'dir'], ['shared/wireNames.js'], ['systemd/linux/wisp.service'],
-  ['systemd/linux/wisp-updater.service'], ['frontend/dist/index.html'], ['frontend/public/vendor/novnc', 'dir'],
+  ['systemd/linux/wisp-updater.service'], ['frontend/dist/index.html'], ['frontend/dist/vendor/novnc/core/rfb.js'],
   ['config/runtime.env.example'], ['config/wisp-config.json.example'],
   ['cli/install.sh'], ['cli/install.ps1'], ...CLI_BINARIES.map((b) => [`cli/${b}`, 'x']),
 ];
