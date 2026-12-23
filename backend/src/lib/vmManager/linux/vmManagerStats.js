@@ -92,9 +92,11 @@ export async function getGuestHostnameFromIface(iface) {
  * the rest (DHCP renewals, hostnamectl, missed signals).
  */
 const guestInfoCache = new Map(); // name -> { ip, hostname, fetchedAt }
-/** The question to a guest in flight, by VM name: concurrent readers share it. */
+/** The wait for a question to a guest in flight, by VM name: its readers share it. */
 const guestInfoInFlight = new Map(); // name -> Promise<{ ip, hostname }>
 const GUEST_INFO_TTL_MS = 30_000;
+/** How long a read waits for the guest (API-VMS.md, `guestNetwork`). */
+const GUEST_WAIT_MS = 2_000;
 
 function invalidateGuestInfo(name) {
   guestInfoCache.delete(name);
@@ -105,9 +107,12 @@ function invalidateGuestInfo(name) {
  * The guest's `{ ip, hostname }` from the cache, or asked of its agent when the
  * cache holds none younger than GUEST_INFO_TTL_MS. Either is null when the
  * agent does not answer: the two helpers swallow its errors, and the nulls are
- * kept like an answer. The age counts from the answer, so a guest that hangs
- * until the call's bound costs one wait per TTL, not one per read; readers that
- * come while the question is in flight wait for it rather than ask again.
+ * kept like an answer, its age counting from the answer.
+ *
+ * The wait is bounded, not the question: past GUEST_WAIT_MS its readers get
+ * nulls, and it runs on to the call's own bound, its answer kept for the next
+ * read. The wait stays settled while the question is in flight, so a reader
+ * that comes later is answered at once and asks nothing again.
  */
 function readGuestInfo(name, agentIface) {
   const cached = guestInfoCache.get(name);
@@ -116,20 +121,23 @@ function readGuestInfo(name, agentIface) {
   }
   const inFlight = guestInfoInFlight.get(name);
   if (inFlight) return inFlight;
-  const question = Promise.all([
+  const { promise: wait, resolve: endWait } = Promise.withResolvers();
+  const timer = setTimeout(() => endWait({ ip: null, hostname: null }), GUEST_WAIT_MS);
+  guestInfoInFlight.set(name, wait);
+  Promise.all([
     getGuestPrimaryAddressFromIface(agentIface),
     getGuestHostnameFromIface(agentIface),
   ]).then(([ip, hostname]) => {
+    clearTimeout(timer);
     // An invalidation while it was in flight (the VM stopped, the agent came or
     // went) drops this answer: the next read asks again.
-    if (guestInfoInFlight.get(name) === question) {
+    if (guestInfoInFlight.get(name) === wait) {
       guestInfoInFlight.delete(name);
       guestInfoCache.set(name, { ip, hostname, fetchedAt: Date.now() });
     }
-    return { ip, hostname };
+    endWait({ ip, hostname });
   });
-  guestInfoInFlight.set(name, question);
-  return question;
+  return wait;
 }
 
 // AgentLifecycle on either edge (connect or disconnect) means our cached probe

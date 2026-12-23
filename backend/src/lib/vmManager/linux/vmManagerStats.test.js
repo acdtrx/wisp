@@ -13,14 +13,16 @@ import { vmError } from '../vmManagerShared.js';
 /** The faked VMs, by name: their saved configuration, and their guest agent. */
 const vms = new Map();
 const agentCalls = [];
-/** The calls to a hung agent, each failed by the test as the call's bound would. */
+/** The calls to a hung or slow agent, each ended by the test: failed as the call's bound would, or answered. */
 const hung = [];
+const SLOW_GUEST = { ip: '192.168.1.20', hostname: 'slow' };
 
 /** An agent call: its answer, a refusal with no agent, or a wait the test ends. */
 function agentAnswer(vm, answer) {
   if (vm.agent === 'hang') {
     return new Promise((resolve, reject) => { hung.push(() => reject(new Error('libvirt call timed out after 30000 ms'))); });
   }
+  if (vm.agent === 'slow') return new Promise((resolve) => { hung.push(() => resolve(answer(SLOW_GUEST))); });
   if (!vm.agent) return Promise.reject(new Error('Guest agent is not responding: QEMU guest agent is not connected'));
   return Promise.resolve(answer(vm.agent));
 }
@@ -144,13 +146,57 @@ test('readers that come while the guest is asked share the one question', async 
   assert.equal(agentCalls.length, 1);
 });
 
-test("a guest that hangs costs one wait per 30 s from its end: its nulls are kept like an answer", async () => {
-  mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+/** Whether `promise` has settled, once what is ready has run. */
+async function settled(promise) {
+  let done = false;
+  promise.then(() => { done = true; });
+  await new Promise(setImmediate);
+  return done;
+}
+
+test('a read waits 2 s for the guest, then answers nulls; readers that come after are answered at once', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const name = define({ agent: 'hang' });
+  const first = getVMDetail(name);
+  while (hung.length < 2) await new Promise(setImmediate);
+  mock.timers.tick(1_500);
+  const joined = getGuestNetwork(name); // shares what is left of the wait
+  mock.timers.tick(499);
+  assert.equal(await settled(first), false);
+  mock.timers.tick(1);
+  assert.deepEqual((await first).guestNetwork, { ip: null, hostname: null });
+  assert.deepEqual(await joined, { ip: null, hostname: null });
+
+  assert.deepEqual((await getVMDetail(name)).guestNetwork, { ip: null, hostname: null });
+  assert.deepEqual((await getVMStats(name)).guestAgent, { connected: false });
+  assert.deepEqual(await getGuestNetwork(name), { ip: null, hostname: null });
+  assert.equal(agentCalls.length, 1);
+});
+
+test('an answer that comes after the wait is kept, and the next read has it', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const name = define({ agent: 'slow' });
+  const first = getVMDetail(name);
+  while (hung.length < 2) await new Promise(setImmediate);
+  mock.timers.tick(2_000);
+  assert.deepEqual((await first).guestNetwork, { ip: null, hostname: null });
+
+  mock.timers.tick(3_000);
+  for (const answer of hung) answer();
+  await new Promise(setImmediate);
+  assert.deepEqual((await getVMDetail(name)).guestNetwork, { ip: '192.168.1.20', hostname: 'slow' });
+  assert.equal((await getVMStats(name)).guestIp, '192.168.1.20');
+  assert.equal(agentCalls.length, 1);
+});
+
+test('a guest that hangs is asked again 30 s after its question ends: its nulls are kept like an answer', async () => {
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
   const name = define({ agent: 'hang' });
   const first = getVMDetail(name);
   while (hung.length < 2) await new Promise(setImmediate);
   mock.timers.tick(30_000); // the call's bound runs out
   for (const fail of hung) fail();
+  await new Promise(setImmediate);
   assert.deepEqual((await first).guestNetwork, { ip: null, hostname: null });
 
   mock.timers.tick(29_000);

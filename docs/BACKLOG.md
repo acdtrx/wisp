@@ -213,14 +213,6 @@ disk means moving it into the image library by hand and picking it as an existin
 Shape: the create form offers the kept `disk*.qcow2` of a blocked name.
 **Revisit trigger:** reusing kept disks through the shell becomes a recurring chore.
 
-**The VM read waits for a hung guest agent.** `GET /api/vms/:name`, which the VM page
-fetches on every change of the VM, asks the guest agent for its address and name when
-the VM runs with the agent and the 30 s cache holds no answer: a guest whose agent
-hangs delays that read up to libvirt's own agent timeout, capped at 30 s by the call's
-bound, where the read never touched the guest before (the VMs and host from the CLI
-build, 2026-11-27). **Revisit trigger:** a VM page that opens slowly while its guest
-hangs.
-
 **A start during a stop's wait can fail the stop with a false `VM_STOP_TIMEOUT`.** The
 stop's job sees the VM off only through a VM list announcement
 (`backend/src/lib/vmOperations.js`, `watchForVmOff`): a VM that goes off and is started
