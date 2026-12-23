@@ -266,17 +266,22 @@ async function openFolders(dir) {
  * Give the owner what it lacks to read `target` and all under it: the read
  * bit of a file, read and enter of a folder. Nothing else changes, and a
  * symbolic link is never followed. Nothing at `target` is nothing to do.
+ * An entry that cannot be read or changed (a path deeper than the system
+ * takes) is passed over, and the rest is opened: `passedOver(path, err)` is
+ * told of each.
+ * @param {string} target
+ * @param {(path: string, err: Error) => void} passedOver
  */
-export async function openForReading(target) {
-  let st;
+export async function openForReading(target, passedOver) {
+  let names = [];
   try {
-    st = await lstat(target);
+    const st = await lstat(target);
+    const needed = st.isDirectory() ? 0o500 : st.isFile() ? 0o400 : 0;
+    if ((st.mode & needed) !== needed) await chmod(target, (st.mode & 0o7777) | needed);
+    if (st.isDirectory()) names = await readdir(target);
   } catch (err) {
-    if (err.code === 'ENOENT') return;
-    throw err;
+    if (err.code !== 'ENOENT') passedOver(target, err);
+    return;
   }
-  const needed = st.isDirectory() ? 0o500 : st.isFile() ? 0o400 : 0;
-  if ((st.mode & needed) !== needed) await chmod(target, (st.mode & 0o7777) | needed);
-  if (!st.isDirectory()) return;
-  for (const name of await readdir(target)) await openForReading(join(target, name));
+  for (const name of names) await openForReading(join(target, name), passedOver);
 }

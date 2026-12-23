@@ -531,14 +531,26 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
   announceRunner(handle.runner);
 }
 
-/** Delete the run's folders that are not kept, and make what the kept ones hold readable; a folder that fails is logged. */
+/** Delete the run's folders that are not kept, and make what the kept ones hold readable; what fails is logged. */
 async function settleFolders(runner, run, folders = []) {
   for (const f of folders) {
     const dir = runFolderPath(runner, run, f.name);
-    await (f.keep ? openForReading(dir) : removeTree(dir)).catch((err) => {
-      const what = f.keep ? 'making a kept folder readable' : 'deleting a folder that is not kept';
-      log().warn({ err: err?.message || err, runner, run, folder: f.name }, `[runners] ${what} failed`);
+    if (!f.keep) {
+      await removeTree(dir).catch((err) => {
+        log().warn({ err: err?.message || err, runner, run, folder: f.name }, '[runners] deleting a folder that is not kept failed');
+      });
+      continue;
+    }
+    // One line a folder, however many of its entries could not be opened.
+    let count = 0;
+    let first = null;
+    await openForReading(dir, (path, err) => {
+      count += 1;
+      first ??= { path, err: err?.message || err };
     });
+    if (count > 0) {
+      log().warn({ ...first, count, runner, run, folder: f.name }, '[runners] a kept folder has entries that could not be made readable');
+    }
   }
 }
 
