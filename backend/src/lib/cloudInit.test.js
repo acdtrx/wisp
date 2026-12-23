@@ -40,6 +40,9 @@ mock.module('node:child_process', {
 });
 mock.module(new URL('./vmManager/index.js', import.meta.url).href, {
   exports: {
+    assertVMState: async (name) => {
+      if (name === 'gone') throw Object.assign(new Error('VM "gone" not found'), { code: 'VM_NOT_FOUND' });
+    },
     attachISO: async () => {},
     ejectISO: async () => {},
     getVMXML: async () => '<domain/>',
@@ -47,7 +50,7 @@ mock.module(new URL('./vmManager/index.js', import.meta.url).href, {
   },
 });
 
-const { getCloudInitConfig, updateCloudInit } = await import('./cloudInit.js');
+const { detachCloudInitDisk, getCloudInitConfig, updateCloudInit } = await import('./cloudInit.js');
 
 const SETUP = { enabled: true, username: 'alex', installQemuGuestAgent: false, installAvahiDaemon: false };
 
@@ -86,4 +89,11 @@ test('an empty password removes the stored one: its hash leaves the file, and th
   assert.deepEqual([user.lock_passwd, 'passwd' in user, 'chpasswd' in userData], [true, false, false]);
   assert.equal(readFileSync(storedFile('cleared'), 'utf8').includes(HASH), false);
   assert.equal((await getCloudInitConfig('cleared')).password, '');
+});
+
+test('a name with no VM is VM_NOT_FOUND, and the config in a directory kept from a deleted VM stays', async () => {
+  storeWithPassword('gone');
+  await assert.rejects(getCloudInitConfig('gone'), { code: 'VM_NOT_FOUND' });
+  await assert.rejects(detachCloudInitDisk('gone'), { code: 'VM_NOT_FOUND' });
+  assert.equal(JSON.parse(readFileSync(storedFile('gone'), 'utf8')).passwordHash, HASH);
 });

@@ -25,6 +25,7 @@ import { getVMBasePath } from './paths.js';
 import { createAppError } from './appErrors.js';
 import { writeJsonAtomic } from './base/index.js';
 import {
+  assertVMState,
   attachISO,
   ejectISO,
   getVMXML,
@@ -377,6 +378,8 @@ export async function attachCloudInitDisk(vmName) {
  * and a client re-reading cloud-init on it must already see it removed.
  */
 export async function detachCloudInitDisk(vmName) {
+  // The VM must exist: a deleted one's kept directory is left as it is.
+  await assertVMState(vmName, 'exists');
   await deleteCloudInitConfig(vmName);
   // The config is gone from here on: announce it even when the detach throws.
   try {
@@ -387,7 +390,9 @@ export async function detachCloudInitDisk(vmName) {
   }
 }
 
+/** The VM's stored config without its password hash, or null when it has none; VM_NOT_FOUND for no such VM. */
 export async function getCloudInitConfig(vmName) {
+  await assertVMState(vmName, 'exists');
   const config = await loadCloudInitConfig(vmName);
   if (!config) return null;
   // Internal-only fields (passwordHash) must not flow back to the client.
