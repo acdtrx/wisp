@@ -12,7 +12,7 @@
  * for forks or testing.
  */
 import { readFileSync, createReadStream } from 'node:fs';
-import { mkdir, rm, access, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readdir, rm, access, writeFile, rename } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -40,6 +40,8 @@ const INSTALL_DIR = resolve(__dirname, '../../..');
  * root-owned, so we can't stage adjacent to the install dir without sudo.
  */
 const STAGING_ROOT = '/var/lib/wisp/updates';
+/** The updater takes a staged tree by this name only (backend/scripts/wisp-updater, STAGING_PREFIX). */
+const STAGED_TREE_PREFIX = 'staging-';
 
 const DEFAULT_REPO = 'acdtrx/wisp';
 function getRepo() {
@@ -396,6 +398,16 @@ async function fileSha256(path) {
 }
 
 /**
+ * Remove every staged tree under `root`: an earlier attempt's, and the one a
+ * rolled-back release leaves for a look until the next download.
+ */
+export async function removeStagedTrees(root) {
+  for (const name of await readdir(root)) {
+    if (name.startsWith(STAGED_TREE_PREFIX)) await rm(join(root, name), { recursive: true, force: true });
+  }
+}
+
+/**
  * Download the latest release tarball + sha256, verify, extract to a staging
  * dir adjacent to the install dir. Returns the staging dir absolute path.
  *
@@ -410,12 +422,11 @@ export async function downloadAndStage(onProgress, signal) {
   }
   const version = cache.latest;
   await mkdir(STAGING_ROOT, { recursive: true });
-  const stagingDir = join(STAGING_ROOT, `staging-${version}`);
+  const stagingDir = join(STAGING_ROOT, `${STAGED_TREE_PREFIX}${version}`);
   const tarballPath = join(STAGING_ROOT, `wisp-${version}.tar.gz`);
   const shaPath = join(STAGING_ROOT, `wisp-${version}.tar.gz.sha256`);
 
-  /* Wipe any previous attempt for this version */
-  await rm(stagingDir, { recursive: true, force: true });
+  await removeStagedTrees(STAGING_ROOT);
   await rm(tarballPath, { force: true });
   await rm(shaPath, { force: true });
 
@@ -510,7 +521,7 @@ export function checkStagedVersion(stagingDir, version) {
  * Updater progress is in journald: `journalctl -u wisp-updater.service`.
  */
 export async function applyUpdate(stagingPath) {
-  if (typeof stagingPath !== 'string' || !stagingPath.startsWith(`${STAGING_ROOT}/staging-`)) {
+  if (typeof stagingPath !== 'string' || !stagingPath.startsWith(`${STAGING_ROOT}/${STAGED_TREE_PREFIX}`)) {
     throw createAppError('INVALID_REQUEST', 'staging path must be inside /var/lib/wisp/updates/');
   }
   try {

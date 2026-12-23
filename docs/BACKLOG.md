@@ -9,12 +9,11 @@ Entries are grouped under headings by area.
 
 ## Install, setup, updates, helpers
 
-**A rolled-back release's staged tree stays under `/var/lib/wisp/updates`.** After a
-rollback the updater leaves the staged tree (`staging-<version>`) and the target file in
-place, and only a new download of the same version clears that tree: a release that
-failed and is never retried keeps its tree, a few hundred MB, for good (seen in the
-privileged helpers milestone 3 runs, 2026-11-23). **Revisit trigger:** a host whose
-updates folder holds more than one staged tree.
+**A download cut by a stop leaves its tarball under `/var/lib/wisp/updates`.** A backend
+stopped while it downloads or unpacks a release leaves `wisp-<version>.tar.gz`, and only a
+new download of the same version removes it; the next download clears every staged tree,
+but not another version's tarball. **Revisit trigger:** a host whose updates folder holds
+an old tarball.
 
 **There is no complete uninstall.** Nothing removes what an install put on a host:
 `wisp.service` and `wisp-updater.service`, the `wisp-*` helpers and their sudo rules, the

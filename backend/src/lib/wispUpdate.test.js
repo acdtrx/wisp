@@ -7,7 +7,7 @@
  */
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -28,7 +28,7 @@ mock.module(new URL('./storage/index.js', import.meta.url).href, {
   exports: { createStallWatchdog() {}, stallMinutes() {}, killProcessGroup() {} },
 });
 
-const { checkForUpdate, getCachedStatus, checkStagedVersion } = await import('./wispUpdate.js');
+const { checkForUpdate, getCachedStatus, checkStagedVersion, removeStagedTrees } = await import('./wispUpdate.js');
 
 const tooLarge = (maxBodyBytes) => createAppError('DOWNLOAD_FAILED', `The answer is larger than ${maxBodyBytes} bytes`);
 
@@ -68,6 +68,23 @@ test("a staged tree is checked by its root package.json's version", () => {
     writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'wisp', version: '2.9.0' }));
     checkStagedVersion(dir, '2.9.0');
     assert.throws(() => checkStagedVersion(dir, '2.9.1'), { code: 'UPDATE_CHECK_UNAVAILABLE', message: 'Staged tree version mismatch' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('removing the staged trees takes every version\'s and leaves the rest of the folder', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wisp-updates-'));
+  try {
+    for (const tree of ['staging-3.0.0', 'staging-3.1.0-beta.1']) {
+      mkdirSync(path.join(dir, tree, 'backend'), { recursive: true });
+      writeFileSync(path.join(dir, tree, 'package.json'), '{}');
+    }
+    writeFileSync(path.join(dir, 'target'), `${dir}/staging-3.0.0\n`);
+    await removeStagedTrees(dir);
+    assert.deepEqual(readdirSync(dir), ['target']);
+    await removeStagedTrees(dir);
+    assert.deepEqual(readdirSync(dir), ['target']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
