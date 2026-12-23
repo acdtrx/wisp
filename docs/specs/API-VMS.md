@@ -304,6 +304,7 @@ Detach a USB device. `id` format: `vendorId:productId` (e.g. `046d:c077`). Both 
 Get the cloud-init configuration for a VM.
 
 - **200:** Full stored object when `cloud-init.json` exists: `{ enabled: boolean, hostname?, username?, password?: "set" | "", sshKey? (one public key per line), growPartition?, packageUpgrade?, installQemuGuestAgent?, installAvahiDaemon? }` (including `enabled: false` after a soft-disable). If there is no config file, `{ enabled: false }` only.
+- **404:** `VM_NOT_FOUND` — no such VM
 
 ### PUT /api/vms/:name/cloudinit · `admin`
 
@@ -337,4 +338,5 @@ Update cloud-init settings.
 Remove cloud-init completely: detach `sde`, delete `cloud-init.iso` and `cloud-init.json`.
 
 - **204:** done; the VM's new state reaches clients as `{ kind: "vm", id }` on the `changes` topic
+- **404:** `VM_NOT_FOUND` — no such VM; nothing is removed
 - **409:** `VM_BUSY` — another operation on this VM (e.g. a backup) holds the [per-VM operation lock](BACKUPS.md#per-vm-operation-lock)

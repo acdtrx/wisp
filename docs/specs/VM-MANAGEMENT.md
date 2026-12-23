@@ -113,7 +113,7 @@ A VM can be renamed when it is stopped (rename is the `name` field in `PATCH /ap
 
 - **Locks.** The rename holds the VM's [operation lock](BACKUPS.md#per-vm-operation-lock) and the new name's *(settled 2026-11-20)* for the whole rename, its follow-ups included, as a container rename does.
 - **A step of its own** *(settled 2026-11-20)*: the rename, then its follow-ups (below), then the rest of the patch under the new name — a failure of the rest answers its error, while the rename and its follow-ups stand.
-- **Pre-check:** VM offline; the new name passes the name rules; no other VM already uses it.
+- **Pre-check:** VM offline; the new name passes the name rules; no other domain already uses it, a transient one included.
 - **The source dir is `<vmsPath>/<oldName>/`.** A VM whose files sit in a directory that does not match its name is not repaired (settled 2026-11-22): its rename moves nothing and rewrites no path, and the VM keeps working from where its files are.
 - **The target name is reserved** by creating `<vmsPath>/<newName>/` exclusively; an existing path is **409 `VM_DIR_EXISTS`**, atomically *(settled 2026-10-16)*. The reservation stays beside the lock: it refuses a directory that exists without a VM (a kept one).
 - **Order:** libvirt renames the domain; the directory moves to the new name, replacing the empty reserved directory and bringing disks, NVRAM and cloud-init artefacts along; every `<disk><source file>`, `<os><nvram>` and `<os><loader>` value under `<vmsPath>/<oldName>/` is rewritten to the new directory and the domain redefined ([Updating config](#updating-config)). A failure at a step rolls back the steps before it.
@@ -148,7 +148,8 @@ The VM list and the VM detail read the **inactive** (persistent) definition, so 
 - **waits its turn**: writes to one domain run one after another, in a queue keyed by the domain's path (which a rename does not change). A write never refuses for being second, a writer that fails does not hold up the next, and each define is bounded like every libvirt call (30 s);
 - **reads the inactive definition** — never the live one (settled 2026-10-16): on a running VM the live definition lacks earlier pending-restart edits, so defining from it would revert them. Live state is consulted only for the on/shut off decision;
 - **reads it with the secure flag**, so a console password set outside Wisp is written back, not dropped;
-- defines nothing when the change changes nothing.
+- defines nothing when the change changes nothing;
+- defines nothing for a VM undefined since it was looked up (`VM_NOT_FOUND`): a define would bring it back.
 
 Device elements (disk, CD-ROM, NIC, graphics, video, balloon, guest-agent channel, TPM, RNG, USB host device) are built in one place, used by create and by every edit, so an edit writes an element exactly as create does. Hot-plug calls on a VM that is on are not read-change-define and go to libvirt directly.
 
