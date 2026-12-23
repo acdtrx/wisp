@@ -96,7 +96,7 @@ async function hashPassword(password) {
  * @param {{ firstNicMac?: string, priorPasswordHash?: string, vmDir?: string }} [opts]
  *   firstNicMac: when set, emit network config matching that MAC so netplan applies to the VM's real NIC.
  *   vmDir: directory the ISO is written to (default: the VM's directory).
- *   priorPasswordHash: hashed password from a previous save. Used when the caller passes a placeholder back in — `'set'` (what `GET` returns, so a client echoing it keeps the password) or `'***'` (the stored placeholder) — to mean "leave password unchanged"; we re-emit the prior hash instead of re-hashing the placeholder string.
+ *   priorPasswordHash: hashed password from a previous save. Used when the caller passes a placeholder back in — `'set'` (what `GET` returns, so a client echoing it keeps the password) or `'***'` (the stored placeholder) — to mean "leave password unchanged"; we re-emit the prior hash instead of re-hashing the placeholder string. `null` (a removed password) and `''` build a seed with none.
  */
 export async function generateCloudInitISO(vmName, config, opts = {}) {
   const { firstNicMac, priorPasswordHash } = opts;

@@ -24,6 +24,12 @@ test('Save turns the setup on, keeps a stored password unless one is typed', () 
   assert.equal(setupSent(setupForm(null), null, 'vm1').password, '');
 });
 
+test('a removed password goes as null, never as an empty one', () => {
+  const form = { ...setupForm(stored), removePassword: true };
+  assert.equal(setupSent(form, stored, 'archy').password, null);
+  assert.equal(setupForm(stored).removePassword, false);
+});
+
 test('an empty host name is the VM name; the keys go as picked, with no source', () => {
   const form = { ...setupForm(stored), hostname: '  ' };
   const sent = setupSent(form, stored, 'renamed', 'ssh-rsa AAA x\nssh-ed25519 BBB y');

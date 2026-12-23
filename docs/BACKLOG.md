@@ -213,11 +213,6 @@ disk means moving it into the image library by hand and picking it as an existin
 Shape: the create form offers the kept `disk*.qcow2` of a blocked name.
 **Revisit trigger:** reusing kept disks through the shell becomes a recurring chore.
 
-**Cloud-init: no way to remove a password in the UI.** A blank password field on edit
-keeps the stored one (settled 2026-11-12), so the only way to drop a password is deleting
-the VM's cloud-init config. **Revisit trigger:** a password needs removing without
-wiping cloud-init.
-
 **The app does not say that the host cannot run VMs.** On a host without `/dev/kvm`,
 which setup accepts (DEPLOYMENT.md, Supported hosts), only setup's and the installer's
 last lines say so; in the app a VM start fails with libvirt's error. The backend should

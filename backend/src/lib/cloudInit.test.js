@@ -6,7 +6,7 @@
 import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as childProcess from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -15,6 +15,15 @@ import { load as yamlLoad } from 'js-yaml';
 const dir = mkdtempSync(path.join(tmpdir(), 'wisp-cloud-init-test-'));
 process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 writeFileSync(process.env.WISP_CONFIG_PATH, JSON.stringify({ vmsPath: path.join(dir, 'vms') }));
+
+const HASH = '$6$salt$hash';
+const storedFile = (vm) => path.join(dir, 'vms', vm, 'cloud-init.json');
+
+/** VM `vm`'s cloud-init config on file, with a password. */
+function storeWithPassword(vm) {
+  mkdirSync(path.dirname(storedFile(vm)), { recursive: true });
+  writeFileSync(storedFile(vm), JSON.stringify({ ...SETUP, password: '***', passwordHash: HASH }));
+}
 
 /** The user-data of the last seed built. */
 let userData;
@@ -38,12 +47,12 @@ mock.module(new URL('./vmManager/index.js', import.meta.url).href, {
   },
 });
 
-const { updateCloudInit } = await import('./cloudInit.js');
+const { getCloudInitConfig, updateCloudInit } = await import('./cloudInit.js');
+
+const SETUP = { enabled: true, username: 'alex', installQemuGuestAgent: false, installAvahiDaemon: false };
 
 after(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => { userData = undefined; });
-
-const SETUP = { enabled: true, username: 'alex', installQemuGuestAgent: false, installAvahiDaemon: false };
 
 test('the option that installs avahi also sets publish-aaaa-on-ipv4=no and restarts it, in that order', async () => {
   await updateCloudInit('web', { ...SETUP, installAvahiDaemon: true });
@@ -59,4 +68,22 @@ test('a setup without avahi leaves its config alone', async () => {
   await updateCloudInit('web', SETUP);
   assert.equal('packages' in userData, false);
   assert.equal('runcmd' in userData, false);
+});
+
+test('a save that echoes the password as set keeps the stored one', async () => {
+  storeWithPassword('kept');
+  await updateCloudInit('kept', { ...SETUP, password: 'set' });
+  const user = userData.users[1];
+  assert.deepEqual([user.lock_passwd, user.passwd], [false, HASH]);
+  assert.equal(userData.chpasswd.users[0].password, HASH);
+  assert.equal((await getCloudInitConfig('kept')).password, 'set');
+});
+
+test('password null removes the stored one: its hash leaves the file, and the seed locks the password', async () => {
+  storeWithPassword('cleared');
+  await updateCloudInit('cleared', { ...SETUP, password: null });
+  const user = userData.users[1];
+  assert.deepEqual([user.lock_passwd, 'passwd' in user, 'chpasswd' in userData], [true, false, false]);
+  assert.equal(readFileSync(storedFile('cleared'), 'utf8').includes(HASH), false);
+  assert.equal((await getCloudInitConfig('cleared')).password, '');
 });

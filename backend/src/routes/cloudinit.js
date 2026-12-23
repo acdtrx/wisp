@@ -1,6 +1,6 @@
 import { getCloudInitConfig } from '../lib/cloudInit.js';
 import { saveVmCloudInit, removeVmCloudInit } from '../lib/vmOperations.js';
-import { cloudInitSchema, noContentSchema, vmParamsSchema } from './schemas.js';
+import { cloudInitSchema, cloudInitUpdateSchema, noContentSchema, vmParamsSchema } from './schemas.js';
 
 export default async function cloudInitRoutes(fastify) {
   // GET /vms/:name/cloudinit — returns sanitized cloud-init config
@@ -21,7 +21,7 @@ export default async function cloudInitRoutes(fastify) {
     config: { auth: 'admin' },
     schema: {
       params: vmParamsSchema(),
-      body: cloudInitSchema,
+      body: cloudInitUpdateSchema,
       response: { 204: noContentSchema },
     },
     handler: async (request, reply) => {
