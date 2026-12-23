@@ -57,6 +57,8 @@ It is enforced in two layers:
 
 A domain whose name predates the leading-alphanumeric rule (e.g. `_test`) fails the `:name` check on every route; it must be renamed outside Wisp (e.g. `virsh domrename`) to be managed again.
 
+A transient domain (one started with `virsh create`, with no saved definition) is not Wisp's: it is not listed, it has no page, and every route answers its name with `VM_NOT_FOUND`; the state migrations never see it. Its name stays taken: a create, a restore or a rename to it is refused with `VM_EXISTS`.
+
 ## VM Creation
 
 ### Profiles
@@ -146,7 +148,6 @@ The VM list and the VM detail read the **inactive** (persistent) definition, so 
 - **waits its turn**: writes to one domain run one after another, in a queue keyed by the domain's path (which a rename does not change). A write never refuses for being second, a writer that fails does not hold up the next, and each define is bounded like every libvirt call (30 s);
 - **reads the inactive definition** — never the live one (settled 2026-10-16): on a running VM the live definition lacks earlier pending-restart edits, so defining from it would revert them. Live state is consulted only for the on/shut off decision;
 - **reads it with the secure flag**, so a console password set outside Wisp is written back, not dropped;
-- **never defines a transient domain** (one started with `virsh create`, with no saved definition): defining it would make it permanent. A change it would need is refused with **409 `VM_TRANSIENT`**; a change that changes nothing is no error. The state migrations' writers skip such a domain and report it as not changed, so a transient domain never fails Wisp's start. Such a VM lists and its page loads; its definition is not Wisp's to change. A CD or USB change on a running one is refused by libvirt itself (500 `LIBVIRT_ERROR`; backlog);
 - defines nothing when the change changes nothing.
 
 Device elements (disk, CD-ROM, NIC, graphics, video, balloon, guest-agent channel, TPM, RNG, USB host device) are built in one place, used by create and by every edit, so an edit writes an element exactly as create does. Hot-plug calls on a VM that is on are not read-change-define and go to libvirt directly.

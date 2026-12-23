@@ -145,12 +145,18 @@ the next change to the container mDNS reconciler.
 
 ## VMs and first boot setup
 
-**A VM rename does not rebuild its cloud-init seed.** The seed ISO keeps the hostname it
+**A guest's hostname does not follow its VM's name.** The seed ISO keeps the hostname it
 was built with, so a VM renamed after its cloud-init was set keeps the old name until
 the seed is rebuilt; and a VM whose stored cloud-init has no hostname (one written
 through the API) takes the VM's current name each time the seed is built, so an
-unrelated cloud-init save renames the guest. **Revisit trigger:** a guest found named
-other than its VM, or the next work on VM rename.
+unrelated cloud-init save renames the guest. The user's direction (2026-12-23, crit
+#167): one rule, the hostname is the VM's name; no stored hostname (a state migration
+takes it out of each `cloud-init.json`; the form, the API and the create lose the field),
+and a rename rebuilds the seed. A feature of its own, to settle in it: a rename must not
+run the whole first boot setup again (the seed's instance ID holds the VM's name, and a
+new ID applies users, keys and packages again and makes new SSH host keys, while
+cloud-init sets a changed hostname at every boot without a new ID); a VM's name allows
+dots, underscores and 128 characters, which a host name does not.
 
 **A CD or USB change on a transient VM fails as a libvirt error.** The hot-plug paths
 (`vmManagerIso.js`, `vmManagerUsb.js`) pass LIVE|CONFIG for a VM that is on, and libvirt
