@@ -77,8 +77,9 @@
   `globals`, for correctness rules only: `no-undef`, `no-unused-vars` (rest siblings
   ignored), `no-dupe-keys`, `react-hooks/rules-of-hooks`, and for the frontend
   `no-shadow` and `react-hooks/exhaustive-deps` (settled 2026-11-21: every effect
-  states its dependencies), and one rule of the project's own, in `scripts/eslint-rules/`:
-  a handler that drops its error says why (settled 2026-11-23). No style rule. A hand-written scan was rejected: an undefined name needs scope
+  states its dependencies), and two rules of the project's own, in `scripts/eslint-rules/`:
+  a handler that drops its error says why (settled 2026-11-23), and, for the frontend, an
+  element is given each prop once. No style rule. A hand-written scan was rejected: an undefined name needs scope
   analysis (settled 2026-11-18).
 - **shellcheck**, a development tool installed on the machine (0.11.0; `brew install
   shellcheck`, and the release workflow installs the same version by a pinned

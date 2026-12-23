@@ -220,7 +220,8 @@ The shared patterns (tables, modals, row state): [FRONTEND-RULES.md](../FRONTEND
 
 A page's content sits in cards: a title in sentence case (with an optional icon and
 help icon), the card's actions as icon buttons at the right of its header, and its
-content. A card holds values as text, a list, or a table; it never holds a form with a
+content. The help icon opens its text in a small popover on a tap or a click, closed by a
+press outside or Escape; on a desktop, hovering shows it too. A card holds values as text, a list, or a table; it never holds a form with a
 Save. An error of the card's own shows in it, below the header, and can be dismissed.
 
 ### Radio Pills
