@@ -400,17 +400,6 @@ over plain HTTP.
 phone the lock says nothing (found while making the help icon open on tap, 2026-12-23).
 **Revisit trigger:** a user on a phone asks why a group cannot be edited.
 
-**On an iPhone the top of the page fades out: the fix is not yet seen on a phone.** The
-installed web app's top bar looks dimmed, as under a dark gradient that starts behind the
-status bar (the user's screenshots, 2026-11-24 and 2026-12-23). It is iOS 26's own edge
-effect, which a page cannot switch off; by a third party's reading of WebKit
-(github.com/rexdotsh/ios-pwa-top-blur) it is not drawn when a sticky or fixed, full-width,
-opaque box sits at the top edge, so the top bar is `sticky` since 2026-12-23. If the fade
-is still there, that write-up's other conditions are the next thing to try (a `fixed`
-bar; the 90% width, which `px-safe` cuts in landscape). **Revisit trigger:** the top bar
-seen on an iPhone with a release after 3.1.0-beta.4: remove this entry if the fade is
-gone.
-
 ## Backend robustness and outbound requests
 
 **Other wraps pass an inner Wisp error's message as its raw cause.** The five wraps of a
