@@ -515,7 +515,6 @@ function RemovableDrivesSection({
               <tbody>
                 {unadoptedDetected.map((d) => {
                   const supported = SUPPORTED_FSTYPES.includes(d.fsType);
-                  const mountedElsewhere = d.mountedAt && !d.mountedAt.startsWith('/mnt/wisp');
                   return (
                     <tr key={d.uuid} className={dataTableBodyRowClass}>
                       <DataTableTd dense className="text-sm">
@@ -523,7 +522,7 @@ function RemovableDrivesSection({
                           <HardDrive size={12} className="text-text-muted" />
                           <div className="flex flex-col">
                             <span className="text-text-primary">{truncate([d.vendor, d.model].filter(Boolean).join(' ') || d.devPath, 30)}</span>
-                            <span className="text-[10px] text-text-muted font-mono">{d.devPath} · {shortUuid(d.uuid)}</span>
+                            <span className="text-[10px] text-text-muted font-mono">{d.devPath} · {d.uuid}</span>
                             <span className="text-[10px] text-text-muted font-mono sm:hidden">
                               {d.fsType || '—'} · {formatBytes(d.sizeBytes)}
                               {d.mountedAt ? ` · ${truncate(d.mountedAt, 24)}` : ''}
@@ -541,7 +540,7 @@ function RemovableDrivesSection({
                         <IconButton
                           icon={HardDriveDownload}
                           label="Adopt drive"
-                          reason={!supported ? `filesystem ${d.fsType || 'unknown'} not supported` : mountedElsewhere ? `already mounted at ${d.mountedAt}` : undefined}
+                          reason={supported ? undefined : `Wisp cannot adopt ${d.fsType || 'an unknown filesystem'}`}
                           variant="primary"
                           size="sm"
                           onClick={() => openAdopt(d)}
