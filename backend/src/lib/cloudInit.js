@@ -38,6 +38,24 @@ const execFile = promisify(execFileCb);
 /** A seed ISO is a few KB: building one past 20 s means the tool hung (CODING-RULES §6). */
 const ISO_BUILD_TIMEOUT_MS = 20_000;
 
+/**
+ * Sets publish-aaaa-on-ipv4=no in the guest's avahi-daemon.conf, as setup does on the
+ * host (scripts/linux/setup/avahi.sh says why: avahi 0.8 may otherwise rename the guest
+ * `<host>-2`). Run after the package's install, whose conffile it edits: any line of the
+ * key in [publish], commented or not, goes, and one is added under the section's header,
+ * so a second run changes nothing. The install started avahi, which reads its config
+ * only when it starts.
+ */
+const AVAHI_CONFIG_COMMANDS = [
+  [
+    'sed', '-i', '-E',
+    '-e', '/^\\[publish\\]/,/^\\[/{/^#?[[:space:]]*publish-aaaa-on-ipv4[[:space:]]*=/d}',
+    '-e', '/^\\[publish\\]/a publish-aaaa-on-ipv4=no',
+    '/etc/avahi/avahi-daemon.conf',
+  ],
+  ['systemctl', 'try-restart', 'avahi-daemon'],
+];
+
 // ─── Password Hashing ───────────────────────────
 
 /** Notified with the VM's name after its cloud-init config is saved, disabled or
@@ -163,7 +181,10 @@ export async function generateCloudInitISO(vmName, config, opts = {}) {
       // first boot without user intervention.
       runcmd.push(['systemctl', 'enable', '--now', 'qemu-guest-agent']);
     }
-    if (config.installAvahiDaemon !== false) packages.push('avahi-daemon');
+    if (config.installAvahiDaemon !== false) {
+      packages.push('avahi-daemon');
+      runcmd.push(...AVAHI_CONFIG_COMMANDS);
+    }
     if (packages.length) userDataObj.packages = packages;
     if (runcmd.length) userDataObj.runcmd = runcmd;
 
