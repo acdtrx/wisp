@@ -17,7 +17,13 @@
  *   PUSH_DIR_PREFIX);
  * - setup's foreground calls with bounds of their own (UDEV_CALL_SEC), none
  *   longer than a network call's, NET_CMD_SEC, past which a step's stop would
- *   wait (scripts/linux/setup/step.sh, step_stop).
+ *   wait (scripts/linux/setup/step.sh, step_stop);
+ * - the container DNS stub: the address setup holds on its interface
+ *   (DNS_STUB_IP, scripts/linux/setup/container-dns-plan.sh) and the resolv
+ *   file it writes (RESOLV_OUT, container-dns.sh), each named again by the
+ *   backend, which binds the address and hands containers both. One that
+ *   moves without the other leaves containers asking an address nothing
+ *   listens on.
  *
  * The unit's stop budget must cover the worst case after its start times out:
  * the stopped install ending (scripts/linux/install-tree.sh, which ends within
@@ -75,6 +81,30 @@ const updaterLock = assignments('backend/scripts/wisp-updater', ['WISP_LOCK'], '
 const setupLock = shellValue('scripts/linux/setup/lib.sh', 'WISP_LOCK');
 const pushTemplate = assignments('scripts/push.sh', ['PUSH_DIR_TEMPLATE'], '\\S+');
 const pushPrefix = assignments('scripts/linux/install-root.sh', ['PUSH_DIR_PREFIX'], '\\S+');
+
+/** The string a backend file holds as `const <name> = '<value>';`. */
+function backendConstant(rel, name) {
+  const m = read(rel).match(new RegExp(`^const ${name} = '([^']+)';$`, 'm'));
+  if (!m) problems.push(`${rel}: no "const ${name} = '<value>';" line`);
+  return m?.[1];
+}
+
+const DNS_PLAN = 'scripts/linux/setup/container-dns-plan.sh';
+const DNS_STEP = 'scripts/linux/setup/container-dns.sh';
+const FORWARDER = 'backend/src/lib/mdns/linux/forwarder.js';
+const CONTAINER_NETWORK = 'backend/src/lib/containerManager/linux/containerManagerNetwork.js';
+const stubIp = assignments(DNS_PLAN, ['DNS_STUB_IP'], '\\S+').DNS_STUB_IP;
+const resolvFile = assignments(DNS_STEP, ['RESOLV_OUT'], '"\\S+"').RESOLV_OUT?.slice(1, -1);
+for (const [rel, name, setupName, setupValue, setupRel] of [
+  [FORWARDER, 'STUB_IP', 'DNS_STUB_IP', stubIp, DNS_PLAN],
+  [CONTAINER_NETWORK, 'WISP_MDNS_STUB_IP', 'DNS_STUB_IP', stubIp, DNS_PLAN],
+  [CONTAINER_NETWORK, 'WISP_CONTAINER_RESOLV_CONF', 'RESOLV_OUT', resolvFile, DNS_STEP],
+]) {
+  const value = backendConstant(rel, name);
+  if (value && setupValue && value !== setupValue) {
+    problems.push(`${rel}: ${name} is ${value}, not setup's ${setupName}, ${setupValue} (${setupRel})`);
+  }
+}
 
 const FRONTEND = 'frontend/src/components/host/WispUpdateSection.jsx';
 const limit = read(FRONTEND).match(/^const UPDATER_LIMIT_MS = \((\d+) \+ (\d+)\) \* 1000;$/m);

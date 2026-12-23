@@ -178,17 +178,6 @@ above 1500 between a workload and the LAN, or the host, do not pass. Carrying th
 MTU to the CNI config and the VM's interface would. **Revisit trigger:** a workload that
 needs frames above 1500.
 
-**The container DNS stub's address and resolv path are written in setup and in the
-backend apart.** Setup declares `169.254.53.53` on `wisp-dns0` and writes
-`/var/lib/wisp/container-resolv.conf` (`scripts/linux/setup/container-dns-plan.sh`,
-`container-dns.sh`); the backend names the same address and path on its own
-(`lib/mdns/linux/forwarder.js`, `avahi.js`, `vmManager/linux/vmManagerHost.js`,
-`containerManager/linux/containerManagerNetwork.js`). A change to one that misses the
-other leaves containers resolving through an address nothing listens on. One home (the
-backend reading setup's, or a check tying them, like `check-bounds.mjs`'s lock path)
-would hold them together (found in the phase-7 setup audit, 2026-11-19). **Revisit
-trigger:** the stub's address or path is to change.
-
 **A paused container's stats stream has no local name.** Seen on tini (2026-11-24): with
 a running container's task paused (`ctr tasks pause`, outside Wisp), its stats stream
 sent `mdnsHostname: null` while `ip` stayed, and the name was back on resume. Not looked
