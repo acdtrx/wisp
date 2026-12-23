@@ -505,11 +505,6 @@ the row is for.
 
 ## Frontend
 
-**A workload's row in the list cannot be reached by keyboard.** The row's click sits on
-a `<div>` that is no link and takes no focus, for a VM, a container and a runner alike
-(`WorkloadListItem.jsx`); FRONTEND-RULES asks for a link where a control only
-navigates. The three rows share one part, so one change fixes all.
-
 **A confirm or an editor left open when a job starts can still be sent.** A Kill
 confirm, or a runner's or a container's editor, opened before a job took the workload
 keeps its button on; the server refuses with the busy code and the form shows it.

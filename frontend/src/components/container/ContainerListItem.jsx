@@ -52,7 +52,7 @@ export default function ContainerListItem({ container }) {
               variant="positive"
               size="sm"
               disabled={!!actionLoading}
-              onClick={(e) => { e.stopPropagation(); startContainer(container.name); }}
+              onClick={() => startContainer(container.name)}
             />
           )}
           {(isRunning || restartScheduled) && (
@@ -63,7 +63,7 @@ export default function ContainerListItem({ container }) {
               variant="danger"
               size="sm"
               disabled={!!actionLoading}
-              onClick={(e) => { e.stopPropagation(); stopContainer(container.name); }}
+              onClick={() => stopContainer(container.name)}
             />
           )}
           {isRunning && (
@@ -74,7 +74,7 @@ export default function ContainerListItem({ container }) {
               variant="plain"
               size="sm"
               disabled={!!actionLoading}
-              onClick={(e) => { e.stopPropagation(); restartContainer(container.name); }}
+              onClick={() => restartContainer(container.name)}
             />
           )}
         </>

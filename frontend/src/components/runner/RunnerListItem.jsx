@@ -45,16 +45,11 @@ export default function RunnerListItem({ runner }) {
           variant="positive"
           size="sm"
           reason={busy}
-          onClick={(e) => { e.stopPropagation(); setRunning(true); }}
+          onClick={() => setRunning(true)}
         />
       )}
     >
-      {/* The dialog is portaled, but its clicks bubble through React to the row: they stay in it. */}
-      {running && (
-        <span className="contents" onClick={(e) => e.stopPropagation()}>
-          <RunDialog runner={runner.name} onClose={() => setRunning(false)} />
-        </span>
-      )}
+      {running && <RunDialog runner={runner.name} onClose={() => setRunning(false)} />}
     </WorkloadListItem>
   );
 }

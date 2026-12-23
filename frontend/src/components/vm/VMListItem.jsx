@@ -59,7 +59,7 @@ export default function VMListItem({ vm }) {
               variant="positive"
               size="sm"
               disabled={!!actionLoading}
-              onClick={(e) => { e.stopPropagation(); startVM(vm.name); }}
+              onClick={() => startVM(vm.name)}
             />
           )}
           {isRunning && (
@@ -70,7 +70,7 @@ export default function VMListItem({ vm }) {
               variant="danger"
               size="sm"
               disabled={!!actionLoading}
-              onClick={(e) => { e.stopPropagation(); stopVM(vm.name); }}
+              onClick={() => stopVM(vm.name)}
             />
           )}
           {(isRunning || isPaused) && (
@@ -81,7 +81,7 @@ export default function VMListItem({ vm }) {
               variant="plain"
               size="sm"
               disabled={!!actionLoading || isPaused}
-              onClick={(e) => { e.stopPropagation(); rebootVM(vm.name); }}
+              onClick={() => rebootVM(vm.name)}
               badge={staleBinary && <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-status-warning" />}
             />
           )}
