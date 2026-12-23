@@ -14,9 +14,9 @@ function fakeResponse() {
 
 test('an error frame is the error body as one data: line, its cause redacted', () => {
   const raw = fakeResponse();
-  writeSSEError(raw, createAppError('CONTAINERD_ERROR', 'Failed to read run log for "x"', "EACCES: permission denied, open '/var/lib/wisp/x.log'"));
+  writeSSEError(raw, createAppError('LOG_READ_FAILED', 'Failed to read run log for "x"', "EACCES: permission denied, open '/var/lib/wisp/x.log'"));
   assert.deepEqual(raw.chunks, [
-    'data: {"error":"CONTAINERD_ERROR","detail":"Failed to read run log for \\"x\\": EACCES: permission denied, open \'<path>\'"}\n\n',
+    'data: {"error":"LOG_READ_FAILED","detail":"Failed to read run log for \\"x\\": EACCES: permission denied, open \'<path>\'"}\n\n',
   ]);
 });
 

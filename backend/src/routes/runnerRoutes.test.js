@@ -19,6 +19,7 @@ import Fastify from 'fastify';
 
 import { JOB_KIND } from '../../../shared/wireNames.js';
 import { createAppError } from '../lib/appErrors.js';
+import { logFileReadStream } from '../lib/containerManager/index.js';
 
 const READ_TOKEN = 'wisp_read_runner-test-read-token';
 const AGENT_TOKEN = 'wisp_agent_runner-test-agent-token';
@@ -80,7 +81,7 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
     getRunDetail: async () => ({ ...RUN, runner: 'hello', logSizeBytes: 3 }),
     readRunLogHistory: async () => ({ lines: [], offset: 0 }),
     followRunLog: () => ({ stop() {} }),
-    runLogReadStream: () => Readable.from(['hi\n']),
+    runLogReadStream: () => logStream(),
     openRunFile: async (...args) => ({ stream: Readable.from([args.join('|')]), size: Buffer.byteLength(args.join('|')), fileName: args[3].split('/').at(-1) }),
     openRunFolder: async (...args) => ({ stream: folderStream(), markFetched: async () => { fetched.push(args); } }),
     assertNoRunnerUsesImage: async () => {},
@@ -92,6 +93,8 @@ mock.module(new URL('../lib/runners/index.js', import.meta.url).href, {
   },
 });
 
+/** What the log's download sends. */
+let logStream = () => Readable.from(['hi\n']);
 /** The archive a folder's fetch sends. */
 let folderStream = () => Readable.from(['ARCHIVE']);
 /** Each folder a fetch was recorded for: [runner, run, folder]. */
@@ -128,6 +131,17 @@ test('a read token lists runners and reads a run\'s record and its log', async (
   assert.equal(log.statusCode, 200);
   assert.equal(log.body, 'hi\n');
   assert.match(log.headers['content-disposition'], /hello-brave-otter\.log/);
+});
+
+test('a download of a log that cannot be read answers the coded error, not a file', async (t) => {
+  const whole = logStream;
+  t.after(() => { logStream = whole; });
+  logStream = () => logFileReadStream(dir, 'log of run "brave-otter" of "hello"');
+  const log = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/log', headers: as(READ_TOKEN) });
+  assert.equal(log.statusCode, 500);
+  assert.equal(log.json().error, 'LOG_READ_FAILED');
+  assert.match(log.json().detail, /^Failed to read the log of run "brave-otter" of "hello": EISDIR/);
+  assert.equal(log.headers['content-disposition'], undefined);
 });
 
 test('a read token is refused a start with 403 SCOPE_INSUFFICIENT; an agent token starts one', async () => {

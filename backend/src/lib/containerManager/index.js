@@ -97,6 +97,7 @@ export const createRunLogReadStream = impl.createRunLogReadStream;
 export const readLogFileTail = impl.readLogFileTail;
 export const readLogFileHistory = impl.readLogFileHistory;
 export const followLogFile = impl.followLogFile;
+export const logFileReadStream = impl.logFileReadStream;
 
 export const startOneOffTask = impl.startOneOffTask;
 export const getOneOffTaskLabels = impl.getOneOffTaskLabels;

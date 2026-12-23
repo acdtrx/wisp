@@ -20,7 +20,9 @@ export { tightenContainerFileModes, tightenContainerBackupFileModes } from '../l
 export { validateMountSegmentName, validateSubPath } from '../linux/containerMountNames.js';
 export { isLocalImageRef } from '../linux/containerImageRef.js';
 export { validateEnvPatch, applyEnvPatch } from '../linux/containerEnvPatch.js';
-export { readLogFileTail, readLogFileHistory, followLogFile } from '../linux/logFiles.js';
+export {
+  readLogFileTail, readLogFileHistory, followLogFile, logFileReadStream,
+} from '../linux/logFiles.js';
 
 
 export { containerError };

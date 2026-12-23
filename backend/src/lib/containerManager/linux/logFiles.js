@@ -7,7 +7,8 @@
  * format and these readers; the macOS stub exports them too.
  */
 import { open } from 'node:fs/promises';
-import { watch } from 'node:fs';
+import { createReadStream, watch } from 'node:fs';
+import { PassThrough } from 'node:stream';
 
 import { containerError } from '../containerManagerShared.js';
 
@@ -41,7 +42,7 @@ async function readTailBytes(fh, size, tailLines) {
 }
 
 function readFailed(what, err) {
-  return containerError('CONTAINERD_ERROR', `Failed to read the ${what}`, err.message);
+  return containerError('LOG_READ_FAILED', `Failed to read the ${what}`, err.message);
 }
 
 /**
@@ -102,6 +103,18 @@ export async function readLogFileHistory(logPath, tailLines, what) {
   } finally {
     await fh.close().catch(() => { /* read result already settled; nothing to report */ });
   }
+}
+
+/**
+ * The whole log as a stream (a download). A failed open or read destroys it
+ * with the same error the other readers throw.
+ */
+export function logFileReadStream(logPath, what) {
+  const out = new PassThrough();
+  const source = createReadStream(logPath);
+  source.on('error', (err) => out.destroy(readFailed(what, err)));
+  out.on('close', () => source.destroy());
+  return source.pipe(out);
 }
 
 /**

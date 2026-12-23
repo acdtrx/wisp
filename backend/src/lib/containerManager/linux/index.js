@@ -132,7 +132,9 @@ export {
   createRunLogReadStream,
 } from './containerManagerLogs.js';
 
-export { readLogFileTail, readLogFileHistory, followLogFile } from './logFiles.js';
+export {
+  readLogFileTail, readLogFileHistory, followLogFile, logFileReadStream,
+} from './logFiles.js';
 
 export {
   startOneOffTask,

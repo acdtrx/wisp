@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
 const tasks = new Map(); // id → { status, pid, exitStatus, waiters: [], opts, signals: [] }
 const removed = [];
@@ -58,6 +59,7 @@ const containerManager = {
   readLogFileTail: async () => ({ lines: [], totalSize: 0 }),
   readLogFileHistory: async () => ({ lines: [], offset: 0 }),
   followLogFile: () => ({ stop() {} }),
+  logFileReadStream: () => Readable.from([]),
   startOneOffTask: async (opts) => {
     if (tasks.has(opts.id)) {
       const err = new Error('exists');

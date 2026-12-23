@@ -301,13 +301,6 @@ nothing: its mount contents are written each time and not compared with what the
 (found in phase 5, milestone 4, 2026-11-22). **Revisit trigger:** the badge seen after
 re-saving an unchanged app.
 
-**A run log that cannot be read answers `CONTAINERD_ERROR`.** containerManager's log
-reads (`containerManagerLogs.js`, four sites) code a file read failure on the run log
-(`EACCES`, `EIO`) as `CONTAINERD_ERROR`, a containerd fault it is not (seen on tini,
-2026-11-20, through MCP `get_container_logs` and the logs stream). The run-log download
-route lets the same failure through uncoded, as `INTERNAL_ERROR`: one failure, two codes.
-**Revisit trigger:** the next work on container logs, or a client that branches on it.
-
 **A container that exits while its lock is held keeps its run open.** The exit settle
 skips the run when a backup, app save, config PATCH or mount operation holds the
 container's operation lock, so the run keeps `endedAt: null` (and its last line unshown)

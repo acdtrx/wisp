@@ -11,14 +11,15 @@
  * kept; older pairs are pruned on every new-run allocation.
  */
 import { readFile, readdir, mkdir, stat, open, unlink } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
 
 import { writeJsonAtomic } from '../../base/index.js';
 import { containerError, containerState } from './containerManagerConnection.js';
 import {
   getContainerRunsDir, getRunLogPath, getRunMetaPath, RUN_ID_REGEX,
 } from './containerPaths.js';
-import { readLogFileTail, readLogFileHistory, followLogFile } from './logFiles.js';
+import {
+  readLogFileTail, readLogFileHistory, followLogFile, logFileReadStream,
+} from './logFiles.js';
 
 const RUN_RETENTION = 10;
 const HISTORY_TAIL_LINES = 500;
@@ -218,5 +219,5 @@ export function streamContainerRunLogs(name, runId, fromOffset, onLine) {
  * Create a read stream for a run's log (used for file download).
  */
 export function createRunLogReadStream(name, runId) {
-  return createReadStream(getRunLogPath(name, runId));
+  return logFileReadStream(getRunLogPath(name, runId), `run log for "${name}"`);
 }

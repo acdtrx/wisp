@@ -3,9 +3,9 @@
  * the download): read with the log readers containers use, and followed to
  * the run's end.
  */
-import { createReadStream } from 'node:fs';
-
-import { readLogFileTail, readLogFileHistory, followLogFile } from '../containerManager/index.js';
+import {
+  readLogFileTail, readLogFileHistory, followLogFile, logFileReadStream,
+} from '../containerManager/index.js';
 import { readRun, runLogPath } from './runnerStore.js';
 
 export const RUN_LOG_HISTORY_LINES = 500;
@@ -48,5 +48,5 @@ export function followRunLog(runner, run, offset, { onLine, onEnd }) {
 
 /** The whole log, as a stream. */
 export function runLogReadStream(runner, run) {
-  return createReadStream(runLogPath(runner, run));
+  return logFileReadStream(runLogPath(runner, run), what(runner, run));
 }
