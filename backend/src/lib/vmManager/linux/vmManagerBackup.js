@@ -828,12 +828,14 @@ async function openBackupPayload(backupPath, diskPlan) {
   }
 }
 
-/** Stream an open payload file to a new file (`wx`: never over an existing one). */
-async function copyPayloadFile(handle, destPath, { gunzip = false, mode } = {}) {
+/** Stream an open payload file to a new file (`wx`: never over an existing one).
+ *  `onBytes(n)` sees each chunk read from the payload file, before it is unpacked. */
+async function copyPayloadFile(handle, destPath, { gunzip = false, mode, onBytes } = {}) {
   const read = handle.createReadStream({ start: 0, autoClose: false });
   const write = createWriteStream(destPath, { flags: 'wx', ...(mode != null ? { mode } : {}) });
   await watchedPipeline(gunzip ? [read, createGunzip(), write] : [read, write], `Restoring ${basename(destPath)}`, {
     code: 'BACKUP_RESTORE_FAILED',
+    onBytes,
   });
 }
 
@@ -842,11 +844,27 @@ async function copyPayloadFile(handle, destPath, { gunzip = false, mode } = {}) 
  * restored disk is then checked like any image Wisp did not create
  * (inspectDiskImage, read as its <driver type>): a backup's qcow2 naming a
  * backing file or external data file would hand a host file to the guest.
+ * `onProgress` gets the share of the disks' stored bytes read so far, once per
+ * percent: the disks are all but the whole of a backup.
  */
-async function copyBackupPayload(backupPath, payload, destBase) {
+async function copyBackupPayload(backupPath, payload, destBase, onProgress) {
+  const sizes = await Promise.all(payload.disks.map(async (disk) => (await disk.handle.stat()).size));
+  const totalBytes = sizes.reduce((sum, size) => sum + size, 0);
+  let readBytes = 0;
+  let lastPercent = -1;
+  const countFor = (disk) => (n) => {
+    readBytes += n;
+    const percent = Math.min(100, Math.round((readBytes / totalBytes) * 100));
+    if (percent === lastPercent) return;
+    lastPercent = percent;
+    onProgress({ step: 'disk', percent, currentFile: `Restoring ${disk.logicalName}` });
+  };
   for (const disk of payload.disks) {
     try {
-      await copyPayloadFile(disk.handle, disk.newPath, { gunzip: true });
+      await copyPayloadFile(disk.handle, disk.newPath, {
+        gunzip: true,
+        onBytes: typeof onProgress === 'function' && totalBytes > 0 ? countFor(disk) : undefined,
+      });
     } catch (err) {
       throw vmError('BACKUP_INVALID', `Backup file ${disk.logicalName}.gz could not be copied`, err.message);
     }
@@ -901,20 +919,22 @@ export async function planBackupRestore(backupPath, newVmName, { isExternalSourc
  * Run a `planBackupRestore` plan: create the new VM directory, copy the
  * payload into it and define the VM.
  * @param {object} plan - from planBackupRestore
- * @param {{ populateVMDir?: (vmDir: string, ctx: { xml: string }) => Promise<void> }} [opts]
+ * @param {{ populateVMDir?: (vmDir: string, ctx: { xml: string }) => Promise<void>,
+ *   onProgress?: (event: { step: string, percent: number, currentFile: string }) => void }} [opts]
  *   populateVMDir: writes caller-owned files a backup does not hold (e.g. the
  *   cloud-init seed ISO) into the new VM directory once the payload is in
  *   place, before the domain is defined; `xml` is the domain XML about to be
  *   defined. A throw rolls the restore back like any other failure.
+ *   onProgress: how far the copy of the disks is.
  * @returns { Promise<{ name: string }> }
  */
-export async function restoreBackup({ backupPath, newVmName, newBase, newXml, payload }, { populateVMDir } = {}) {
+export async function restoreBackup({ backupPath, newVmName, newBase, newXml, payload }, { populateVMDir, onProgress } = {}) {
   try {
     // createOwnVMDir creates getVMBasePath(newVmName) — newBase — exclusively,
     // so removing it undoes the restore.
     await createOwnVMDir(newVmName);
     try {
-      await copyBackupPayload(backupPath, payload, newBase);
+      await copyBackupPayload(backupPath, payload, newBase, onProgress);
       if (populateVMDir) await populateVMDir(newBase, { xml: newXml });
       try {
         await connectionState.connectIface.DomainDefineXML(newXml);

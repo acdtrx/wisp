@@ -267,9 +267,10 @@ export function startVmRestoreJob({ backupPath, newName, log }) {
       });
     },
     log,
-    run: async () => {
+    run: async (report) => {
       const result = await restoreBackup(plan, {
         populateVMDir: (vmDir, { xml }) => rebuildCloudInitISO(newName, vmDir, xml),
+        onProgress: report,
       });
       return { name: result?.name ?? newName };
     },

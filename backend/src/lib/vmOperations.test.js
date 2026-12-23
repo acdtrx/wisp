@@ -39,7 +39,7 @@ mockModule('./sections.js', ['renameWorkloadAssignment', 'removeWorkloadAssignme
 mockModule('./containerMdnsReconciler.js', ['publishContainer', 'unpublishContainer']);
 
 const {
-  editVmConfig, saveVmCloudInit, startVmCreateJob, startVmDeleteJob, startVmStopJob, startVmForceStopJob,
+  editVmConfig, saveVmCloudInit, startVmCreateJob, startVmDeleteJob, startVmRestoreJob, startVmStopJob, startVmForceStopJob,
 } = await import('./vmOperations.js');
 const { readJob, whenJobEnds } = await import('./jobs/index.js');
 const { acquireVmOperationLock } = await import('./vmOperationLock.js');
@@ -119,6 +119,27 @@ test('a delete that failed before the VM was gone runs no follow-ups', async () 
 });
 
 const SETUP = { hostname: 'w', username: 'wisp', password: 'pw' };
+
+test('a restore as new shows how far the copy of its disks is, then ends with the new name', async () => {
+  impl.planBackupRestore = async () => ({ newVmName: 'copy' });
+  let finishCopy;
+  impl.restoreBackup = async (_plan, { onProgress }) => {
+    onProgress({ step: 'disk', percent: 40, currentFile: 'Restoring disk0.qcow2' });
+    await new Promise((resolve) => { finishCopy = resolve; });
+    return { name: 'copy' };
+  };
+  const { jobId } = await startVmRestoreJob({ backupPath: '/b/vms/src/t', newName: 'copy', log });
+  while (!finishCopy) await new Promise(setImmediate);
+  const { progress } = readJob(jobId);
+  assert.deepEqual(
+    { step: progress.step, percent: progress.percent, currentFile: progress.currentFile },
+    { step: 'disk', percent: 40, currentFile: 'Restoring disk0.qcow2' },
+  );
+  finishCopy();
+  assert.equal(await whenJobEnds(jobId), 'done');
+  assert.deepEqual(readJob(jobId).result, { name: 'copy' });
+  assertUnlocked('copy');
+});
 
 test('a create with a first boot setup is refused for a profile that takes none, before any job', () => {
   for (const profile of ['windows-11', 'other']) {

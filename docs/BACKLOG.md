@@ -430,10 +430,6 @@ the swap reads that file strictly and fails. Restore as new is the only way back
 command-acks (found in its milestone 4 review, 2026-11-16). **Revisit trigger:** a user
 with a damaged `container.json` and a backup they can't restore over it.
 
-**VM restore as new shows no progress.** The restore job reports only its end:
-`restoreBackup` takes no progress callback, so the tray shows no percent while a large disk
-is copied back. **Revisit trigger:** a slow restore looks stuck to a user.
-
 **VM backups include vTPM (swtpm) state.** Backups copy disks, NVRAM and cloud-init but
 not `/var/lib/libvirt/swtpm/<uuid>/` (root-owned, keyed by UUID), so restore-as-new boots
 with an empty TPM; the gap is documented in `docs/specs/BACKUPS.md` § Not backed up (audit
