@@ -9,6 +9,15 @@
 - **A change made while a page connects is not missed** — a list that changed in the moment the events stream opened stayed as it was on that page until its next change.
 - **A folder name a start cannot send is refused** — a runner's folder named `constructor`, `toString`, `valueOf` or one of four more like them could never be filled from an archive; such a name now answers an error when the runner is made or changed.
 - **A folder the run's user cannot enter, on the way to where the run starts, says so** — a start that sent one (mode `0600`) ended the run with a server fault; the run now fails with `RUNNER_INPUT_UNSAFE`, naming the folder and its mode.
+- **A workload's row opens by keyboard** — a VM's, a container's or a runner's row in the list is a link: it takes focus, opens with Enter, and opens in a new tab like any link.
+- **An editor or a confirm opened before a job began goes off with it** — its Save or confirm button is off, saying which job, while the job holds the workload, where the server refused the request before.
+- **On a phone the figures are spread across their two lines** — the address at the left, the name in the middle, the uptime at the right; a VM's three live figures from edge to edge, a container's two side by side about the middle.
+- **A page's top and bottom gutter grows on a wide window** — it stayed 16 px at every width; a page's content sits 4 px lower from 1024 px up.
+- **A page left by a full load no longer holds connections** — pages kept by the browser's back-forward cache kept their streams open, and after three of them a request on the next page waited over 15 s.
+- **A link that leads out of the library is not offered** — the pickers listed a symbolic link to a file elsewhere on the host, and picking it was refused.
+- **A VM restore as new shows its progress** — the tray shows a percent while the disks are copied back.
+- **A backup that fails on a tool error is recorded as a failed backup** — `BACKUP_FAILED` with the tool's text, where it was `INTERNAL_ERROR`.
+- **A VLAN bridge that netplan cannot apply leaves nothing behind** — its netplan file stayed and failed every later `netplan generate`, the boot's included, until the bridge was deleted.
 
 ## 2026-12-22
 
