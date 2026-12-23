@@ -13,7 +13,7 @@ export default function PageBody({ narrow = false, rail, scrolls = true, childre
      * own scroller keeps its full height, so its bottom gutter stays below the last card.
      * With a rail the scroller is a size container, so the rail can be held to its
      * content box's height (`100cqh`). */
-    <div className={`flex-1 px-3 py-4 sm:px-4 lg:px-6 lg:py-5${scrolls ? ' min-h-0 overflow-y-auto' : ''}${rail ? ' [container-type:size]' : ''}`}>
+    <div className={`flex-1 px-3 py-4 sm:px-4 lg:px-6 lg:py-5 ${scrolls ? 'min-h-0 overflow-y-auto' : ''}${rail ? ' [container-type:size]' : ''}`}>
       {rail ? (
         /* 48rem of groups, 1.5rem of gap, 18rem of rail. A sticky box's `top` counts from
          * inside the scroller's padding, so `top-0` holds the rail where it starts; one
