@@ -300,14 +300,14 @@ lower open-files limit didn't change it. Cause unknown (capabilities, seccomp, t
 container's DNS?). Found while building a test share in the command-acks milestone 5 run,
 2026-11-16. **Revisit trigger:** a user running a file server in a container.
 
-**The image update status could carry the containers the last check flagged.** The
-image library's status line reads the update status record (`lastCheckedAt`,
-`imagesUpdated`); how many containers a check flagged reaches only the tab that ran the
-check, from its job's result (`ImageLibrary.jsx`), so another tab, a reload or the hourly
-check never shows it. Carrying `flaggedContainers` in `GET /api/containers/image-updates`
-would let every view show it: a wire change (found in the frontend data flow
-milestone 3 run, 2026-11-21). **Revisit trigger:** a user missing the flagged count
-after a reload or a scheduled check.
+**Image updates do not show what they changed.** After *Update all*, or the hourly
+check, nothing says which images were updated, and how many containers a check flagged
+reaches only the tab that ran it, from its job's result (`ImageLibrary.jsx`): a reload,
+another tab or a scheduled check shows neither. The user's direction (2026-12-23): think
+the image update over as a whole rather than add `flaggedContainers` to the status; an
+image updated within about the last hour carries an "Updated" badge, read from what the
+server stores, so it holds through a reload and a backend restart. **Revisit trigger:**
+the next work on image updates.
 
 **Container autostart does not run when containerd connects after Wisp started.** The
 autostart pass runs once at the start; with containerd down then, it fails, and the

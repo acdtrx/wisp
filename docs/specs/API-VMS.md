@@ -120,7 +120,8 @@ Full VM configuration parsed from domain XML.
 **`guestNetwork`** is `{ ip, hostname }`, what the guest agent says of the running guest:
 its primary address and its own name. Both are `null` while the VM is off, without the
 agent, or when the guest does not answer; a guest that does not answer never fails the
-read. They may be up to 30 s old.
+read. They may be up to 30 s old. A read waits at most 2 s for the guest: an answer that
+comes later is kept, and the next read has it.
 
 Each `disks[]` entry may include **`sizeGiB`** (integer, virtual size in GiB, rounded) for **`device: "disk"`** entries with a file `source`, when `qemu-img info` succeeds. Omitted if the image is missing or size read fails.
 
