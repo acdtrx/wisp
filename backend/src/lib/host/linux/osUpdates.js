@@ -15,7 +15,6 @@ let cachedLastCheckedAt = null;
 
 /** Cached package list from the most recent successful list op (null = no cache). */
 let cachedPackages = null;
-let cachedDownloadBytes = 0;
 let cachedPackagesAt = null;
 
 /**
@@ -41,13 +40,12 @@ export function getLastCheckedAt() {
 /**
  * The package list the last check (or upgrade) left, with when it ran; null
  * before any.
- * @returns {{ packages: Array<{ name: string, from: string|null, to: string }>, downloadBytes: number, checkedAt: string } | null}
+ * @returns {{ packages: Array<{ name: string, from: string|null, to: string }>, checkedAt: string } | null}
  */
 export function getCachedPackages() {
   if (cachedPackages == null) return null;
   return {
     packages: cachedPackages,
-    downloadBytes: cachedDownloadBytes,
     checkedAt: cachedPackagesAt,
   };
 }
@@ -103,25 +101,18 @@ async function runUpdateScript(scriptPath, action, { idleMs, signal, onLine } = 
 }
 
 /**
- * Run the `list` op against wisp-os-update and parse its structured output.
+ * Run the `list` op against wisp-os-update: the packages it prints, parsed.
  * Called only through `runListShared` (which adds caching + dedup).
  */
 async function runListOp(signal) {
   const { stdout } = await runUpdateScript(SCRIPT_PATH, 'list', { idleMs: LIST_IDLE_MS, signal });
   const packages = [];
-  let downloadBytes = 0;
   for (const line of String(stdout).split('\n')) {
-    if (line.startsWith('PKG\t')) {
-      const [, name, from, to] = line.split('\t');
-      if (name && to) {
-        packages.push({ name, from: from || null, to });
-      }
-    } else if (line.startsWith('TOTAL ')) {
-      const n = parseInt(line.slice(6).trim(), 10);
-      if (Number.isFinite(n) && n > 0) downloadBytes = n;
-    }
+    if (!line.startsWith('PKG\t')) continue;
+    const [, name, from, to] = line.split('\t');
+    if (name && to) packages.push({ name, from: from || null, to });
   }
-  return { packages, downloadBytes };
+  return packages;
 }
 
 /**
@@ -139,14 +130,13 @@ function runListShared(signal) {
   if (inflightRead) return inflightRead;
 
   const promise = runListOp(signal)
-    .then((result) => {
+    .then((packages) => {
       const now = new Date().toISOString();
-      cachedUpdateCount = result.packages.length;
+      cachedUpdateCount = packages.length;
       cachedLastCheckedAt = now;
-      cachedPackages = result.packages;
-      cachedDownloadBytes = result.downloadBytes;
+      cachedPackages = packages;
       cachedPackagesAt = now;
-      return result;
+      return packages;
     })
     .finally(() => {
       if (inflightRead === promise) inflightRead = null;
@@ -164,8 +154,8 @@ function runListShared(signal) {
  * @throws {{ code: 'UPDATE_CHECK_UNAVAILABLE' | 'UPDATE_BUSY', message: string, detail?: string }}
  */
 export async function checkForUpdates(signal) {
-  const result = await runListShared(signal);
-  return { count: result.packages.length };
+  const packages = await runListShared(signal);
+  return { count: packages.length };
 }
 
 /**
@@ -189,7 +179,6 @@ export function performUpgrade(signal, { onLine } = {}) {
       const now = new Date().toISOString();
       cachedUpdateCount = 0;
       cachedPackages = [];
-      cachedDownloadBytes = 0;
       cachedLastCheckedAt = now;
       cachedPackagesAt = now;
       return { ok: true };

@@ -6,7 +6,7 @@ import UpdateDetailsModal from './UpdateDetailsModal.jsx';
 import { useStatsStore } from '../../store/statsStore.js';
 import { checkForUpdates, performUpgrade } from '../../api/host.js';
 import { errorText } from '../../api/errors.js';
-import { formatBytes, formatRelativeTime } from '../../utils/formatters.js';
+import { formatRelativeTime } from '../../utils/formatters.js';
 import { RECORD } from '../../store/records.js';
 import { useRecord } from '../../hooks/useRecord.js';
 import { useCommand } from '../../hooks/useCommand.js';
@@ -169,12 +169,11 @@ function PackagesDialog({ onClose, onRefresh, refresh }) {
   const data = record.data;
   const packages = data?.packages ?? null;
 
-  /* The subtitle: package count + size, and when the check the list comes from ran,
+  /* The subtitle: package count, and when the check the list comes from ran,
    * so the user knows when to refresh. */
   let subtitle = null;
   if (packages != null) {
     const parts = [`${packages.length} package${packages.length !== 1 ? 's' : ''}`];
-    if (data.downloadBytes > 0) parts.push(`${formatBytes(data.downloadBytes)} to download`);
     parts.push(data.checkedAt ? `checked ${formatRelativeTime(data.checkedAt)}` : 'not checked yet');
     subtitle = parts.join(' · ');
   }

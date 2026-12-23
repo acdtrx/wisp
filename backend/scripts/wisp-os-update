@@ -3,7 +3,6 @@
 #   list    - sync the package database, then the packages an upgrade would
 #             change, on stdout:
 #               PKG<TAB>name<TAB>from<TAB>to     (one line per package, "from" empty for new installs)
-#               TOTAL <bytes>                    (estimated download size; 0 if unknown)
 #   upgrade - sync the package database and perform a full upgrade (non-interactive).
 #             Debian uses dist-upgrade so kept-back packages needing new deps
 #             (kernel-meta jumps etc.) install too; list simulates the same
@@ -147,20 +146,6 @@ case "$CMD" in
         printf "PKG%s%s%s%s%s%s\n", "\t", name, "\t", from, "\t", to;
       }
     '
-    # apt prints "Need to get X[.Y] (kB|MB|GB|B) of archives." — convert to bytes.
-    NEED=$(echo "$OUT" | grep -E '^Need to get ' | head -n1 || true)
-    BYTES=0
-    if [[ -n "$NEED" ]]; then
-      AMOUNT=$(echo "$NEED" | awk '{print $4}')
-      UNIT=$(echo "$NEED" | awk '{print $5}')
-      case "$UNIT" in
-        B)  BYTES=$(awk -v n="$AMOUNT" 'BEGIN{printf "%.0f", n}') ;;
-        kB) BYTES=$(awk -v n="$AMOUNT" 'BEGIN{printf "%.0f", n*1000}') ;;
-        MB) BYTES=$(awk -v n="$AMOUNT" 'BEGIN{printf "%.0f", n*1000*1000}') ;;
-        GB) BYTES=$(awk -v n="$AMOUNT" 'BEGIN{printf "%.0f", n*1000*1000*1000}') ;;
-      esac
-    fi
-    echo "TOTAL ${BYTES}"
     ;;
   upgrade)
     run_step "$REFRESH_IDLE" apt-get update

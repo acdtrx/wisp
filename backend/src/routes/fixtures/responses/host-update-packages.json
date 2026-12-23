@@ -3,7 +3,6 @@
   "status": 200,
   "body": {
     "checkedAt": "2026-01-14T13:00:05.000Z",
-    "downloadBytes": 0,
     "packages": [
       {
         "from": "1.0-1",

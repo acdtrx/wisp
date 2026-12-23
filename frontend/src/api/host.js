@@ -22,7 +22,7 @@ export function performUpgrade() {
   return api('/api/host/updates/upgrade', { method: 'POST' });
 }
 
-/** What the last check found: `{ packages, downloadBytes, checkedAt }`, `checkedAt` null before any check. */
+/** What the last check found: `{ packages, checkedAt }`, `checkedAt` null before any check. */
 export function listUpgradablePackages({ signal } = {}) {
   return api('/api/host/updates/packages', { signal });
 }

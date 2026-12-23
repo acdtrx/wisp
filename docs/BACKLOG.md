@@ -23,12 +23,6 @@ says what an uninstall keeps (`/var/lib/wisp`, the bridge). `wispctl svc uninsta
 removed `wisp.service` alone, is gone (privileged helpers, milestone 2, 2026-11-22).
 **Revisit trigger:** a user asks to remove Wisp from a host.
 
-**The OS update list's download size is always 0.** `wisp-os-update list` reads the size
-from apt's "Need to get … of archives." line, which `apt-get -s dist-upgrade` never
-prints, so `TOTAL` is 0 and `downloadBytes` with it (seen on Ubuntu 26.04 with 213
-packages to upgrade, 2026-11-22, the release before this feature too). **Revisit
-trigger:** the update card shows, or needs, the download size.
-
 **Helper hardening leftover.** `/mnt/wisp` is deploy-writable (0775), so `wisp-mount`'s
 realpath + symlink checks can't fully close a race by the deploy user. It needs the
 deploy user, which is root-equivalent anyway (UPDATES.md § Privilege model). **Revisit

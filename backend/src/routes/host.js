@@ -337,7 +337,7 @@ export default async function hostRoutes(fastify) {
       response: {
         200: {
           type: 'object',
-          required: ['packages', 'downloadBytes', 'checkedAt'],
+          required: ['packages', 'checkedAt'],
           properties: {
             packages: {
               type: 'array',
@@ -351,14 +351,13 @@ export default async function hostRoutes(fastify) {
                 additionalProperties: false,
               },
             },
-            downloadBytes: { type: 'number' },
             checkedAt: { type: ['string', 'null'] },
           },
           additionalProperties: false,
         },
       },
     },
-    handler: async () => getCachedPackages() ?? { packages: [], downloadBytes: 0, checkedAt: null },
+    handler: async () => getCachedPackages() ?? { packages: [], checkedAt: null },
   });
 
   // A job: an upgrade runs as long as it keeps printing (no total bound). A

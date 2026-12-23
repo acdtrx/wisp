@@ -28,14 +28,14 @@ test('a list whose simulated upgrade hits its limit fails, printing no list', ()
   ]);
 });
 
-test('a list answers the packages and the total', () => {
+test('a list answers the packages an upgrade would change, and nothing else', () => {
   const r = bench.run('wisp-os-update', ['list'], {
     standIns: {
       'apt-get': '[ "$1" = -s ] && { echo "Inst bash [5.2-1] (5.2-2 Ubuntu:26.04)"; echo "Inst newpkg (1.0 Ubuntu:26.04)"; }; exit 0',
     },
   });
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout, 'PKG\tbash\t5.2-1\t5.2-2\nPKG\tnewpkg\t\t1.0\nTOTAL 0\n');
+  assert.equal(r.stdout, 'PKG\tbash\t5.2-1\t5.2-2\nPKG\tnewpkg\t\t1.0\n');
 });
 
 test('a held package-manager lock is exit 75', () => {

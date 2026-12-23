@@ -532,7 +532,7 @@ test('GET /api/host/updates/packages with a read token reads the last check and 
   const before = await jobs();
   const res = await app.inject({ method: 'GET', url: '/api/host/updates/packages', headers: bearer(READ_TOKEN) });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), { packages: [], downloadBytes: 0, checkedAt: null });
+  assert.deepEqual(res.json(), { packages: [], checkedAt: null });
   assert.deepEqual(await jobs(), before);
 });
 
