@@ -254,7 +254,7 @@ if (( applied )) && bridge_check; then
   echo "  The original network file stays kept in $KEPT."
   step_done
   # An apply can drop the container DNS stub's address for a while
-  # (docs/specs/CONTAINERS.md, Local DNS), and the backend's start follows the
+  # (docs/specs/CONTAINERS-NETWORK.md, Local DNS), and the backend's start follows the
   # step: the stub is waited for until it holds its settings. Not part of the
   # bridge or its check: the bridge stays whatever the stub does. Outside a
   # section that must finish, so a stop ends the wait after its read in flight.

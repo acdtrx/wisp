@@ -8,7 +8,7 @@
  * queueing: the caller retries once it finishes. A job takes it through the
  * job starter (lib/jobs), for the job's life; an instant command through
  * `withContainerOperationLock`, for the call, in lib/containerOperations.js —
- * no route takes it. The list lives in docs/specs/CONTAINERS.md →
+ * no route takes it. The list lives in docs/specs/CONTAINERS-LIFECYCLE.md →
  * Per-container operation lock.
  *
  * The restart policy and the backend-start autostart pass live inside

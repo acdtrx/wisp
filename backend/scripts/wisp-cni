@@ -4,7 +4,7 @@
 #   wisp-cni del <container> <bridge>
 #
 # A container's port on a host bridge, through the CNI bridge plugin with DHCP
-# addressing (docs/specs/CONTAINERS.md, Networking). The answer is the plugin's
+# addressing (docs/specs/CONTAINERS-NETWORK.md, Networking). The answer is the plugin's
 # CNI result, JSON on stdout (none for a del).
 #
 # Every input is data this helper checks: the container's name, which also

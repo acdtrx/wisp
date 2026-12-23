@@ -1,7 +1,7 @@
 /**
  * An image archive upload (app glue): the upload is received into a staging
  * file, then imported into containerd as a job, which removes the file however
- * it ends (docs/specs/CONTAINERS.md → Image Management, Uploaded images).
+ * it ends (docs/specs/CONTAINERS-IMAGES.md → Image Management, Uploaded images).
  */
 import { unlink } from 'node:fs/promises';
 

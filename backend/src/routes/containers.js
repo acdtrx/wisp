@@ -75,7 +75,7 @@ const iconIdSchema = { type: ['string', 'null'] };
 /** An app's own configuration: its app module validates it (docs/specs/CUSTOM-APPS.md). */
 const appConfigSchema = openOnPurpose({ type: 'object' });
 
-/** A mount entry: the name is a path segment and the semantic rules are the manager's (CONTAINERS.md, Mount entry). */
+/** A mount entry: the name is a path segment and the semantic rules are the manager's (CONTAINERS-CONFIG.md, Mount entry). */
 const mountFields = {
   type: { type: 'string', enum: ['file', 'directory', 'tmpfs'] },
   name: { type: 'string', minLength: 1 },

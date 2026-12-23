@@ -1,7 +1,7 @@
 /**
  * The image a new workload is defined from, made present in the library:
  * the name containerd holds already, used as it is, or the normalized ref,
- * pulled (CONTAINERS.md → Image Management). A container's create and a
+ * pulled (CONTAINERS-IMAGES.md → Image Management). A container's create and a
  * runner's create share it.
  */
 import { containerError } from './containerManagerConnection.js';

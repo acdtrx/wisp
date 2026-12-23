@@ -17,7 +17,7 @@
 # On a device of its own, never on the bridge, whether at runtime or declared
 # with it: there a networkd reconfigure or a DHCP round-trip removes it or
 # leaves the bridge on it alone, and avahi then renames the host
-# (docs/specs/CONTAINERS.md, Local DNS).
+# (docs/specs/CONTAINERS-NETWORK.md, Local DNS).
 #
 # Declared, not made: the dummy device and its address are a netplan definition
 # in a file of Wisp's own (DNS_STUB_NETPLAN_FILE), rendered to

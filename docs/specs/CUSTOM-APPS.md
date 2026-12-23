@@ -20,7 +20,7 @@ App orchestration is a consumer of containerManager, which has zero knowledge of
 |-------|------|---------|-------------|
 | `metadata.app` | string \| omitted | omitted | App registry ID (e.g. `"caddy-reverse-proxy"`). Immutable after create except via eject. |
 | `metadata.appConfig` | object \| omitted | omitted | Structured config for the app. Shape is app-specific. Only present when `metadata.app` is set. Source of truth — env/mounts/files are derived from it. |
-| `pendingRestart` | `{ since }` \| omitted | omitted | Top-level field (see [CONTAINERS.md → Config changes that need a restart](CONTAINERS.md#config-changes-that-need-a-restart)). Set when an `appConfig` change can't be applied via live reload while the container is running, or when generic config changes (mounts, env, network) require a restart. Dropped once the task is seen to have started after `since`. |
+| `pendingRestart` | `{ since }` \| omitted | omitted | Top-level field (see [CONTAINERS-CONFIG.md → Config changes that need a restart](CONTAINERS-CONFIG.md#config-changes-that-need-a-restart)). Set when an `appConfig` change can't be applied via live reload while the container is running, or when generic config changes (mounts, env, network) require a restart. Dropped once the task is seen to have started after `since`. |
 
 ## App Registry
 
@@ -91,7 +91,7 @@ Its own command, under the container's lock (settled 2026-11-20). Eject converts
 An app container's mounts belong to its app module: every save writes the whole `mounts` list and regenerates the file contents from `appConfig`. Two separate rules, both for every caller (settled 2026-10-16):
 
 - **Writes are refused.** `PUT …/content`, `POST …/file`, `POST …/zip`, `POST …/init`, `DELETE …/data`, and row `PATCH` / `DELETE /mounts/:mountName` on a mount of a container whose `metadata.app` resolves to a registered module → `APP_CONFIG_ONLY` (422), as is every `POST /mounts` on such a container: the next app save would drop a hand-added mount and delete its data (settled 2026-11-12). An unregistered `metadata.app` owns no mounts (the UI shows the generic Mounts section for it too).
-- **Reads follow the secret rule.** `GET …/content` is refused (403 `CONTAINER_MOUNT_SECRET`) for a secret file mount — a stored `secret: true`, **or** a name the app module declares secret — and allowed otherwise, so non-secret app files (Caddy's `Caddyfile`, tiny-samba's `config.yaml`, zot's `config.json` without OIDC) are readable. The app's declaration is read from the stored appConfig on every request: app containers carry no stored flag. Container detail and MCP `get_container` mark the same mounts `secret: true` with `isSet` / `sizeBytes` ([CONTAINERS.md § Secret file mounts](CONTAINERS.md#secret-file-mounts)).
+- **Reads follow the secret rule.** `GET …/content` is refused (403 `CONTAINER_MOUNT_SECRET`) for a secret file mount — a stored `secret: true`, **or** a name the app module declares secret — and allowed otherwise, so non-secret app files (Caddy's `Caddyfile`, tiny-samba's `config.yaml`, zot's `config.json` without OIDC) are readable. The app's declaration is read from the stored appConfig on every request: app containers carry no stored flag. Container detail and MCP `get_container` mark the same mounts `secret: true` with `isSet` / `sizeBytes` ([CONTAINERS-CONFIG.md § Secret file mounts](CONTAINERS-CONFIG.md#secret-file-mounts)).
 
 ### Error Codes
 
@@ -237,7 +237,7 @@ The redirect URI to register with the provider is `<externalUrl>/zot/auth/callba
 
 **ID:** `jellyfin`
 **Default image:** `jellyfin/jellyfin:latest` (custom image allowed)
-**Registry flags:** none. It does not run as root: its Local folders are owned by the container's user, and the GPU comes through the container's devices ([CONTAINERS.md](CONTAINERS.md#devices-entry)). No service is seeded: Jellyfin announces itself by its own discovery.
+**Registry flags:** none. It does not run as root: its Local folders are owned by the container's user, and the GPU comes through the container's devices ([CONTAINERS-CONFIG.md](CONTAINERS-CONFIG.md#devices-entry)). No service is seeded: Jellyfin announces itself by its own discovery.
 
 ### appConfig Schema
 

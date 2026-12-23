@@ -5,7 +5,7 @@
 # while it is still probing its host name — the kernel loops its own probe back,
 # and avahi counts it as a rival claim (avahi#117). The conflict comes on the
 # IPv4 probe, which by default also carries the host's AAAA records; with them
-# off IPv4 it does not (docs/specs/CONTAINERS.md, Local DNS). AAAA records are
+# off IPv4 it does not (docs/specs/CONTAINERS-NETWORK.md, Local DNS). AAAA records are
 # still published over IPv6.
 #
 # avahi has no drop-in directory, so the one key is set in place in

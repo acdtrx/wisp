@@ -82,7 +82,7 @@ helpers, milestone 1). **Revisit trigger:** a LAN whose DHCP pool runs short of 
 held by deleted containers.
 
 **Stuck-probe recovery misses removals outside Wisp.** The avahi 0.8 probe-counter leak
-(CONTAINERS.md § Stuck-probe recovery) is recovered only after Wisp's own interface
+(CONTAINERS-NETWORK.md § Stuck-probe recovery) is recovered only after Wisp's own interface
 removals. Observed 2026-10-21: unattended-upgrades (liblzma5) had needrestart restart
 avahi-daemon and systemd-networkd in the same second; `reregisterAll` committed every
 group, networkd re-applied `br0`'s addresses (avahi: "br0.IPv4 no longer relevant", then
@@ -107,7 +107,7 @@ restart. **Revisit trigger:** a workload is seen unpublished after avahi stalled
 
 **avahi `deny-interfaces` for `veth*` / `vnet*`.** Avahi publishes the host name on every
 container veth and VM tap; the forwarder already ignores those link-local answers
-(CONTAINERS.md § Local DNS, settled 2026-10-16), and stopping them at the source means
+(CONTAINERS-NETWORK.md § Local DNS, settled 2026-10-16), and stopping them at the source means
 rewriting `avahi-daemon.conf` in place (no drop-ins). **Revisit trigger:** a non-container
 consumer is hurt by the per-veth records.
 
@@ -483,11 +483,3 @@ finds an `import … from` by a pattern that also matches inside an export list 
 name such as `importImageArchive`, and reports it as a form it cannot read; the image
 archive upload named its function `storeImagesFromArchive` to pass (2026-11-26).
 **Revisit trigger:** another name has to change for the scan.
-
-## Docs and method
-
-**Split CONTAINERS.md by area.** Like API.md and UI.md (split 2026-11-15 and later),
-it is large enough that an agent reading it for a single area loads all of it: about
-137 KB before the docs and rule sweep cut it. Shape: a shared core file plus one file
-per area, content moved unchanged, links fixed across the docs. **Revisit trigger:** the
-next feature that works in that spec, if it is still above about 60 KB.

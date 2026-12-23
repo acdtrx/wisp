@@ -121,7 +121,7 @@ Runs once at backend start and is awaited before the HTTP server listens, so the
 ## Consumers
 
 - **Backup destinations** — `settings.backupMountId` can point at any storage mount; a backup mounts it on demand.
-- **Container directory mounts** — a container's `mounts[].sourceId` can reference a storage mount id, and `mounts[].subPath` a sub-directory of it ([CONTAINERS.md](CONTAINERS.md), Mount entry).
+- **Container directory mounts** — a container's `mounts[].sourceId` can reference a storage mount id, and `mounts[].subPath` a sub-directory of it ([CONTAINERS-CONFIG.md](CONTAINERS-CONFIG.md), Mount entry).
 
 `DELETE /api/host/mounts/:id` refuses with **409** `MOUNT_IN_USE` while a container's mount references the id (the detail lists the container names). When Wisp cannot tell whether the mount is in use (the container list cannot be read), the delete is refused with that read's code and "Cannot tell whether … is in use: <cause>"; the same holds for a bridge, a library file and an OCI image (settled 2026-11-22).
 

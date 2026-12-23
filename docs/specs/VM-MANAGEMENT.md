@@ -159,7 +159,7 @@ A save returns `{ requiresRestart: true }` when the VM is on and the redefined d
 
 ### Restart-required flag
 
-`<wisp:pendingRestart>2026-10-16T10:00:00.000Z</wisp:pendingRestart>` in the VM's `wisp:prefs` (inactive XML) records **when** a change the running QEMU doesn't reflect was saved; absent means no flag. It surfaces as `pendingRestart: { since } | null` on the list and detail payloads (and MCP `get_vm`). Containers carry the same flag (`pendingRestart: { since }` in `container.json`, [CONTAINERS.md](CONTAINERS.md#config-changes-that-need-a-restart)).
+`<wisp:pendingRestart>2026-10-16T10:00:00.000Z</wisp:pendingRestart>` in the VM's `wisp:prefs` (inactive XML) records **when** a change the running QEMU doesn't reflect was saved; absent means no flag. It surfaces as `pendingRestart: { since } | null` on the list and detail payloads (and MCP `get_vm`). Containers carry the same flag (`pendingRestart: { since }` in `container.json`, [CONTAINERS-CONFIG.md](CONTAINERS-CONFIG.md#config-changes-that-need-a-restart)).
 
 **The rule** (settled 2026-10-16): a workload needs a restart iff the flag exists **and** its process has not started since `since`. The start time is the real process's — for a VM the QEMU process, read from libvirt's pidfile and `/proc` (to the whole second, so it errs toward keeping the flag).
 
@@ -251,10 +251,10 @@ Each writer sets or removes only its own children of the existing `wisp:prefs` e
 
 ## Local DNS (mDNS)
 
-**Wisp publishes no `.local` name for a VM** *(settled 2026-11-20)*: a name published from the host fought the guest's own announcement. A VM is a full machine and announces itself: cloud-init installs `avahi-daemon` in a Linux guest by default ([CLOUD-INIT.md](CLOUD-INIT.md)), and Windows and macOS guests announce their own names. Containers keep theirs ([CONTAINERS.md → Local DNS](CONTAINERS.md#local-dns-mdns)).
+**Wisp publishes no `.local` name for a VM** *(settled 2026-11-20)*: a name published from the host fought the guest's own announcement. A VM is a full machine and announces itself: cloud-init installs `avahi-daemon` in a Linux guest by default ([CLOUD-INIT.md](CLOUD-INIT.md)), and Windows and macOS guests announce their own names. Containers keep theirs ([CONTAINERS-NETWORK.md → Local DNS](CONTAINERS-NETWORK.md#local-dns-mdns)).
 
 - A container resolves a VM's name through the DNS forwarder as it resolves any other name on the LAN, through the host's avahi, when the guest announces it.
-- A VM's stop still triggers the stuck-probe recovery that container names rely on, since its tap goes away with it ([CONTAINERS.md → Publishing](CONTAINERS.md#publishing-avahi-daemon-via-dbus), Stuck-probe recovery).
+- A VM's stop still triggers the stuck-probe recovery that container names rely on, since its tap goes away with it ([CONTAINERS-NETWORK.md → Publishing](CONTAINERS-NETWORK.md#publishing-avahi-daemon-via-dbus), Stuck-probe recovery).
 
 ### Guest agent state
 

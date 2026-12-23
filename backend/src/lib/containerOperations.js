@@ -6,7 +6,7 @@
  * instant command through `withContainerOperationLock`, for the call — the
  * mount content commands for as long as they write into the container's
  * directory (the zip upload as a job, from its first byte to the end of its
- * extract). No route takes a lock itself (docs/specs/CONTAINERS.md →
+ * extract). No route takes a lock itself (docs/specs/CONTAINERS-LIFECYCLE.md →
  * Per-container operation lock).
  *
  * The follow-ups outside the container's own record — its section

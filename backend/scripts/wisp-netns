@@ -6,7 +6,7 @@
 #
 # A container's network namespace, named after the container, so it is always
 # one of Wisp's own under /var/run/netns. route-add puts the container DNS
-# stub's address on the container's veth (docs/specs/CONTAINERS.md, Local DNS).
+# stub's address on the container's veth (docs/specs/CONTAINERS-NETWORK.md, Local DNS).
 # shellcheck source=wisp-helper-lib.sh
 source "${BASH_SOURCE[0]%/*}/wisp-helper-lib.sh"
 

@@ -10,7 +10,7 @@ Registered at boot, without waiting for it (a hung avahi never delays the listen
 |----------|-------|
 | Service type | `_wisp._tcp` |
 | Instance name | Short host name (up to the first dot) — LAN-unique by mDNS convention. **Not** `serverName`, which defaults to "My Server" everywhere and would collide. |
-| SRV target / port | `<hostname>.local` (A record published by avahi-daemon itself) : `WISP_PORT`. Containers on this host resolve the host's name through the DNS forwarder's host fast path (avahi's current name, answered from the containers' bridge addresses), not via avahi — see [CONTAINERS.md → Host's own name](CONTAINERS.md#resolution-in-process-dns-forwarder-on-1692545353). |
+| SRV target / port | `<hostname>.local` (A record published by avahi-daemon itself) : `WISP_PORT`. Containers on this host resolve the host's name through the DNS forwarder's host fast path (avahi's current name, answered from the containers' bridge addresses), not via avahi — see [CONTAINERS-NETWORK.md → Host's own name](CONTAINERS-NETWORK.md#resolution-in-process-dns-forwarder-on-1692545353). |
 | TXT `url` | `advertisedUrl` setting if set, else `http://<hostname>.local:<port>`. Authoritative for navigation — behind a reverse proxy the SRV host/port are not reachable by browsers. |
 | TXT `name` | `serverName` (display name shown in peers' dropdowns) |
 | TXT `version` | Wisp version |
@@ -21,7 +21,7 @@ Re-announcing is a goodbye + announce on the wire, so peers see the service leav
 
 - A service seen on several interfaces or protocols is one peer, gone only when its last sighting is.
 - **A peer is resolved persistently, not once**, so a peer changing its advertised URL / name / version propagates live. A one-shot resolve would freeze the first TXT forever: a same-name re-registration updates records in place, and remote browsers see no remove and no new.
-- Avahi restart, or a system bus that failed and was reopened ([CONTAINERS.md](CONTAINERS.md), Avahi restart recovery): announcements are re-registered, browsing starts over, and the peer list is dropped and re-learned.
+- Avahi restart, or a system bus that failed and was reopened ([CONTAINERS-NETWORK.md](CONTAINERS-NETWORK.md), Avahi restart recovery): announcements are re-registered, browsing starts over, and the peer list is dropped and re-learned.
 
 ## Self-filtering and peer-URL safety
 
@@ -50,6 +50,6 @@ Both live in `wisp-config.json` ([CONFIGURATION.md](CONFIGURATION.md)) and are e
 
 ## Limitations
 
-- **Instance-name collisions are not handled.** Two hosts with the same short hostname → the second announcement never establishes; the collision is logged, and nothing is renamed. A group avahi leaves stuck probing after a Wisp-initiated interface removal is re-published — see [CONTAINERS.md → Stuck-probe recovery](CONTAINERS.md#publishing-avahi-daemon-via-dbus).
+- **Instance-name collisions are not handled.** Two hosts with the same short hostname → the second announcement never establishes; the collision is logged, and nothing is renamed. A group avahi leaves stuck probing after a Wisp-initiated interface removal is re-published — see [CONTAINERS-NETWORK.md → Stuck-probe recovery](CONTAINERS-NETWORK.md#publishing-avahi-daemon-via-dbus).
 - **macOS dev:** darwin stubs — no announcement, no peers, no chevron.
 - **TXT contents are public to the LAN** (server name, URL, version) — inherent to mDNS.

@@ -101,7 +101,7 @@ What it does, each a `step` of its progress:
 ## Delivery
 
 An app that uses the certificate gets the chain and the key as file mounts, the key a
-[secret file mount](CONTAINERS.md#secret-file-mounts). Delivery is that app's config
+[secret file mount](CONTAINERS-CONFIG.md#secret-file-mounts). Delivery is that app's config
 save ([CUSTOM-APPS.md → Live Reload](CUSTOM-APPS.md#live-reload)), run by Wisp:
 
 - **When:** at the end of every job that got a certificate, when the setting is removed,
@@ -114,7 +114,7 @@ save ([CUSTOM-APPS.md → Live Reload](CUSTOM-APPS.md#live-reload)), run by Wisp
 - **A delivery that fails is not the job's failure.** The job is done once the
   certificate is stored; a container whose save then fails is logged, and the next check
   delivers to it again, since its files still differ.
-- **A container whose [operation lock](CONTAINERS.md#per-container-operation-lock) is
+- **A container whose [operation lock](CONTAINERS-LIFECYCLE.md#per-container-operation-lock) is
   held** (a backup running, say) is skipped, and the next check, within the hour,
   delivers to it. A renewed certificate loses nothing by that: the one the container
   still serves is valid for a third of its lifetime more.

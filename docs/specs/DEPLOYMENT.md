@@ -126,7 +126,7 @@ Afterwards the host has:
 - What the device needs is decided from what the host holds, never from what the run wrote, so a run cut short is finished by the next (settled 2026-11-20).
 - The former declaration, systemd-networkd's own `10-wisp-dns0.netdev` and `.network`, is taken back by the same step.
 
-Why the stub is declared so, on a device of its own: [CONTAINERS.md → Local DNS](CONTAINERS.md#local-dns-mdns).
+Why the stub is declared so, on a device of its own: [CONTAINERS-NETWORK.md → Local DNS](CONTAINERS-NETWORK.md#local-dns-mdns).
 
 ## The bridge
 
@@ -182,7 +182,7 @@ A failed apply or check undoes the bridge, and so does a stop.
 
 **The container DNS stub is waited for after the check** (settled 2026-11-20: the stub is no part of the bridge's check).
 
-- From the check that passed, the step waits up to 30 s for the stub to hold its address, which an apply can drop for a while ([CONTAINERS.md → Local DNS](CONTAINERS.md#local-dns-mdns)), as the backend's start follows the step.
+- From the check that passed, the step waits up to 30 s for the stub to hold its address, which an apply can drop for a while ([CONTAINERS-NETWORK.md → Local DNS](CONTAINERS-NETWORK.md#local-dns-mdns)), as the backend's start follows the step.
 - When it does not, the step fails saying that the bridge is in place and kept and what brings the stub back (`networkctl reconfigure wisp-dns0`), and undoes nothing.
 
 **A step that died** (a power cut, a kill) is not recovered (settled 2026-11-20). The next run plans from the host as it finds it: an uplink that is a bridge is used, one that is not gets its bridge. Two states between them are refused (`NETPLAN_NOT_APPLIED`), as setup applies nothing it did not check; its row says what brings each back:

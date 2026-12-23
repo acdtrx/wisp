@@ -115,7 +115,7 @@ page. The service worker keeps the app shell so a launch always boots React.
 ├── containers/
 │   └── <name>/
 │       ├── container.json        # Container config (source of truth)
-│       ├── files/                # Per-mount backing paths (see specs/CONTAINERS.md)
+│       ├── files/                # Per-mount backing paths (see specs/CONTAINERS-CONFIG.md)
 │       └── runs/                 # Per-run log file + sidecar metadata
 │           ├── <runId>.log       # stdout/stderr for one task run
 │           └── <runId>.json      # run metadata (startedAt, endedAt, exitCode, imageDigest)

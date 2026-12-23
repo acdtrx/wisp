@@ -17,8 +17,8 @@ the runner keeps. Nothing is reserved between runs.
   stay for a while after it ends ([Retention](#retention)); whoever needs them longer
   fetches them.
 - **A run is a container's process.** What it runs with is what a container runs with
-  ([CONTAINERS.md → OCI Runtime Spec](CONTAINERS.md#oci-runtime-spec), Networking, the
-  resolver), except where this spec says otherwise.
+  ([CONTAINERS.md → OCI Runtime Spec](CONTAINERS.md#oci-runtime-spec),
+  [Networking](CONTAINERS-NETWORK.md#networking), the resolver), except where this spec says otherwise.
 - **A run has one user.** Its process runs as the Wisp deploy user, never as root, and
   cannot become another user: a setuid program or `sudo` in the image has no effect.
 
@@ -30,7 +30,7 @@ and `runner.json` in it is the runner's record:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `name` | string | (required) | The runner's name, by the [name rules](CONTAINERS.md#name-validation) of a container and at most 40 characters, so that a run's name on the LAN fits a DNS name. A runner is not renamed |
-| `image` | string | (required) | OCI image reference, stored and resolved as a container's ([CONTAINERS.md → Image Management](CONTAINERS.md#image-management)) |
+| `image` | string | (required) | OCI image reference, stored and resolved as a container's ([CONTAINERS-IMAGES.md → Image Management](CONTAINERS-IMAGES.md#image-management)) |
 | `command` | string[] \| null | null | The process argv; `null` runs the image's own |
 | `env` | object | `{}` | Environment variables of every run, in a container's shape, secret values write-only |
 | `cpuLimit` | number \| null | null | CPU limit of one run, in cores |
