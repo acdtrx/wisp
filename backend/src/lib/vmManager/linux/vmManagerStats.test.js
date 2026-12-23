@@ -44,10 +44,6 @@ mock.module(url('./vmManagerConnection.js'), {
     vmError,
     unwrapVariant: (v) => v,
     unwrapDict: (v) => v,
-    resolveDomain: async (name) => {
-      if (!vms.has(name)) throw vmError('VM_NOT_FOUND', `VM "${name}" not found`);
-      return `/org/libvirt/domain/${name}`;
-    },
     getDomainXML: async () => '',
     getDomainObjAndIface: async (path) => {
       const name = path.split('/').pop();
@@ -63,6 +59,10 @@ mock.module(url('./vmManagerList.js'), {
     getVMConfig: async (name) => {
       if (!vms.has(name)) throw vmError('VM_NOT_FOUND', `VM "${name}" not found`);
       return { _hostdevs: [], ...vms.get(name).config };
+    },
+    resolveVM: async (name) => {
+      if (!vms.has(name)) throw vmError('VM_NOT_FOUND', `VM "${name}" not found`);
+      return `/org/libvirt/domain/${name}`;
     },
     subscribeVMListChange: () => () => {},
     getCachedStaleBinary: () => false,

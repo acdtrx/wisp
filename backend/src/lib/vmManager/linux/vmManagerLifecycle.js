@@ -4,14 +4,13 @@
  */
 import {
   connectionState,
-  resolveDomain,
   getDomainState,
   getDomainObjAndIface,
   vmError,
   subscribeDomainStopped,
 } from './vmManagerConnection.js';
 import { isShutOff, VIR_DOMAIN_STATE_RUNNING, VIR_DOMAIN_STATE_PAUSED } from './libvirtConstants.js';
-import { getCachedVMName } from './vmManagerList.js';
+import { getCachedVMName, resolveVM } from './vmManagerList.js';
 import { createEmitter } from '../../base/index.js';
 
 const vmStopped = createEmitter('[vmManager] vm-stopped', () => connectionState.logger);
@@ -26,7 +25,7 @@ const vmStopped = createEmitter('[vmManager] vm-stopped', () => connectionState.
 export const subscribeVMStopped = vmStopped.subscribe;
 
 // Named from the list, not read from libvirt: the domain may already be gone
-// (a transient one, or a running VM's delete undefining it right after).
+// (a running VM's delete undefines it right after).
 function announceVMStopped(domainPath) {
   vmStopped.emit(getCachedVMName(domainPath));
 }
@@ -44,7 +43,7 @@ subscribeDomainStopped(announceVMStopped);
  * @param {'start' | 'running' | 'stop' | 'exists'} what
  */
 export async function assertVMState(name, what) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   if (what === 'exists') return;
   const state = await getDomainState(path);
   if (what === 'start' && state.code === VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_ALREADY_RUNNING', `VM "${name}" is already running`);
@@ -53,7 +52,7 @@ export async function assertVMState(name, what) {
 }
 
 export async function startVM(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   if (state.code === VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_ALREADY_RUNNING', `VM "${name}" is already running`);
 
@@ -68,7 +67,7 @@ export async function startVM(name) {
 
 /** Ask the guest to shut down (ACPI); answers once libvirt has sent the request. */
 export async function stopVM(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   if (state.code !== VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_NOT_RUNNING', `VM "${name}" is not running`);
 
@@ -81,7 +80,7 @@ export async function stopVM(name) {
 }
 
 export async function forceStopVM(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   if (isShutOff(state.code)) throw vmError('VM_NOT_RUNNING', `VM "${name}" is not running`);
 
@@ -96,7 +95,7 @@ export async function forceStopVM(name) {
 }
 
 export async function rebootVM(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   if (state.code !== VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_NOT_RUNNING', `VM "${name}" is not running`);
 
@@ -109,7 +108,7 @@ export async function rebootVM(name) {
 }
 
 export async function suspendVM(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   if (state.code !== VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_NOT_RUNNING', `VM "${name}" must be running to suspend`);
 
@@ -122,7 +121,7 @@ export async function suspendVM(name) {
 }
 
 export async function resumeVM(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   if (state.code !== VIR_DOMAIN_STATE_PAUSED) throw vmError('VM_NOT_PAUSED', `VM "${name}" is not paused`);
 

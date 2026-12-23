@@ -3,7 +3,7 @@
  * define it back (docs/specs/VM-MANAGEMENT.md). Every read-change-define in
  * vmManager goes through redefineVM; create and restore define a new domain.
  */
-import { connectionState, getDomainObjAndIface, getDomainXML, unwrapVariant, vmError } from './vmManagerConnection.js';
+import { connectionState, getDomainXML, hasSavedDefinition, vmError } from './vmManagerConnection.js';
 import { parseDomainRaw, buildXml, domainNameFromParsed } from './vmManagerXml.js';
 
 /**
@@ -30,40 +30,30 @@ function inWriteQueue(domPath, write) {
  * password set outside Wisp is written back), call `change(dom, { xml,
  * parsed })` on the parsed `<domain>` (`xml` the definition as read), and
  * define the result — unless `change` returns `false` (nothing to write).
- * `change` may throw before anything is written. A transient domain is never
- * defined (a define would make it persistent): a change it would need is
- * refused with VM_TRANSIENT, or, with `skipTransient`, resolves as not
- * defined. A failed define throws `defineError(err)`, LIBVIRT_ERROR by
- * default. Resolves whether it defined.
+ * `change` may throw before anything is written. A VM undefined since the
+ * caller looked it up (`virsh undefine`, on a running VM too) is VM_NOT_FOUND:
+ * a define would bring it back. A failed define throws `defineError(err)`,
+ * LIBVIRT_ERROR by default. Resolves whether it defined.
  * @param {string} domPath
  * @param {(dom: object, read: { xml: string, parsed: object }) => (boolean | void | Promise<boolean | void>)} change
- * @param {{ defineError?: (err: Error) => Error, skipTransient?: boolean }} [opts]
+ * @param {{ defineError?: (err: Error) => Error }} [opts]
  */
-export function redefineVM(domPath, change, { defineError, skipTransient = false } = {}) {
+export function redefineVM(domPath, change, { defineError } = {}) {
   return inWriteQueue(domPath, async () => {
-    const { props } = await getDomainObjAndIface(domPath);
-    let persistent;
-    try {
-      persistent = !!unwrapVariant(await props.Get('org.libvirt.Domain', 'Persistent'));
-    } catch (err) {
-      throw vmError('LIBVIRT_ERROR', 'Failed to read whether the VM is persistent', err.message);
-    }
     const xml = await getDomainXML(domPath, { inactive: true, secure: true });
     const parsed = parseDomainRaw(xml);
     const dom = parsed?.domain;
     if (!dom) throw vmError('PARSE_ERROR', 'Failed to parse domain XML');
     const name = domainNameFromParsed(dom);
     if ((await change(dom, { xml, parsed })) === false) return false;
-    if (!persistent) {
-      if (skipTransient) return false;
-      throw vmError('VM_TRANSIENT', `VM "${name}" is transient (not defined in libvirt): Wisp does not change its definition`);
-    }
     let outXml;
     try {
       outXml = buildXml(parsed);
     } catch (err) {
       throw vmError('CONFIG_ERROR', 'Failed to build domain XML', err.message);
     }
+    // Asked last, right before the define, to leave the undefine the least room.
+    if (!(await hasSavedDefinition(domPath))) throw vmError('VM_NOT_FOUND', `VM "${name}" is no longer defined`);
     try {
       await connectionState.connectIface.DomainDefineXML(outXml);
     } catch (err) {

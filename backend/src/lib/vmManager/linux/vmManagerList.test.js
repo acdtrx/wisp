@@ -43,7 +43,8 @@ mock.module(url('./vmManagerConnection.js'), {
     connectionState,
     vmError,
     unwrapVariant: (v) => v,
-    resolveDomain: async () => { throw vmError('VM_NOT_FOUND', 'not found'); },
+    lookupDomain: async () => null,
+    hasSavedDefinition: async () => true,
     getDomainXML: async () => '',
     isDomainNotFound: (err) => (err?.message || '').includes('Domain not found'),
     getDomainObjAndIface: async (path) => ({

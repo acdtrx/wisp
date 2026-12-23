@@ -1,8 +1,9 @@
 /**
  * USB passthrough: list attached, attach, detach.
  */
-import { connectionState, resolveDomain, getDomainState, getDomainXML, getDomainObjAndIface, vmError } from './vmManagerConnection.js';
+import { connectionState, getDomainState, getDomainXML, getDomainObjAndIface, vmError } from './vmManagerConnection.js';
 import { parseVMFromXML, buildXml } from './vmManagerXml.js';
+import { resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
 import { usbHostdevElement } from './vmManagerDevices.js';
 import { isShutOff } from './libvirtConstants.js';
@@ -16,7 +17,7 @@ function hostdevList(dom) {
 }
 
 export async function getVMUSBDevices(name) {
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const xml = await getDomainXML(domPath);
   const config = parseVMFromXML(xml);
   if (!config) return [];
@@ -33,7 +34,7 @@ export async function getVMUSBDevices(name) {
 export async function attachUSBDevice(name, vendorId, productId) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
 
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
 
@@ -59,7 +60,7 @@ export async function attachUSBDevice(name, vendorId, productId) {
 export async function detachUSBDevice(name, vendorId, productId) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
 
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
 

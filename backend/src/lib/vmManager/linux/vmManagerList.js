@@ -6,7 +6,8 @@ import { getDiskInfo } from '../../storage/index.js';
 import {
   connectionState,
   getDomainObjAndIface,
-  resolveDomain,
+  lookupDomain,
+  hasSavedDefinition,
   unwrapVariant,
   vmError,
   subscribeDomainChange,
@@ -19,7 +20,7 @@ import { isWispError, wrapVmError } from '../vmManagerShared.js';
 import { parseVMFromXML } from './vmManagerXml.js';
 import { isVMBinaryStale, getQemuStartTimeMs } from './vmManagerProc.js';
 import { pendingRestartInForce } from './vmManagerPendingRestartRule.js';
-import { STATE_NAMES, isShutOff } from './libvirtConstants.js';
+import { STATE_NAMES, VIR_CONNECT_LIST_DOMAINS_PERSISTENT, isShutOff } from './libvirtConstants.js';
 import { createEmitter } from '../../base/index.js';
 
 /* ── VM list cache (event-driven) ──────────────────────────────────── */
@@ -34,9 +35,10 @@ let refreshQueued = false;
 const listChange = createEmitter('[vmManager] vm-list-change', () => connectionState.logger);
 
 /**
- * Read every domain's summary from libvirt: the whole list, or it throws —
- * NO_CONNECTION without a connection, LIBVIRT_ERROR with libvirt's own text
- * when a call fails. A domain gone between ListDomains and its read is left out.
+ * Read every VM's summary from libvirt (a transient domain is not one): the
+ * whole list, or it throws — NO_CONNECTION without a connection, LIBVIRT_ERROR
+ * with libvirt's own text when a call fails. A domain gone between ListDomains
+ * and its read is left out.
  */
 async function fetchVMListFromLibvirt() {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
@@ -49,7 +51,7 @@ async function fetchVMListFromLibvirt() {
 }
 
 async function readEveryDomain() {
-  const paths = await connectionState.connectIface.ListDomains(3);
+  const paths = await connectionState.connectIface.ListDomains(VIR_CONNECT_LIST_DOMAINS_PERSISTENT);
   const list = await Promise.all(paths.map(async (p) => {
     try {
       return await readDomainSummary(p);
@@ -224,7 +226,7 @@ export function getCachedStateCode(name) {
 /**
  * Read the libvirt-dbus domain path for a VM from the cached list. Returns undefined
  * if the cache is not populated or the VM is not found — callers should fall back to
- * `resolveDomain(name)` (one `DomainLookupByName` round-trip) on cache miss. The path
+ * `resolveVM(name)` (one `DomainLookupByName` round-trip) on cache miss. The path
  * is captured from `ListDomains` during cache population and is stable for the lifetime
  * of the domain definition (libvirt keys paths by UUID).
  */
@@ -242,6 +244,18 @@ export function getCachedDomainPath(name) {
 export function getCachedVMName(domainPath) {
   if (!vmListCache) return null;
   return vmListCache.find((v) => v.domainPath === domainPath)?.name ?? null;
+}
+
+/**
+ * The libvirt-dbus path of the VM named `name`; VM_NOT_FOUND when libvirt has
+ * no such domain, or a transient one, which is not Wisp's. Whether it has a
+ * saved definition is asked only of a domain the cached list does not hold.
+ */
+export async function resolveVM(name) {
+  const path = await lookupDomain(name);
+  const isVM = path !== null && (getCachedVMName(path) !== null || await hasSavedDefinition(path));
+  if (!isVM) throw vmError('VM_NOT_FOUND', `VM "${name}" not found`);
+  return path;
 }
 
 /* ── Public API ─────────────────────────────────────────────────────── */
@@ -327,7 +341,7 @@ export async function findVMsUsingImage(absPath) {
 }
 
 export async function getVMConfig(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const { iface, props } = await getDomainObjAndIface(path);
 
   // Read inactive XML: DomainDefineXML writes here, so this is what reflects saved config on running VMs.

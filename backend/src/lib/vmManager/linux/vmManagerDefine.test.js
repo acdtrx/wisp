@@ -13,13 +13,13 @@ import { isShutOff } from './libvirtConstants.js';
 const PATH = '/org/libvirt/QEMU/domain/_1';
 
 /** The stand-in domain: its definition (what the last define wrote), the defines and reads made. */
-const libvirt = { xml: '', defined: [], xmlFlags: [], persistent: true, failDefine: false };
+const libvirt = { xml: '', defined: [], xmlFlags: [], saved: true, failDefine: false };
 
 beforeEach(() => {
   libvirt.xml = '<domain type="kvm"><name>mi-q</name><vcpu>1</vcpu><devices><graphics type="vnc" passwd="s3cret"/></devices></domain>';
   libvirt.defined = [];
   libvirt.xmlFlags = [];
-  libvirt.persistent = true;
+  libvirt.saved = true;
   libvirt.failDefine = false;
   connectionState.domainProxyCache.clear();
   connectionState.connectIface = {
@@ -35,7 +35,7 @@ beforeEach(() => {
     iface: { GetXMLDesc: async (flags) => { libvirt.xmlFlags.push(flags); return libvirt.xml; } },
     props: {
       Get: async (_iface, prop) => {
-        if (prop === 'Persistent') return libvirt.persistent;
+        if (prop === 'Persistent') return libvirt.saved;
         return null;
       },
     },
@@ -57,11 +57,9 @@ test('a change that returns false defines nothing', async () => {
   assert.deepEqual(libvirt.defined, []);
 });
 
-test('a transient domain: a change it would need is refused, or skipped when asked; no change is no error', async () => {
-  libvirt.persistent = false;
-  await assert.rejects(redefineVM(PATH, (dom) => { dom.vcpu = 2; }), (err) => err.code === 'VM_TRANSIENT' && /mi-q/.test(err.message));
-  assert.equal(await redefineVM(PATH, (dom) => { dom.vcpu = 2; }, { skipTransient: true }), false);
-  assert.equal(await redefineVM(PATH, () => false), false);
+test('a VM undefined while it runs, after the caller looked it up, is not defined again', async () => {
+  const change = (dom) => { dom.vcpu = 2; libvirt.saved = false; };
+  await assert.rejects(redefineVM(PATH, change), (err) => err.code === 'VM_NOT_FOUND' && /mi-q/.test(err.message));
   assert.deepEqual(libvirt.defined, []);
 });
 

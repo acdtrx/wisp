@@ -7,7 +7,8 @@ import { promisify } from 'node:util';
 import { open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { resolveDomain, getDomainState, getDomainXML, vmError } from './vmManagerConnection.js';
+import { getDomainState, getDomainXML, vmError } from './vmManagerConnection.js';
+import { resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
 import { blockDiskElement, ensureScsiController } from './vmManagerDevices.js';
 import { parseDomainRaw, parseVMFromXML } from './vmManagerXml.js';
@@ -44,7 +45,7 @@ async function assertDiskAttachTarget(name, slot) {
   if (!DISK_SLOT_ENUM.includes(slot)) {
     throw vmError('INVALID_REQUEST', `Invalid disk slot: ${slot} (expected ${DISK_SLOT_ENUM.join(' or ')})`);
   }
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   if (!isShutOff(state.code)) {
     throw vmError('VM_MUST_BE_OFFLINE', `VM "${name}" must be stopped to attach disks`);
@@ -119,7 +120,7 @@ export async function createAndAttachDisk(name, slot, sizeGB, bus = 'virtio') {
 }
 
 export async function detachDisk(name, slot) {
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   if (!isShutOff(state.code)) {
     throw vmError('VM_MUST_BE_OFFLINE', `VM "${name}" must be stopped to detach disks`);
@@ -138,7 +139,7 @@ export async function detachDisk(name, slot) {
 }
 
 export async function resizeDiskBySlot(name, slot, sizeGB) {
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   if (!isShutOff(state.code)) {
     throw vmError('VM_MUST_BE_OFFLINE', `VM "${name}" must be stopped to resize disks`);

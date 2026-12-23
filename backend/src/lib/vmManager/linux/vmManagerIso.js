@@ -3,7 +3,6 @@
  * XML handled via fast-xml-parser (parse/build), not regex.
  */
 import {
-  resolveDomain,
   getDomainState,
   getDomainXML,
   getDomainObjAndIface,
@@ -11,7 +10,7 @@ import {
 } from './vmManagerConnection.js';
 import { extractDiskSnippet } from './vmManagerDisk.js';
 import { buildDiskXml, setWispPendingRestart } from './vmManagerXml.js';
-import { refreshVMListCache } from './vmManagerList.js';
+import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
 import { cdromElement } from './vmManagerDevices.js';
 import { isShutOff } from './libvirtConstants.js';
@@ -30,7 +29,7 @@ import { isShutOff } from './libvirtConstants.js';
  */
 export async function attachISO(name, slot, isoPath, opts = {}) {
   const { createIfMissing = false } = opts;
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   const { iface } = await getDomainObjAndIface(domPath);
   const isOn = !isShutOff(state.code);
@@ -87,7 +86,7 @@ export async function attachISO(name, slot, isoPath, opts = {}) {
  */
 export async function ejectISO(name, slot, opts = {}) {
   const { removeSlot = false } = opts;
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   const { iface } = await getDomainObjAndIface(domPath);
   const isOn = !isShutOff(state.code);

@@ -366,28 +366,39 @@ export async function getDomainObjAndIface(path) {
   return entry;
 }
 
-export async function resolveDomain(name) {
+/**
+ * The path of the domain named `name`, or null on libvirt's own "no such
+ * domain"; a lookup that fails otherwise throws, never reads as "free". Any
+ * domain, a transient one included: a VM is looked up with resolveVM
+ * (vmManagerList.js).
+ */
+export async function lookupDomain(name) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
   try {
-    const path = await connectionState.connectIface.DomainLookupByName(name);
-    return unwrapVariant(path);
+    return unwrapVariant(await connectionState.connectIface.DomainLookupByName(name));
   } catch (err) {
-    if (isDomainNotFound(err)) throw vmError('VM_NOT_FOUND', `VM "${name}" not found`, err.message);
+    if (isDomainNotFound(err)) return null;
     throw vmError('LIBVIRT_ERROR', `Failed to look up VM "${name}"`, err.message);
   }
 }
 
-/**
- * Whether libvirt has a domain named `name`: false only on libvirt's own "no
- * such domain"; a lookup that fails otherwise throws, never reads as "free".
- */
+/** Whether `name` is taken in libvirt, by a VM or by a transient domain. */
 export async function domainExists(name) {
+  return (await lookupDomain(name)) !== null;
+}
+
+/**
+ * Whether the domain at `path` has a saved definition, which makes it a VM of
+ * Wisp's. False for a transient one (started with `virsh create`, or undefined
+ * while it runs) and for one that is gone.
+ */
+export async function hasSavedDefinition(path) {
+  const { props } = await getDomainObjAndIface(path);
   try {
-    await resolveDomain(name);
-    return true;
+    return !!unwrapVariant(await props.Get('org.libvirt.Domain', 'Persistent'));
   } catch (err) {
-    if (err.code === 'VM_NOT_FOUND') return false;
-    throw err;
+    if (isDomainNotFound(err)) return false;
+    throw vmError('LIBVIRT_ERROR', 'Failed to read whether the VM has a saved definition', err.message);
   }
 }
 

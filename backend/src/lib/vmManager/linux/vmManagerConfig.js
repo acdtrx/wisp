@@ -9,7 +9,7 @@ import dbus from 'dbus-next';
 import { validateVMName } from './vmManagerValidation.js';
 import { getVMBasePath } from './vmManagerPaths.js';
 import {
-  connectionState, resolveDomain, domainExists, getDomainState, getDomainXML, getDomainObjAndIface, vmError,
+  connectionState, domainExists, getDomainState, getDomainXML, getDomainObjAndIface, vmError,
 } from './vmManagerConnection.js';
 import { wrapVmError } from '../vmManagerShared.js';
 import {
@@ -18,7 +18,7 @@ import {
 } from './vmManagerXml.js';
 import { getWindowsFeatures, getWindowsClock, getLinuxFeatures, cpuModeAttributes, createOwnVMDir } from './vmManagerCreate.js';
 import { moveVmDirectory, rewriteDomainPaths } from './vmManagerRename.js';
-import { refreshVMListCache } from './vmManagerList.js';
+import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
 import { isShutOff } from './libvirtConstants.js';
 import {
@@ -28,7 +28,7 @@ import {
 
 export async function renameVM(name, newName) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   if (newName === name) return { name };
   const state = await getDomainState(domPath);
   if (!isShutOff(state.code)) throw vmError('VM_MUST_BE_OFFLINE', `Stop VM "${name}" before renaming`);
@@ -103,7 +103,7 @@ export async function renameVM(name, newName) {
 export async function updateVMConfig(name, changes) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
   const patch = changes && typeof changes === 'object' ? changes : {};
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
   let requiresRestart = false;
@@ -233,14 +233,12 @@ function applyConfigChanges(dom, current, patch) {
  * Remove one Wisp pref (`wisp:<key>`) from the VM's saved definition, leaving
  * the rest of the XML as libvirt returned it: for a state migration retiring
  * a pref. Metadata only, so a running VM needs no restart. Defines only when
- * the pref is there, and never a transient domain (it stays as it is, not
- * changed). Returns `{ changed }`.
+ * the pref is there. Returns `{ changed }`.
  */
 export async function removeVMPref(name, key) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const changed = await redefineVM(domPath, (dom) => removeWispPref(dom, key), {
-    skipTransient: true,
     defineError: (err) => vmError('LIBVIRT_ERROR', `Failed to remove the ${key} pref of VM "${name}"`, err.message),
   });
   return { changed };
@@ -251,26 +249,22 @@ export async function removeVMPref(name, key) {
  * (`profileFromDefinition`), leaving the rest of the XML as libvirt returned it (read
  * with the secure flag, so a graphics password set outside Wisp survives): for a state
  * migration. Metadata only, so a running VM needs no restart. Defines only when the VM
- * has no profile, and never a transient domain, which a define would make persistent:
- * that one stays without a profile, not changed. Returns `{ changed, profile }`, the
- * profile stored or given, null for a transient domain left without one.
+ * has no profile. Returns `{ changed, profile }`, the profile stored or given.
  */
 export async function setMissingVMProfile(name) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
-  const domPath = await resolveDomain(name);
-  let stored = null;
-  let given = null;
+  const domPath = await resolveVM(name);
+  let profile;
   const changed = await redefineVM(domPath, (dom) => {
-    stored = getWispProfile(dom);
-    if (stored) return false;
-    given = profileFromDefinition(dom);
-    setWispProfile(dom, given);
+    profile = getWispProfile(dom);
+    if (profile) return false;
+    profile = profileFromDefinition(dom);
+    setWispProfile(dom, profile);
     return true;
   }, {
-    skipTransient: true,
     defineError: (err) => vmError('LIBVIRT_ERROR', `Failed to set the profile of VM "${name}"`, err.message),
   });
-  return { changed, profile: changed ? given : stored };
+  return { changed, profile };
 }
 
 /**
@@ -304,7 +298,7 @@ function graphicsListenRefs(dom) {
  */
 export async function getGraphicsListen(name) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   const parsed = parseDomainRaw(await getDomainXML(domPath, { inactive: true }));
   if (!parsed.domain) throw vmError('PARSE_ERROR', 'Failed to parse domain XML');
   return graphicsListenRefs(parsed.domain).map(({ graphics, address }) => ({ graphics, address }));
@@ -313,15 +307,14 @@ export async function getGraphicsListen(name) {
 /**
  * Point every listen address of the VM's saved graphics definition (see
  * getGraphicsListen) at `address`, leaving the rest of the XML as libvirt
- * returned it. Defines only when something differs, and never a transient
- * domain (left as it is, not changed). A running VM keeps its current
- * listener until its next start — the caller knows whether that needs
+ * returned it. Defines only when something differs. A running VM keeps its
+ * current listener until its next start — the caller knows whether that needs
  * flagging. Returns `{ changed, previous }` (the distinct addresses replaced).
  */
 export async function setGraphicsListen(name, address) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
   if (typeof address !== 'string' || !address) throw vmError('CONFIG_ERROR', 'Listen address must be a non-empty string');
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   let previous = [];
   const changed = await redefineVM(domPath, (dom) => {
     const stale = graphicsListenRefs(dom).filter((r) => r.address !== address);
@@ -330,8 +323,7 @@ export async function setGraphicsListen(name, address) {
     for (const r of stale) r.set(address);
     return true;
   }, {
-    skipTransient: true,
     defineError: (err) => vmError('LIBVIRT_ERROR', `Failed to update the graphics listen address of VM "${name}"`, err.message),
   });
-  return { changed, previous: changed ? previous : [] };
+  return { changed, previous };
 }

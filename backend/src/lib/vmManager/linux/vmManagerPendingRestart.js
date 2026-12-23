@@ -8,9 +8,9 @@
  */
 import {
   connectionState,
-  resolveDomain,
   getDomainXML,
   getDomainState,
+  hasSavedDefinition,
   vmError,
   subscribeDomainStarted,
   subscribeConnected,
@@ -21,11 +21,11 @@ import {
   setWispPendingRestart,
   domainNameFromParsed,
 } from './vmManagerXml.js';
-import { refreshVMListCache } from './vmManagerList.js';
+import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
 import { announceVMChange } from './vmManagerChange.js';
 import { getQemuStartTimeMs } from './vmManagerProc.js';
-import { isShutOff } from './libvirtConstants.js';
+import { VIR_CONNECT_LIST_DOMAINS_PERSISTENT, isShutOff } from './libvirtConstants.js';
 import { pendingRestartInForce } from './vmManagerPendingRestartRule.js';
 
 /**
@@ -52,7 +52,7 @@ async function writePendingRestart(domPath, since, { expectSince } = {}) {
  */
 export async function setVMPendingRestart(name, value) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
-  const domPath = await resolveDomain(name);
+  const domPath = await resolveVM(name);
   try {
     const changed = await writePendingRestart(domPath, value === true ? new Date().toISOString() : null);
     if (changed) refreshVMListCache();
@@ -84,7 +84,8 @@ async function clearOutgrownRestartFlag(domPath) {
 }
 
 /**
- * Clear outgrown restart flags: of one domain (`domPath`), or of every domain.
+ * Clear outgrown restart flags: of one domain (`domPath`), or of every VM. A
+ * transient domain is not one: its start is passed over.
  * Triggered by a STARTED DomainEvent and by each (re)connect — the connect
  * pass catches VMs started while Wisp was not connected (host-boot autostart).
  * Logs every pass: one line per started VM, one summary per connect pass
@@ -93,7 +94,8 @@ async function clearOutgrownRestartFlag(domPath) {
 async function clearOutgrownRestartFlags(trigger, domPath = null) {
   const log = connectionState.logger;
   try {
-    const paths = domPath ? [domPath] : await connectionState.connectIface.ListDomains(3);
+    if (domPath && !(await hasSavedDefinition(domPath))) return;
+    const paths = domPath ? [domPath] : await connectionState.connectIface.ListDomains(VIR_CONNECT_LIST_DOMAINS_PERSISTENT);
     let clearedCount = 0;
     for (const p of paths) {
       try {

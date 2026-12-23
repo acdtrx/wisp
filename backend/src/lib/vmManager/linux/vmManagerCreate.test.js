@@ -26,7 +26,6 @@ mock.module(url('./vmManagerConnection.js'), {
     connectionState: { vmStartTimes: new Map(), prevVMStats: new Map(), logger: null },
     vmError,
     generateMAC: () => '52:54:00:00:00:01',
-    resolveDomain: async () => '/org/libvirt/QEMU/domain/_v',
     domainExists: async () => true,
     getDomainState: async () => {
       const code = domain.states.length > 1 ? domain.states.shift() : domain.states[0];
@@ -44,7 +43,9 @@ mock.module(url('../../storage/index.js'), {
   },
 });
 mock.module(url('../../networking/index.js'), { exports: { getDefaultBridge: async () => 'br0' } });
-mock.module(url('./vmManagerList.js'), { exports: { refreshVMListCache: () => {} } });
+mock.module(url('./vmManagerList.js'), {
+  exports: { refreshVMListCache: () => {}, resolveVM: async () => '/org/libvirt/QEMU/domain/_v' },
+});
 
 const { setVmManagerPaths } = await import('./vmManagerPaths.js');
 const { cpuModeAttributes, deleteVM } = await import('./vmManagerCreate.js');

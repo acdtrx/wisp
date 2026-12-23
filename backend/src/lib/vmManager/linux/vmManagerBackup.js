@@ -17,12 +17,13 @@ import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 
-import { connectionState, resolveDomain, getDomainState, getDomainXML, vmError, generateMAC } from './vmManagerConnection.js';
+import { connectionState, getDomainState, getDomainXML, vmError, generateMAC } from './vmManagerConnection.js';
 import { wrapVmError } from '../vmManagerShared.js';
 import {
   parseVMFromXML, parseDomainRaw, buildXml,
 } from './vmManagerXml.js';
 import { getVMBasePath, pathUnder, VMS_BACKUP_DIRNAME } from './vmManagerPaths.js';
+import { resolveVM } from './vmManagerList.js';
 import { isShutOff } from './libvirtConstants.js';
 import { copyNvram } from './vmManagerNvram.js';
 import { assertVMNameAvailable, createOwnVMDir, removeOwnVMDir } from './vmManagerCreate.js';
@@ -224,7 +225,7 @@ export async function createBackup(vmName, destinationPath, { onProgress, origin
     throw vmError('BACKUP_DEST_NOT_WRITABLE', `Backup destination not writable: ${destinationPath}`, err.message);
   }
 
-  const path = await resolveDomain(vmName);
+  const path = await resolveVM(vmName);
   const state = await getDomainState(path);
   if (!isShutOff(state.code)) {
     throw vmError('VM_MUST_BE_OFFLINE', `VM "${vmName}" must be stopped to create a backup`);

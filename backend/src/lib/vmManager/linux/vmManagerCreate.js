@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 
 import dbus from 'dbus-next';
 
-import { connectionState, resolveDomain, domainExists, getDomainState, getDomainXML, getDomainObjAndIface, getLibvirtInterface, vmError, generateMAC } from './vmManagerConnection.js';
+import { connectionState, domainExists, getDomainState, getDomainXML, getDomainObjAndIface, getLibvirtInterface, vmError, generateMAC } from './vmManagerConnection.js';
 import { parseDomainRaw, buildXml, setWispProfile } from './vmManagerXml.js';
 import { validateVMName } from './vmManagerValidation.js';
 import { getVMBasePath, getVmsPath } from './vmManagerPaths.js';
@@ -18,7 +18,7 @@ import {
 } from '../../storage/index.js';
 import { listHostFirmware } from './vmManagerHost.js';
 import { getDefaultBridge } from '../../networking/index.js';
-import { refreshVMListCache } from './vmManagerList.js';
+import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { isShutOff } from './libvirtConstants.js';
 import {
   blockDiskElement, cdromElement, scsiControllerElement, nicElement, graphicsElement, videoElement,
@@ -186,7 +186,7 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loa
   return buildXml({ domain: dom });
 }
 
-/** Throws VM_EXISTS when libvirt already has a domain with this name. */
+/** Throws VM_EXISTS when libvirt already has a domain with this name, a transient one included. */
 async function assertNoDomainNamed(name) {
   if (await domainExists(name)) throw vmError('VM_EXISTS', `VM "${name}" already exists`);
 }
@@ -399,7 +399,7 @@ const VIR_DOMAIN_UNDEFINE_NVRAM = 0x4;
 const VIR_DOMAIN_UNDEFINE_KEEP_NVRAM = 0x8;
 
 export async function deleteVM(name, deleteDisks = false) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const state = await getDomainState(path);
   const { iface } = await getDomainObjAndIface(path);
 

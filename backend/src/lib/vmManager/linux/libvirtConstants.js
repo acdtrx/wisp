@@ -31,6 +31,12 @@ export function isShutOff(stateCode) {
   return stateCode === VIR_DOMAIN_STATE_SHUTOFF;
 }
 
+/**
+ * ListDomains' filter for Wisp's VMs: on or off, with a saved definition. A
+ * transient domain (`virsh create`) has none and is not one of them.
+ */
+export const VIR_CONNECT_LIST_DOMAINS_PERSISTENT = 1 << 2; // 4
+
 export const VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_AGENT = 1;
 
 /* virDomainStatsTypes — bitmask passed to org.libvirt.Domain.GetStats. */

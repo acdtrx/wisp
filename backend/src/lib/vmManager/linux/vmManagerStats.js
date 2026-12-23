@@ -3,7 +3,6 @@
  */
 import {
   connectionState,
-  resolveDomain,
   getDomainXML,
   getDomainObjAndIface,
   unwrapVariant,
@@ -19,6 +18,7 @@ import {
 } from './libvirtConstants.js';
 import {
   getVMConfig,
+  resolveVM,
   subscribeVMListChange,
   getCachedStaleBinary,
   getCachedVcpus,
@@ -191,7 +191,7 @@ subscribeVMListChange((list) => { listenToRunningAgents(list); });
  * lookup by name.
  */
 export async function getGuestNetwork(name, { domainPath } = {}) {
-  const path = domainPath ?? getCachedDomainPath(name) ?? await resolveDomain(name);
+  const path = domainPath ?? getCachedDomainPath(name) ?? await resolveVM(name);
   const { agentIface } = await getDomainObjAndIface(path);
   return readGuestInfo(name, agentIface);
 }
@@ -234,7 +234,7 @@ export async function getVMStats(name) {
   // The domain path and state from the cache (set by ListDomains) save a per-tick
   // DomainLookupByName and GetState; with no cached list (before the first read,
   // or after a failed one) both are read from libvirt.
-  const path = getCachedDomainPath(name) ?? await resolveDomain(name);
+  const path = getCachedDomainPath(name) ?? await resolveVM(name);
   const { iface, agentIface } = await getDomainObjAndIface(path);
   const stateCode = cachedState ?? (await iface.GetState(0))[0];
   if (isShutOff(stateCode)) {
@@ -318,12 +318,12 @@ export async function getVMStats(name) {
 }
 
 export async function getVMXML(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   return getDomainXML(path);
 }
 
 export async function getVNCPort(name) {
-  const path = await resolveDomain(name);
+  const path = await resolveVM(name);
   const xml = await getDomainXML(path);
   const config = parseVMFromXML(xml);
   if (!config) throw vmError('PARSE_ERROR', `Failed to parse XML for VM "${name}"`);
