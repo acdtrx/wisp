@@ -289,13 +289,6 @@ registries both hold each app's label, description and default image; `applyAppC
 (docs/reviews/2026-11-17/AUDIT.md, C-8; 2026-11-22). **Revisit trigger:** the next app,
 or the next change to `applyAppConfig`.
 
-**An unchanged app save sets "restart required" when the app has no reload command.**
-`applyAppConfig` (`backend/src/lib/containerApps/index.js`) flags a running app container
-whenever it has no reload command (or the env changed), even when the save changed
-nothing: its mount contents are written each time and not compared with what they were
-(found in phase 5, milestone 4, 2026-11-22). **Revisit trigger:** the badge seen after
-re-saving an unchanged app.
-
 **A container that exits while its lock is held keeps its run open.** The exit settle
 skips the run when a backup, app save, config PATCH or mount operation holds the
 container's operation lock, so the run keeps `endedAt: null` (and its last line unshown)

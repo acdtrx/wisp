@@ -61,22 +61,6 @@ function reloadFailureDetail(result) {
 }
 
 /**
- * Stable signature of an env map by name + value. `secret` is presentation-only.
- *
- * A reload can never apply an env change: the OCI spec's process env is built from
- * `config.env` when the task starts (containerManagerSpec.js), so a running process keeps
- * the environment it was exec'd with, and new files that refer to a new variable would be
- * judged against the old environment. Callers treat an env diff as restart-worthy.
- */
-function envSig(env) {
-  return JSON.stringify(
-    Object.entries(env || {})
-      .map(([key, entry]) => [key, entry && typeof entry === 'object' ? entry.value : entry])
-      .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-  );
-}
-
-/**
  * Mask app secrets in a container config response. Routes call this before
  * sending container details out over the wire.
  */
@@ -361,12 +345,14 @@ function envReplacementPatch(current, next) {
  * persists the new metadata + container fields (env/mounts/devices), writes
  * any updated mount file contents, and — if the container is running —
  * issues the app's reload command. A container that needs a restart is not
- * reloaded (CUSTOM-APPS.md, Live Reload): no reload command, a saved field the
- * task only reads at start changed (env, mount layout, devices: the manager's
- * rule), or the container already flagged restart required — the running task
- * lacks what the new files were written for. `pendingRestart` is then set (or
- * stays). It is also set when the app reports `requiresRestartForChange`, or
- * the reload exec fails. `certificate` is the host's, for an app that uses it.
+ * reloaded (CUSTOM-APPS.md, Live Reload): a saved field the task only reads at
+ * start changed (env, mount layout, devices: the manager's rule), or the
+ * container already flagged restart required — the running task lacks what the
+ * new files were written for. `pendingRestart` is then set (or stays). An app
+ * with no reload command needs a restart for a changed mount file too, and for
+ * nothing else. The flag is also set when the app reports
+ * `requiresRestartForChange`, or the reload exec fails. `certificate` is the
+ * host's, for an app that uses it.
  *
  * When the reload itself rejects the new state (`APP_RELOAD_FAILED`), the
  * persisted config and mount file contents are rolled back to the previous
@@ -402,7 +388,6 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
 
   const oldMounts = Array.isArray(config.mounts) ? config.mounts : [];
   const nextMounts = Array.isArray(derived.mounts) ? derived.mounts : [];
-  const envChanged = envSig(config.env) !== envSig(derived.env);
   const mountRenames = appModule.getMountRenames?.(newAppConfig, oldAppConfig) ?? {};
   const hasMountRenames = Object.keys(mountRenames).length > 0;
 
@@ -418,26 +403,22 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
   const isRunning = isTaskOn(task);
   const reloadCmd = appModule.getReloadCommand?.();
   const alreadyFlagged = prevPendingRestart !== null;
-  // Decided before the persist, with only what can be known then; the persist's own
-  // verdict on the saved fields (`persistFlagged`, below) completes it.
-  const mayReload = isRunning && !!reloadCmd && !envChanged && !alreadyFlagged;
 
   // Snapshot every local file mount's backing content before persisting: the
-  // writes below overwrite files named in mountContents. Only needed when a
-  // reload may judge the new state — every other path keeps the persisted
-  // config unconditionally. Directory mounts need no snapshot: persisting
-  // never touches their contents (renames move whole directories and are
-  // reversed by the rollback; dropped mounts keep their data until the new
-  // config stands).
-  let prevFileContents = null;
-  if (mayReload) {
-    prevFileContents = {};
+  // writes below overwrite files named in mountContents, and a running
+  // container needs to know what they replaced — to restore it when a reload
+  // refuses the new state, or to tell whether the save changed a file at all.
+  // Directory mounts need no snapshot: persisting never touches their contents
+  // (renames move whole directories and are reversed by the rollback; dropped
+  // mounts keep their data until the new config stands).
+  const prevFileContents = {};
+  if (isRunning) {
     for (const m of oldMounts) {
       if (m.type !== 'file' || m.sourceId) continue;
       try {
         prevFileContents[m.name] = (await getMountFileTextContent(name, m.name)).content;
       } catch {
-        /* no backing file on disk — nothing to restore for this mount */
+        /* no backing file on disk — nothing to restore, and what is written is a change */
       }
     }
   }
@@ -465,11 +446,14 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
   // A container that needs a restart is not reloaded: the running task lacks what the
   // new files were written for (a variable, a mount, a device), so the reload would fail
   // and roll the save back. The restart applies everything together. The persist has
-  // flagged a running container whose mounts or devices changed; an env change and the
-  // other cases are flagged here, and a flag already in force stays as it is.
-  if (!mayReload || persistFlagged) {
-    if (!alreadyFlagged && !persistFlagged) await setContainerPendingRestart(name, true);
-    return settle({ requiresRestart: true });
+  // flagged a container whose env, mounts or devices changed, and a flag already in
+  // force stays as it is.
+  if (persistFlagged || alreadyFlagged) return settle({ requiresRestart: true });
+  if (!reloadCmd) {
+    const filesChanged = Object.entries(derived.mountContents ?? {})
+      .some(([mountName, content]) => prevFileContents[mountName] !== content);
+    if (filesChanged) await setContainerPendingRestart(name, true);
+    return settle({ requiresRestart: filesChanged });
   }
 
   const stillNeedsRestart = !!appModule.requiresRestartForChange?.(oldAppConfig, validated);

@@ -128,28 +128,6 @@ function getReloadCommand() {
   return null;
 }
 
-function librariesEqual(a, b) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i];
-    const y = b[i];
-    if ((x.label || '') !== (y.label || '')) return false;
-    if ((x.sourceId || '') !== (y.sourceId || '')) return false;
-    if ((x.subPath || '') !== (y.subPath || '')) return false;
-  }
-  return true;
-}
-
-function requiresRestartForChange(oldCfg, newCfg) {
-  if (!oldCfg) return true;
-  if (oldCfg.gpuEnabled !== newCfg.gpuEnabled) return true;
-  const a = Array.isArray(oldCfg.libraries) ? oldCfg.libraries : [];
-  const b = Array.isArray(newCfg.libraries) ? newCfg.libraries : [];
-  if (!librariesEqual(a, b)) return true;
-  if ((oldCfg.publishedUrl || '') !== (newCfg.publishedUrl || '')) return true;
-  return false;
-}
-
 /**
  * URL this container publishes, for the Home page launcher. No `target`: the
  * published URL is this container's own address, so the tile joins back to the
@@ -167,6 +145,5 @@ export const jellyfinAppModule = {
   generateDerivedConfig,
   maskSecrets,
   getReloadCommand,
-  requiresRestartForChange,
   getPublishedLinks,
 };

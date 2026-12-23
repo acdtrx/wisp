@@ -30,7 +30,13 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
         if (v === null) delete env[k];
         else env[k] = v;
       }
-      box.config = { ...box.config, env, mounts: changes.mounts ?? box.config.mounts, metadata: changes.metadata ?? box.config.metadata };
+      box.config = {
+        ...box.config,
+        env,
+        mounts: changes.mounts ?? box.config.mounts,
+        devices: changes.devices ?? box.config.devices,
+        metadata: changes.metadata ?? box.config.metadata,
+      };
       const requiresRestart = box.running && restartSignature(box.config) !== before;
       if (requiresRestart) box.config.pendingRestart = { since: 'persist' };
       return { removedMounts: [], requiresRestart };
@@ -44,7 +50,10 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
     putMountFileTextContent: async (_name, mount, content, options) => {
       box.files[mount] = { content, mode: options?.mode ?? null };
     },
-    getMountFileTextContent: async (_name, mount) => ({ content: box.files[mount]?.content ?? '' }),
+    getMountFileTextContent: async (_name, mount) => {
+      if (!box.files[mount]) throw Object.assign(new Error('No file on disk'), { code: 'CONTAINER_MOUNT_SOURCE_MISSING' });
+      return { content: box.files[mount].content };
+    },
     getMountFileSize: async (_name, mount) => box.files[mount]?.content.length ?? null,
     execCommandInContainer: async (_name, cmd) => {
       box.execs.push(cmd);
@@ -125,6 +134,52 @@ test('a refused reload rolls the files back', async () => {
   box.reloadAnswer = { exitCode: 1, stdout: '', stderr: 'Error: loading certificate: bad' };
   await assert.rejects(applyAppConfig('caddy', { hosts: HOSTS }, { certificate: CERT }), { code: 'APP_RELOAD_FAILED' });
   assert.equal(box.files['tls-cert'].content, '');
+});
+
+/** A running container of an app with no reload command, as its last save left it. */
+async function savedBox(app, appConfig) {
+  box = { config: { name: app, env: {}, mounts: [], metadata: { app, appConfig } }, running: false, files: {}, execs: [], flagWrites: 0 };
+  await applyAppConfig(app, appConfig);
+  box.running = true;
+}
+
+const ZOT_CONFIG = { users: [{ username: 'ana', password: 'first' }], externalUrl: 'https://zot.example.com' };
+/** The users as the page sends them back: no password, the stored hash kept. */
+const ZOT_UNCHANGED = { users: [{ username: 'ana' }], externalUrl: 'https://zot.example.com' };
+
+test('an unchanged save of an app with no reload command asks for no restart', async () => {
+  await savedBox('zot-registry', ZOT_CONFIG);
+  assert.deepEqual(await applyAppConfig('zot-registry', ZOT_UNCHANGED), { requiresRestart: false });
+  await savedBox('jellyfin', { publishedUrl: 'http://j.local:8096' });
+  assert.deepEqual(await applyAppConfig('jellyfin', { publishedUrl: 'http://j.local:8096' }), { requiresRestart: false });
+  assert.equal(box.config.pendingRestart, undefined);
+  assert.equal(box.flagWrites, 0);
+});
+
+test('without a reload command, a changed file, a file that was missing, an env or a mount change asks for a restart', async () => {
+  await savedBox('zot-registry', ZOT_CONFIG);
+  assert.deepEqual(await applyAppConfig('zot-registry', { ...ZOT_UNCHANGED, externalUrl: 'https://other.example.com' }), { requiresRestart: true });
+  assert.ok(box.config.pendingRestart, 'the file content');
+
+  await savedBox('zot-registry', ZOT_CONFIG);
+  delete box.files.htpasswd;
+  assert.deepEqual(await applyAppConfig('zot-registry', ZOT_UNCHANGED), { requiresRestart: true });
+  assert.ok(box.config.pendingRestart, 'the missing file');
+
+  await savedBox('zot-registry', ZOT_CONFIG);
+  assert.deepEqual(await applyAppConfig('zot-registry', { ...ZOT_UNCHANGED, users: [] }), { requiresRestart: true });
+  assert.ok(box.config.pendingRestart, 'the mount');
+
+  await savedBox('jellyfin', { publishedUrl: 'http://j.local:8096' });
+  assert.deepEqual(await applyAppConfig('jellyfin', { publishedUrl: 'http://other.local:8096' }), { requiresRestart: true });
+  assert.ok(box.config.pendingRestart, 'the env');
+});
+
+test('an unchanged save keeps a restart already asked for', async () => {
+  await savedBox('jellyfin', {});
+  box.config.pendingRestart = { since: '2026-11-25T10:00:00.000Z' };
+  assert.deepEqual(await applyAppConfig('jellyfin', {}), { requiresRestart: true });
+  assert.deepEqual(box.config.pendingRestart, { since: '2026-11-25T10:00:00.000Z' });
 });
 
 test('a stopped container is stored, with no reload and no flag', async () => {
