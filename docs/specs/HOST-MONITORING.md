@@ -88,6 +88,7 @@ These thresholds apply to CPU and memory utilization. Disk and network I/O are d
 | wispVersion | Application version (from package.json) |
 | uptimeSeconds | Host uptime |
 | kernel | Kernel version |
+| canRunVms | Whether the host has `/dev/kvm`, without which no VM starts |
 | osRelease | Linux: `/etc/os-release`. macOS: from the system profiler when it succeeds; otherwise `null` |
 | primaryAddress | Primary network interface IP — first non-internal IPv4, skipping `lo` and the link-local `169.254.0.0/16` range (which includes Wisp's own mDNS DNS forwarder at `169.254.53.53`) |
 

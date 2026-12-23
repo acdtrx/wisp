@@ -20,6 +20,7 @@ Host system information.
   "uptimeSeconds": 12345,
   "primaryAddress": "string | null",
   "kernel": "string",
+  "canRunVms": true,
   "osRelease": {
     "prettyName": "string | null",
     "id": "string | null",
@@ -28,7 +29,7 @@ Host system information.
 }
 ```
 
-`osRelease` is `null` on macOS (development) when the system profiler fails (there is no `/etc/os-release`). `libvirtVersion` and `qemuVersion` are typically `null` when libvirt is not connected.
+`osRelease` is `null` on macOS (development) when the system profiler fails (there is no `/etc/os-release`). `libvirtVersion` and `qemuVersion` are typically `null` when libvirt is not connected. `canRunVms` is `false` on a host without `/dev/kvm`; always `true` on macOS (development).
 
 ### GET /api/host/stats · `read`
 

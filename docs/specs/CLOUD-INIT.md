@@ -21,7 +21,7 @@ Cloud-init provides automated VM provisioning: setting hostname, creating users,
 ## Seed ISO Generation
 
 The seed ISO contains two files:
-- **user-data** — YAML cloud-init configuration (users, SSH keys, packages, etc.). When `installQemuGuestAgent` or `installAvahiDaemon` is enabled, cloud-init installs that package on first boot. For the guest agent it also enables and starts the unit after the install, because the package's own install leaves it stopped.
+- **user-data** — YAML cloud-init configuration (users, SSH keys, packages, etc.). When `installQemuGuestAgent` or `installAvahiDaemon` is enabled, cloud-init installs that package on first boot. For the guest agent it also enables and starts the unit after the install, because the package's own install leaves it stopped. For avahi it also sets `publish-aaaa-on-ipv4=no` in the guest's `avahi-daemon.conf` and restarts it, as setup does on the host.
 - **meta-data** — YAML with instance ID and hostname. The instance ID is **`<vmName>-<sha256(user-data) prefix 12 chars>`**, not just `<vmName>`: cloud-init runs nearly every module once per instance ID, so an unchanged config keeps the ID (no surprise re-runs), while any edit (password, SSH key, packages, hostname) produces a fresh ID and cloud-init re-applies on the next boot. The generated user-data must stay safe to run again, since every edit runs it again.
 
 ### Password hashing
@@ -30,7 +30,7 @@ Passwords are hashed using `openssl passwd -6` (SHA-512 crypt) before being writ
 
 Every file holding the hash is `0600`: the generated `cloud-init.iso` (the per-VM directory is group-readable); `cloud-init.json`, set on every save; and the ISO's build inputs, which live in a private temporary directory removed after the build. Backups hold `cloud-init.json` (`0600`) but never the ISO — a backup restore creates the restored JSON `0600` and rebuilds the ISO from it (see [BACKUPS.md → Cloud-init seed ISO](BACKUPS.md#cloud-init-seed-iso)).
 
-**Placeholder semantics.** The API never returns the plaintext or hash; `password` is exposed to clients as `"set"` (or empty). When a client sends `password` back as `"set"` (what `GET` returns) or `"***"` (the placeholder `cloud-init.json` stores), the backend treats it as **"leave password unchanged"** and re-uses the stored `passwordHash`; an empty `password` means no password. The edit form leaves the field blank ("Leave blank to keep unchanged") and sends `"set"` for a blank field when a password is on file (settled 2026-11-12).
+**Placeholder semantics.** The API never returns the plaintext or hash; `password` is exposed to clients as `"set"` (or empty). When a client sends `password` back as `"set"` (what `GET` returns) or `"***"` (the placeholder `cloud-init.json` stores), the backend treats it as **"leave password unchanged"** and re-uses the stored `passwordHash`; an empty `password` means no password, and removes a stored one. The edit form leaves the field blank ("Leave blank to keep unchanged") and sends `"set"` for a blank field when a password is on file (settled 2026-11-12); its Remove sends an empty one. A removed password is locked in the guest at its next boot.
 
 **A password edit reaches an existing user.** The user-data sets the password both where the user is created and for an account that already exists, so an edit applies on the next boot; the user is not asked to change it at first login.
 

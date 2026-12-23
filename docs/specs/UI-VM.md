@@ -7,7 +7,7 @@ the shared components are in [UI.md](UI.md); the three shapes (view, edit, act) 
 ## The page
 
 - **Header**: the VM's icon and name, its state, and the tabs Overview and Console.
-  Actions, as icons: Start when it is stopped; Stop and Restart when it runs. A "More"
+  Actions, as icons: Start when it is stopped (off, with the reason, on a host that cannot run VMs); Stop and Restart when it runs. A "More"
   menu holds Pause or Resume, Force stop, Rename, Change icon, Back up now and Delete.
   Stop asks the guest to shut down and runs as a job until the VM is off: a guest that
   does not shut down shows as that job's failure, and Force stop stays available
@@ -56,7 +56,7 @@ shut off, with a small lock by its title; the disabled action says "stop the VM 
   agent, announce a local name, update packages). An empty host name means the VM's name as it is now. SSH keys are
   picked from Wisp's list ([SETTINGS.md](SETTINGS.md)); a key pasted here is added to
   that list. A key the VM holds that is not in the list shows as a row of its own, and
-  stays unless it is unchecked. The password field is empty and keeps the stored one unless typed.
+  stays unless it is unchecked. The password field is empty and keeps the stored one unless typed; a Remove beside it, shown while one is stored, takes it away on save, which asks first.
 - **Expert settings** holds, grouped: boot (order, menu); firmware and machine (firmware and
   machine type, shown and not edited: they are set at create; CPU model, nested
   virtualisation); display (video, console protocol);
@@ -83,6 +83,8 @@ One form, its own page:
 
 A Linux image gets first boot setup with the host name derived from the VM's name and
 package update off; both can be changed on the page afterwards.
+
+On a host that cannot run VMs, Create is off and the form says why.
 
 Create sends `POST /api/vms` with the profile's name and these values; the server fills
 in the rest from the profile ([VM-MANAGEMENT.md](VM-MANAGEMENT.md)). On success the page

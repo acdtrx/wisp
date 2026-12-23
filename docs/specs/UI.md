@@ -56,7 +56,7 @@ A **Host** row appears above the workloads. It shows the label "Host", a seconda
 
 VMs, containers and runners ([UI-RUNNER.md](UI-RUNNER.md)) share one list.
 
-- **Header:** "Workloads" label + **New VM**, **New Container** and **New Runner** buttons on the right (icons only, tooltips describe the action).
+- **Header:** "Workloads" label + **New VM**, **New Container** and **New Runner** buttons on the right (icons only, tooltips describe the action). New VM is off, with the reason, on a host that cannot run VMs.
 - **Type filter:** All | VMs | Containers | Runners (default: All).
 - **Search:** client-side instant filtering by workload name, across every type.
 - **Sort toggle:** alphabetical (default) or running first, which sorts running workloads above stopped ones, then alphabetically within each group.
