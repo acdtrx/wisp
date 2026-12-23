@@ -44,7 +44,7 @@ Everything else can be changed while it runs.
 | **Network** | A switch: announce as `<name>.local`. Bridge, MAC, and the services it announces | The switch, at once. Edit *(needs stopped)*: bridge, MAC. A service: Add (one of the image's ports not yet announced, or a typed port), Edit, Remove, while the local name is on | `PATCH` `{ localDns }`; `PATCH` `{ network }`; the service routes |
 | **Limits and restarts** | CPU limit, memory limit, what happens when it stops | Edit | `PATCH` `{ cpuLimit, memoryLimitMiB, restartPolicy }` |
 | **Start-up and backups** | The last backup | Two switches: start with the host; include in the nightly backup. Back up now | `PATCH` `{ autostart }`, `{ autoBackup }`; the backup route |
-| **Advanced** | Command, whether it runs as root, shared devices | Edit | `PATCH` `{ command, runAsRoot, devices }` |
+| **Advanced** | Command, whether it runs as root, shared devices (not on an app that sets them itself) | Edit | `PATCH` `{ command, runAsRoot, devices }` |
 
 - **Rename** *(needs stopped)* asks for the new name in a small dialog and sends `PATCH`
   `{ name }`; the page then moves to the new name.

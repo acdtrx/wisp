@@ -159,7 +159,7 @@ Rules: a brand-new key with `secret: true` requires an explicit `value` (otherwi
 
 **`services`:** Not editable via PATCH — refused as an unknown key (**400** `VALIDATION_FAILED`). Use the row-scoped service endpoints (`POST` / `PATCH` / `DELETE` `/api/containers/:name/services[/:port]`) below.
 
-**`appConfig`:** (app containers only) Structured config for the app, **sent alone** (settled 2026-11-20): a body with `appConfig` and any other key answers **400** `VALIDATION_FAILED` naming the other keys, before anything is written. Validated by the app module; on success, regenerates derived env, mounts, and mount files. Sets `pendingRestart` (`{ since }`) if the container is running and the change is not applied by a live reload ([CUSTOM-APPS.md → Live Reload](CUSTOM-APPS.md#live-reload)). On a generic container → **422** `CONFIG_ERROR`. Sending `envPatch` or `mounts` on an app container → **422** `APP_CONFIG_ONLY`.
+**`appConfig`:** (app containers only) Structured config for the app, **sent alone** (settled 2026-11-20): a body with `appConfig` and any other key answers **400** `VALIDATION_FAILED` naming the other keys, before anything is written. Validated by the app module; on success, regenerates derived env, mounts, and mount files. Sets `pendingRestart` (`{ since }`) if the container is running and the change is not applied by a live reload ([CUSTOM-APPS.md → Live Reload](CUSTOM-APPS.md#live-reload)). On a generic container → **422** `CONFIG_ERROR`. Sending `envPatch` or `mounts` on an app container, or `devices` on one whose app derives them → **422** `APP_CONFIG_ONLY`.
 
 **`eject`:** not a PATCH field (settled 2026-11-20) — **400** `VALIDATION_FAILED` naming it as an unknown key; eject is [its own command](#post-apicontainersnameeject--admin).
 
@@ -219,7 +219,7 @@ SSE stream for per-container stats.
 
 - **Query:** `?intervalMs=` (an integer, default **3000**, min **2000**, max **60000**; outside the range **400** `VALIDATION_FAILED`, no longer clamped) — push interval in milliseconds for sampled metrics (CPU, memory, uptime).
 - **Event data:** `{ state, cpuPercent, memoryUsageMiB, memoryLimitMiB, uptime, pid, mdnsHostname, ip }`.
-- `cpuPercent`, `memoryUsageMiB` and `uptime` are sampled only while the container is running: in any other state (stopped, paused, a backup's pause among them) all three are `null`, never `0`, as a stopped VM's stream sends `null` for its figures (settled 2026-11-24). `pid` is `null` when the container has no task.
+- `cpuPercent`, `memoryUsageMiB` and `uptime` are sampled only while the container is running: in any other state (stopped, paused, a backup's pause among them) all three are `null`, never `0`, as a stopped VM's stream sends `null` for its figures (settled 2026-11-24). `cpuPercent` is also `null` on the first sample after the container (or Wisp) starts: it is a rate between two samples. `pid` is `null` when the container has no task.
 - `mdnsHostname` (registered `<hostname>.local`, or `null`) and `ip` (CNI-assigned address, or `null`) are re-read from the live container config on every tick. Both only exist once the container is *running*, so they cannot ride the `GET /api/containers/:name` snapshot the client takes when it selects a workload — clients must read them from this stream, exactly as the VM stats stream carries `mdnsHostname`/`guestIp`.
 - **Errors:** `{ error, detail }` (same shape as other SSE error payloads); an error without a code arrives as `INTERNAL_ERROR`.
 
@@ -243,7 +243,7 @@ SSE stream for a single run's logs. Initial event: `{ type: "history", lines, ru
 
 Download one run's log file. Responds with `Content-Type: text/plain; charset=utf-8` and an RFC 5987 `Content-Disposition: attachment; filename*=UTF-8''<percent-encoded(name-runId.log)>` header. Streams the file directly from disk. `runId` must match `^[a-zA-Z0-9._-]+$`.
 
-**404:** `CONTAINER_RUN_NOT_FOUND` if the run does not exist. **400:** `VALIDATION_FAILED` — a `runId` that is not a run id's shape (the logs stream answers the same).
+**404:** `CONTAINER_RUN_NOT_FOUND` if the run does not exist. **400:** `VALIDATION_FAILED` — a `runId` that is not a run id's shape (the logs stream answers the same). **500:** `LOG_READ_FAILED` — the log could not be read; the logs stream sends the same code in its error event.
 
 ### POST /api/containers/:name/mounts · `agent`
 

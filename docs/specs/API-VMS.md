@@ -213,6 +213,8 @@ SSE stream of per-VM statistics. Pushes every 5 seconds.
 }
 ```
 
+`cpu.percent` and the disk and network rates are `null` on the first sample after the VM or Wisp starts: each is a rate between two samples.
+
 `guestHostname` and `guestIp` are present only when the guest agent is enabled and the backend successfully queried them.
 
 `staleBinary` is `true` when the VM's qemu process is still using a binary that was replaced on disk (typically after a qemu/libvirt upgrade) — the VM needs to be restarted. Always `false` in the stopped payload.

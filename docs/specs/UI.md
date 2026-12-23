@@ -148,7 +148,8 @@ share.
   whole text on hover. Then the live figures.
   A percent has a meter under it, as wide as the card; a rate's unit is written after
   its label. No label and no other value moves when a figure's digits change. A value
-  Wisp does not have is left out with its line. Stopped or paused, the card says so.
+  Wisp does not have is left out with its line; a live rate not known yet shows a dash
+  in its place. Stopped or paused, the card says so.
 - **The index**, titled "On this page": the page's groups by their titles, in the
   page's order. A click brings that group to the top of the page.
 - The Console and Logs tabs take the whole page, as before. The Host pages keep their

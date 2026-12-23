@@ -34,7 +34,8 @@ Host system information.
 ### GET /api/host/stats · `read`
 
 One sample of the host's live figures, for a client that wants them once and holds no
-stream open.
+stream open. CPU use, power and the rates are measured for the request, over about
+250 ms, so it answers after that time.
 
 - **200:** the [`stats` topic's payload](API.md#stats-topic-payload), as the events
   stream sends it.

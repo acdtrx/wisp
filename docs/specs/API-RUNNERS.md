@@ -181,7 +181,7 @@ attachment named `<runner>-<run>.log`.
 SSE stream of the run's live figures, as a container's
 ([API-CONTAINERS.md](API-CONTAINERS.md#get-apicontainersnamestats--read)), with the same
 `intervalMs`. **Event data:** `{ state, cpuPercent, memoryUsageMiB, memoryLimitMiB,
-uptime }`; the three sampled figures are `null` when the run is not `running`. The
+uptime }`; the three sampled figures are `null` when the run is not `running`, and `cpuPercent` on the run's first sample. The
 stream ends when the run does, after one event with the state `ended`.
 
 ### GET /api/runners/:name/runs/:run/output/:folder · `agent`

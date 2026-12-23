@@ -10,7 +10,7 @@ Wisp provides real-time monitoring of host system resources and per-VM statistic
 
 ### What is measured
 
-Host metrics are read directly from the Linux `/proc` and `/sys` filesystems — no third-party monitoring library. Rates and percentages are deltas between consecutive reads (every 5 seconds). Temperature and power are `null` when unavailable (e.g. non-Linux, VM, or no sysfs support).
+Host metrics are read directly from the Linux `/proc` and `/sys` filesystems — no third-party monitoring library. Rates and percentages are deltas between two reads: the stream's, every 5 seconds; a one-off read's (`GET /api/host/stats`), its own two, about 250 ms apart. Temperature and power are `null` when unavailable (e.g. non-Linux, VM, or no sysfs support).
 
 - **CPU usage %**, aggregate and per core, and the load average (1, 5, 15 min).
 - **Memory usage %** is (Total - Available) / Total; buffers, cached and swap are reported too.
