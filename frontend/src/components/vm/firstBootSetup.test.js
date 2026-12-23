@@ -24,9 +24,9 @@ test('Save turns the setup on, keeps a stored password unless one is typed', () 
   assert.equal(setupSent(setupForm(null), null, 'vm1').password, '');
 });
 
-test('a removed password goes as null, never as an empty one', () => {
+test('a removed password goes as an empty one, not as the stored one kept', () => {
   const form = { ...setupForm(stored), removePassword: true };
-  assert.equal(setupSent(form, stored, 'archy').password, null);
+  assert.equal(setupSent(form, stored, 'archy').password, '');
   assert.equal(setupForm(stored).removePassword, false);
 });
 

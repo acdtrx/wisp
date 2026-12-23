@@ -112,17 +112,11 @@ const cloudInitFields = {
   installAvahiDaemon: { type: 'boolean' },
 };
 
-/** The `cloudInit` of a VM create, and the cloud-init GET's answer. */
+/** The `cloudInit` of a VM create, the cloud-init PUT's body and its GET's answer. */
 export const cloudInitSchema = {
   type: 'object',
   properties: cloudInitFields,
   additionalProperties: false,
-};
-
-/** The cloud-init PUT's body: `password: null` removes the stored one. */
-export const cloudInitUpdateSchema = {
-  ...cloudInitSchema,
-  properties: { ...cloudInitFields, password: { ...cloudInitFields.password, type: ['string', 'null'] } },
 };
 
 /*

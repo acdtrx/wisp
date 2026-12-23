@@ -14,7 +14,8 @@ export function storedSetup(data) {
 
 /** The form for the stored setup (none: what setting one up starts from). The host name
  *  is empty for "the VM's name"; the password is empty for "keep the stored one", which
- *  `removePassword` (the control beside it) takes away. The SSH keys are picked apart from it (sshKeyChoice.js). */
+ *  `removePassword` (the control beside it) takes away. The SSH keys are picked apart
+ *  from it (sshKeyChoice.js). */
 export function setupForm(stored) {
   return {
     hostname: stored?.hostname ?? '',
@@ -29,14 +30,14 @@ export function setupForm(stored) {
 }
 
 /** What Save sends (`PUT`): on, the host name the VM's name when empty, a password
- *  only when typed ("set" keeps the stored one, null removes it, "" means none), and `sshKey` the keys
- *  picked, one per line. */
+ *  only when typed ("set" keeps the stored one, "" means none, which removes it), and
+ *  `sshKey` the keys picked, one per line. */
 export function setupSent(form, stored, vmName, sshKey) {
   return {
     enabled: true,
     hostname: form.hostname.trim() || vmName,
     username: form.username.trim(),
-    password: form.removePassword ? null : form.password || (stored?.password === 'set' ? 'set' : ''),
+    password: form.password || (stored?.password === 'set' && !form.removePassword ? 'set' : ''),
     sshKey,
     growPartition: form.growPartition,
     packageUpgrade: form.packageUpgrade,

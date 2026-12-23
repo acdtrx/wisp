@@ -79,9 +79,9 @@ test('a save that echoes the password as set keeps the stored one', async () => 
   assert.equal((await getCloudInitConfig('kept')).password, 'set');
 });
 
-test('password null removes the stored one: its hash leaves the file, and the seed locks the password', async () => {
+test('an empty password removes the stored one: its hash leaves the file, and the seed locks the password', async () => {
   storeWithPassword('cleared');
-  await updateCloudInit('cleared', { ...SETUP, password: null });
+  await updateCloudInit('cleared', { ...SETUP, password: '' });
   const user = userData.users[1];
   assert.deepEqual([user.lock_passwd, 'passwd' in user, 'chpasswd' in userData], [true, false, false]);
   assert.equal(readFileSync(storedFile('cleared'), 'utf8').includes(HASH), false);
