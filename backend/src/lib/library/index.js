@@ -5,8 +5,8 @@
  * here, where the path is built from it; a file a VM uses is never renamed or
  * deleted from under it.
  */
-import { access, open, readdir, rename, stat, unlink } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { access, lstat, open, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
+import { basename, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import {
@@ -91,13 +91,17 @@ async function assertNotUsedByVMs(name, path) {
 /**
  * The library's files, by name, optionally only those of `type` (`iso` |
  * `disk`): `[{ name, type, size, modified }]`. Hidden entries (in-flight
- * downloads) and anything that is not a regular file are left out.
+ * downloads) and anything that is not a regular file are left out, and so is a
+ * link that leads out of the library: a VM is refused such a file (paths.js),
+ * so a picker must not offer it.
  */
 export async function listLibraryFiles(type) {
   const dir = await ensureImageDir();
   let entries;
+  let realDir;
   try {
     entries = await readdir(dir);
+    realDir = await realpath(dir);
   } catch (err) {
     throw wrapAppError('LIBRARY_IO_FAILED', 'Failed to read the image library', err);
   }
@@ -108,9 +112,14 @@ export async function listLibraryFiles(type) {
     if (type && entryType !== type) continue;
     let info;
     try {
-      info = await stat(join(dir, entry));
+      info = await lstat(join(dir, entry));
+      if (info.isSymbolicLink()) {
+        const real = await realpath(join(dir, entry));
+        if (!real.startsWith(realDir + sep)) continue;
+        info = await stat(real);
+      }
     } catch {
-      /* removed or unreadable since the listing: left out */
+      /* removed or unreadable since the listing, or a link to nothing: left out */
       continue;
     }
     if (!info.isFile()) continue;

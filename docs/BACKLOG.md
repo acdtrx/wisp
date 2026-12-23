@@ -541,10 +541,6 @@ over plain HTTP.
 which never appears on touch (found in the 2026-11-12 rules audit). **Revisit trigger:**
 help text is needed on a phone or tablet.
 
-**The library picker lists symlinks that point outside the library.** The allowed-roots
-check now rejects them (422 `PATH_NOT_ALLOWED`), but the picker still offers them.
-**Revisit trigger:** a symlinked library entry is picked and refused.
-
 **On a phone the figures are spread unevenly.** Seen by the user on an iPhone
 (2.9.0-beta.2, 2026-11-24). A container's live line puts CPU at the left edge and
 Memory at the right edge with the line's whole width between them. A VM's puts Disk
