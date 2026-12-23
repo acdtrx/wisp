@@ -25,8 +25,11 @@ export default function TopBar() {
   return (
     /* Grid so the single HostStatsBar instance (it owns the stats SSE
        subscription) moves to its own full-width second row below lg
-       instead of being squeezed between the topbar clusters. */
-    <header className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-b border-surface-border bg-surface-card px-4 pt-safe">
+       instead of being squeezed between the topbar clusters.
+       `sticky top-0` moves nothing (the shell never scrolls): an installed
+       web app on iOS 26+ blurs and dims the top of the page unless a sticky
+       or fixed, full-width, opaque box sits at the top edge. */
+    <header className="sticky top-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-b border-surface-border bg-surface-card px-4 pt-safe">
       <div className="flex h-12 shrink-0 items-center gap-3">
         <IconButton
           icon={sidebarOpen ? X : Menu}
