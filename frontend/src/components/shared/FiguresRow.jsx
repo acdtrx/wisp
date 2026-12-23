@@ -27,9 +27,12 @@ export const PERCENT_SLOT = '99.9%';
  * hears only the one seen.
  *
  * On a desktop the two share one row that never wraps: the live figures keep their width
- * at the right, the identity line takes what is left. On a phone they are two lines, the
- * live figures under a hairline, spread across it, wrapping only when they do not fit.
- * Not running, the row is `stoppedText` alone.
+ * at the right, the identity line takes what is left. On a phone they are two lines,
+ * each spread across the width. The identity's items stand apart without dots, the
+ * first at the left edge and the last at the right, and are cut in the same order.
+ * The live figures follow under a hairline: three or more from edge to edge with equal
+ * gaps, two about the middle, and they wrap only when they do not fit. Not running, the
+ * row is `stoppedText` alone.
  */
 export default function FiguresRow({ identity = [], live = [], stoppedText }) {
   if (stoppedText) {
@@ -43,11 +46,14 @@ export default function FiguresRow({ identity = [], live = [], stoppedText }) {
   return (
     <div className="flex flex-col gap-2 px-0.5 sm:flex-row sm:items-baseline sm:gap-6">
       {known.length > 0 && (
-        <p className="flex min-w-0 items-baseline whitespace-nowrap text-[13.5px] text-text-secondary sm:flex-1">
+        <p className="flex min-w-0 items-baseline justify-between gap-3 whitespace-nowrap text-[13.5px] text-text-secondary sm:flex-1 sm:justify-start sm:gap-0">
           {cut.length > 0 && (
-            <span className="min-w-0 truncate">
+            /* Below `sm` the run's items are the line's own, each cut by itself: the last
+             * gives up all its width before the one before it loses a visible part of a
+             * pixel, which would already put an ellipsis on it. */
+            <span className="contents sm:block sm:min-w-0 sm:truncate">
               {cut.map((item, i) => (
-                <span key={item.label}>
+                <span key={item.label} className={`max-sm:min-w-0 max-sm:truncate ${i === cut.length - 1 ? 'max-sm:shrink-[99999]' : ''}`}>
                   {i > 0 && <Dot />}
                   <IdentityValue item={item} title />
                 </span>
@@ -63,12 +69,9 @@ export default function FiguresRow({ identity = [], live = [], stoppedText }) {
         </p>
       )}
       {figures.length > 0 && (
-        <dl className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 whitespace-nowrap border-t border-surface-border pt-2 sm:shrink-0 sm:flex-nowrap sm:gap-x-5 sm:border-0 sm:pt-0">
+        <dl className={`flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 whitespace-nowrap border-t border-surface-border pt-2 sm:shrink-0 sm:flex-nowrap sm:justify-start sm:gap-x-5 sm:border-0 sm:pt-0 ${figures.length === 2 ? 'justify-evenly' : 'justify-between'}`}>
           {figures.map((f, i) => (
-            <div
-              key={f.label}
-              className={`flex grow items-baseline gap-1.5 sm:grow-0 ${i > 0 ? 'justify-end sm:justify-start' : ''}`}
-            >
+            <div key={f.label} className="flex items-baseline gap-1.5">
               <dt className="text-xs text-text-muted">{f.label}</dt>
               <dd className="flex items-baseline text-[13.5px] font-semibold tabular-nums text-text-primary sm:text-sm">
                 <Slot slot={f.slot} value={f.value} className={f.phone ? 'hidden sm:inline-grid' : 'inline-grid'} />
@@ -99,7 +102,7 @@ function Slot({ slot, value, className }) {
 }
 
 function Dot() {
-  return <span aria-hidden className="mx-2 text-text-muted">·</span>;
+  return <span aria-hidden className="mx-2 hidden text-text-muted sm:inline">·</span>;
 }
 
 function IdentityValue({ item, title = false }) {

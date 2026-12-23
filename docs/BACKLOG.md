@@ -536,19 +536,6 @@ over plain HTTP.
 which never appears on touch (found in the 2026-11-12 rules audit). **Revisit trigger:**
 help text is needed on a phone or tablet.
 
-**On a phone the figures are spread unevenly.** Seen by the user on an iPhone
-(2.9.0-beta.2, 2026-11-24). A container's live line puts CPU at the left edge and
-Memory at the right edge with the line's whole width between them. A VM's puts Disk
-starting at the middle, not centred, so CPU has too much room and Disk and Net sit
-close. The identity line above is packed at the left (address, name, uptime with dots)
-while the line under it is spread. The user's shape: the identity line spread like a
-VM's live line, the address at the left, the name in the middle, the uptime at the
-right; a VM's three live figures evenly placed, Disk centred; a container's two brought
-together (Memory beside CPU, or both about the middle), not pushed to the edges. The
-rule that no label moves with a live value stays (reserved widths). Touches
-`FiguresRow.jsx` below `sm` only, and the Phones line of `docs/specs/UI.md`.
-**Revisit trigger:** the next frontend session.
-
 **On an iPhone the top of the page fades out.** The top bar (the menu button, the logo,
 the server name and the three buttons at the right) looks dimmed, as under a dark
 gradient that starts behind the status bar, in the dark theme on 2.9.0-beta.2 (the

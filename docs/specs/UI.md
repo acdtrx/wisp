@@ -166,7 +166,7 @@ share.
 
 **Phones**
 
-The same groups in one column, the figures above them. The figures are two lines: the address, name and uptime, then the live figures, without meters; a VM's disk and network rates are one number each there, both directions summed. A form opens as a
+The same groups in one column, the figures above them. The figures are two lines, each spread across the width: the address at the left, the name in the middle and the uptime at the right, then the live figures, without meters, three from edge to edge with equal gaps (a VM's, its disk rate in the middle) and two side by side about the middle (a container's); a VM's disk and network rates are one number each there, both directions summed. A form opens as a
 sheet from the bottom. Every action stays visible: none hides behind a hover.
 
 ## Login Page
