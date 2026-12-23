@@ -282,6 +282,14 @@ func TestAFolderZipIsNamedForTheFolderAndAMountNameIsEscaped(t *testing.T) {
 	}
 }
 
+// endedAtTheBound is whether stderr says a push gave up after 200ms with
+// nothing sent. The read of the source and the upload each wait that long, so
+// either may be the one that ends it, with its own message.
+func endedAtTheBound(stderr string) bool {
+	return strings.Contains(stderr, "made no progress for 200ms") ||
+		strings.Contains(stderr, "nothing came from") && strings.Contains(stderr, "for 200ms")
+}
+
 func TestAPushFromAPipeThatSendsNothingEndsAtTheBound(t *testing.T) {
 	a, r := newAgentWisp(t)
 	a.routes["POST /api/containers/images/upload"] = func(w http.ResponseWriter, req *http.Request) {
@@ -297,7 +305,7 @@ func TestAPushFromAPipeThatSendsNothingEndsAtTheBound(t *testing.T) {
 	r.stdinR, r.uploadIdle = pr, 200*time.Millisecond
 	start := time.Now()
 	r.do("images", "push", "-").wantCode(1)
-	if !strings.Contains(r.stderr.String(), "made no progress for 200ms") || time.Since(start) > 5*time.Second {
+	if !endedAtTheBound(r.stderr.String()) || time.Since(start) > 5*time.Second {
 		t.Fatalf("stderr %q after %s", r.stderr.String(), time.Since(start))
 	}
 }

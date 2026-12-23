@@ -535,12 +535,6 @@ on the Mac (exit `null`, not 64) while other test files ran beside it, and passe
 (found in the host-certificate build, 2026-11-25). **Revisit trigger:** it fails again, or
 any helper test times out in the release workflow.
 
-**The CLI's FIFO push test races its own two messages.** `TestAPushOfAFIFOThatNoOneWritesEndsAtTheBound`
-(`cli/internal/cmd/upload_unix_test.go`) wants "no progress for 200ms"; once in a
-full `go test` on the Mac it got the source read's own bound first ("nothing came from …
-for 200ms"), and passed when run again (found in the CLI VMs and host build,
-2026-11-27). **Revisit trigger:** it fails again, or fails in the release workflow.
-
 **No check refuses a duplicate JSX prop.** A component given the same prop twice keeps
 the last one silently: that is how a doubled `saveDisabledReason` on the VM General card
 let its Save on while its CPU or RAM had a problem (found in the frontend data flow
