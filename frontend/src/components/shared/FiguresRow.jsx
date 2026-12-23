@@ -1,8 +1,5 @@
 import { meterFill, rowUnits } from './figures.js';
 
-/** A percent's usual range; "100.0%" grows its slot. */
-export const PERCENT_SLOT = '99.9%';
-
 /**
  * A running workload's figures, in one row (docs/specs/UI-VM.md and UI-CONTAINER.md,
  * Figures); on a wide window the same items are the card (FiguresCard). No line break

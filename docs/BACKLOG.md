@@ -349,10 +349,11 @@ on backups.
 
 ## Host, storage, stats
 
-**The first stats tick of a VM or container shows zero rates.** With no previous sample
-the CPU, disk and network rates are 0 rather than missing (`getVMStats`,
-`getContainerStats`). **Revisit trigger:** a zero seen and taken for a real figure, or the
-stats shapes' next change.
+**A workload's first figures after a pause in watching are an average over it.** The
+managers keep a VM's or a container's last sample while it runs, whoever asked: a page
+opened an hour after the last one closed shows, for one tick, the CPU, disk and network
+rates averaged over that hour. **Revisit trigger:** such a figure taken for the current
+one, or the stats streams' next change.
 
 **A host stats sample's rates are since the last sample, whoever took it.** The host's
 CPU use (and per core), disk and network rates are deltas from the previous call of the

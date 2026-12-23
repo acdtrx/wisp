@@ -19,7 +19,8 @@ export function forgetContainerStats(name) {
 
 /**
  * A container's state and figures. The figures are sampled only while it runs: in any
- * other state they are null, never zeros, and `pid` is null when it has no task.
+ * other state they are null, never zeros, and `pid` is null when it has no task. The CPU
+ * figure is since the last sample: null on the first one of its process.
  */
 export async function getContainerStats(name) {
   const task = await getTaskState(name);
@@ -32,7 +33,7 @@ export async function getContainerStats(name) {
   }
 
   // A Metrics call that fails fails the read: the figures are missing, never zeros.
-  let cpuPercent = 0;
+  let cpuPercent = null;
   let memoryUsageMiB = 0;
   const metricsRes = await callUnary(getClient('tasks'), 'metrics', {
     filters: [`id==${name}`],
@@ -48,7 +49,8 @@ export async function getContainerStats(name) {
         const elapsedMs = now - prev.time;
         const cpuDeltaUsec = cpuUsec - prev.cpuUsec;
         if (elapsedMs > 0) {
-          cpuPercent = Math.min(100, Math.max(0, (cpuDeltaUsec / (elapsedMs * 1000)) * 100));
+          const percent = Math.min(100, Math.max(0, (cpuDeltaUsec / (elapsedMs * 1000)) * 100));
+          cpuPercent = Math.round(percent * 10) / 10;
         }
       }
       prevStats.set(name, { time: now, cpuUsec, pid });
@@ -67,7 +69,7 @@ export async function getContainerStats(name) {
 
   return {
     state,
-    cpuPercent: Math.round(cpuPercent * 10) / 10,
+    cpuPercent,
     memoryUsageMiB,
     uptime,
     pid,

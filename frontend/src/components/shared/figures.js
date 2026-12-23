@@ -4,6 +4,19 @@
  * FiguresRow's.
  */
 
+import { formatDecimal } from '../../utils/formatters.js';
+
+/** A percent's usual range; "100.0%" grows its slot. */
+const PERCENT_SLOT = '99.9%';
+
+/**
+ * A running workload's CPU. It is a rate, so the stream's first sample has none (null):
+ * a dash over an empty meter, which keep its place for the figure that follows.
+ */
+export function cpuFigure(percent) {
+  return { label: 'CPU', value: percent == null ? '—' : `${formatDecimal(percent)}%`, slot: PERCENT_SLOT, percent: percent ?? 0 };
+}
+
 /** A meter's fill, in percent of its width: a percent held to 0–100. */
 export function meterFill(percent) {
   return Math.min(100, Math.max(0, percent));

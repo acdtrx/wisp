@@ -1,5 +1,5 @@
 /*
- * The VM read's guest network, with libvirt faked: the connection and the VM
+ * The VM read's guest network and the stats stream's rates, with libvirt faked: the connection and the VM
  * list are mocked (node --test --experimental-test-module-mocks), so the saved
  * configuration and the guest agent's answers are the test's. The guest is
  * asked only while the VM runs with the agent, at most once per 30 s, through
@@ -51,7 +51,7 @@ mock.module(url('./vmManagerConnection.js'), {
     getDomainXML: async () => '',
     getDomainObjAndIface: async (path) => {
       const name = path.split('/').pop();
-      return { iface: { GetStats: async () => ({}), GetState: async () => [vms.get(name).config.stateCode] }, agentIface: agentOf(name) };
+      return { iface: { GetStats: async () => vms.get(name).stats ?? {}, GetState: async () => [vms.get(name).config.stateCode] }, agentIface: agentOf(name) };
     },
     subscribeAgentEvent: () => () => {},
     attachAgentSubscription: async () => {},
@@ -212,4 +212,26 @@ test('a guest that hangs is asked again 30 s after its question ends: its nulls 
 
 test('an unknown VM is VM_NOT_FOUND', async () => {
   await assert.rejects(getVMDetail('gone'), { code: 'VM_NOT_FOUND' });
+});
+
+test('the first sample of a running VM has no rates; the next has those of the time between, a real 0 too', async () => {
+  mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const name = define({ guestAgent: false });
+  const counters = (cpuSec, rd, tx) => ({
+    'cpu.time': cpuSec * 1e9,
+    'block.count': 1, 'block.0.rd.bytes': rd * 1048576, 'block.0.wr.bytes': 7,
+    'net.count': 1, 'net.0.rx.bytes': 7, 'net.0.tx.bytes': tx * 1048576,
+  });
+  vms.get(name).stats = counters(100, 50, 20);
+  const first = await getVMStats(name);
+  assert.deepEqual([first.active, first.cpu, first.disk, first.net], [
+    true, { percent: null }, { readMBs: null, writeMBs: null }, { rxMBs: null, txMBs: null },
+  ]);
+
+  mock.timers.tick(5_000);
+  vms.get(name).stats = counters(102, 60, 21);
+  const next = await getVMStats(name);
+  assert.deepEqual([next.cpu, next.disk, next.net], [
+    { percent: 20 }, { readMBs: 2, writeMBs: 0 }, { rxMBs: 0, txMBs: 0.2 },
+  ]);
 });

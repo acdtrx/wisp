@@ -2,7 +2,7 @@ import { liveData } from '../../store/streamStore.js';
 import { useVmStatsStore } from '../../store/vmStore.js';
 import { formatDecimal, formatUptimeMs } from '../../utils/formatters.js';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
-import { PERCENT_SLOT } from '../shared/FiguresRow.jsx';
+import { cpuFigure } from '../shared/figures.js';
 
 const PAUSED = new Set(['paused', 'pmsuspended']);
 const STOPPED = new Set(['shutoff', 'nostate']);
@@ -55,7 +55,8 @@ function phoneRate(up, down) {
  * another state, its figures while the stream has them, else the state's word:
  * address and host name (from the guest agent, when it answers: left out until it
  * does) and uptime, then CPU and the disk and network rates: each way under its arrow,
- * and on a phone, whose one line holds no more, both ways summed into one number. A
+ * and on a phone, whose one line holds no more, both ways summed into one number; each
+ * is a dash on the first frame, whose rates are not known yet. A
  * stats read that failed shows its error in their place until the next good frame.
  */
 export default function VmFigures({ state, Form }) {
@@ -65,7 +66,6 @@ export default function VmFigures({ state, Form }) {
   if (PAUSED.has(state)) return <Form stoppedText="Paused" />;
   if (STOPPED.has(state)) return <Form stoppedText="Stopped" />;
   if (!stats?.active) return state === 'running' ? <Form /> : <Form stoppedText={`State: ${state ?? 'unknown'}`} />;
-  const cpu = stats.cpu?.percent ?? null;
   const uptime = formatUptimeMs(stats.uptime);
   return (
     <Form
@@ -75,7 +75,7 @@ export default function VmFigures({ state, Form }) {
         { label: 'Uptime', value: uptime === '—' ? null : uptime, prefix: 'up', keep: true },
       ]}
       live={[
-        { label: 'CPU', value: cpu == null ? null : `${formatDecimal(cpu)}%`, slot: PERCENT_SLOT, percent: cpu },
+        cpuFigure(stats.cpu?.percent),
         {
           label: 'Disk',
           value: <Rate up={stats.disk?.readMBs} down={stats.disk?.writeMBs} words={['read', 'write']} />,

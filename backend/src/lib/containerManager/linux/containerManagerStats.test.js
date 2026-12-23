@@ -34,6 +34,7 @@ const { forgetContainerStats, getContainerStats } = await import('./containerMan
 beforeEach(() => {
   Object.assign(containerd, { task: null, metrics: null, procUptime: null, metricsCalls: 0 });
   containerState.containerStartTimes.clear();
+  mock.timers.reset();
 });
 
 test('a container without a task has no figures and no pid: null, never zero', async () => {
@@ -52,13 +53,19 @@ test('a paused container keeps its pid and has no figures', async () => {
   assert.equal(containerd.metricsCalls, 0);
 });
 
-test('a running container has its figures', async () => {
+test('a running container has its figures, its CPU from the second sample on', async () => {
+  mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   containerd.task = { status: 'RUNNING', pid: 4242 };
   containerd.metrics = { cpu: { usageUsec: 5_000_000 }, memory: { usage: 64 * 1024 * 1024 } };
   containerd.procUptime = 90_000;
   assert.deepEqual(await getContainerStats('c'), {
-    state: 'running', cpuPercent: 0, memoryUsageMiB: 64, uptime: 90_000, pid: 4242,
+    state: 'running', cpuPercent: null, memoryUsageMiB: 64, uptime: 90_000, pid: 4242,
   });
+  mock.timers.tick(2_000);
+  containerd.metrics = { cpu: { usageUsec: 5_250_000 }, memory: { usage: 64 * 1024 * 1024 } };
+  assert.equal((await getContainerStats('c')).cpuPercent, 12.5);
+  mock.timers.tick(2_000);
+  assert.equal((await getContainerStats('c')).cpuPercent, 0, 'an idle container is a real 0');
 });
 
 test('a running container whose start time is not known has no uptime', async () => {
@@ -77,7 +84,7 @@ test('a task on the same id with another process is a first sample: never agains
   // The next run on this id: a new process whose CPU time starts again near zero.
   containerd.task = { status: 'RUNNING', pid: 5151 };
   containerd.metrics = { cpu: { usageUsec: 1_000 }, memory: { usage: 0 } };
-  assert.equal((await getContainerStats('run-a')).cpuPercent, 0);
+  assert.equal((await getContainerStats('run-a')).cpuPercent, null);
 });
 
 test('a forgotten task starts with a first sample', async () => {
@@ -87,7 +94,7 @@ test('a forgotten task starts with a first sample', async () => {
   forgetContainerStats('run-b');
   await new Promise((r) => setTimeout(r, 5));
   containerd.metrics = { cpu: { usageUsec: 1_000 }, memory: { usage: 0 } };
-  assert.equal((await getContainerStats('run-b')).cpuPercent, 0);
+  assert.equal((await getContainerStats('run-b')).cpuPercent, null);
 });
 
 test('a CPU figure is never below 0, even when the counter went back', async () => {

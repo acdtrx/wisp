@@ -216,6 +216,11 @@ function offlineStats(stateCode) {
   return { state: STATE_NAMES[stateCode] ?? 'unknown', active: false, cpu: null, disk: null, net: null, uptime: null, staleBinary: false };
 }
 
+/**
+ * One tick of the VM's stats stream. Off, its figures are null. Running, its
+ * CPU, disk and network rates are since the last sample: each null on the
+ * first one after the VM started or Wisp did.
+ */
 export async function getVMStats(name) {
   // Fast path for non-running VMs: trust the event-driven cache and skip libvirt
   // entirely. The cache is refreshed on every DomainEvent, so a cached non-running
@@ -245,7 +250,9 @@ export async function getVMStats(name) {
 
   const allStats = unwrapDict(await iface.GetStats(VM_STATS_MASK, 0));
 
-  let cpuPercent = 0;
+  // A rate is between two samples: with none before, it is null, never 0.
+  const elapsedMs = prev ? now - prev.timestamp : 0;
+  let cpuPercent = null;
   let cpuTime = Number(allStats['cpu.time'] || 0);
   if (!cpuTime) {
     const vcpuCount = Number(allStats['vcpu.current'] || cachedVcpus || 0);
@@ -253,11 +260,10 @@ export async function getVMStats(name) {
       cpuTime += Number(allStats[`vcpu.${i}.time`] || 0);
     }
   }
-  if (cpuTime && prev?.cpuTime != null && prev.timestamp) {
-    const elapsedNs = (now - prev.timestamp) * 1e6;
-    const deltaNs = cpuTime - prev.cpuTime;
-    const totalCapacity = elapsedNs * (cachedVcpus || 1);
-    cpuPercent = totalCapacity > 0 ? Math.min(100, (deltaNs / totalCapacity) * 100) : 0;
+  if (cpuTime && elapsedMs > 0) {
+    const capacityNs = elapsedMs * 1e6 * (cachedVcpus || 1);
+    const percent = Math.min(100, Math.max(0, ((cpuTime - prev.cpuTime) / capacityNs) * 100));
+    cpuPercent = Math.round(percent * 10) / 10;
   }
 
   let diskRd = 0;
@@ -276,19 +282,11 @@ export async function getVMStats(name) {
     netTx += Number(allStats[`net.${i}.tx.bytes`] || 0);
   }
 
-  let diskRdMBs = 0;
-  let diskWrMBs = 0;
-  let netRxMBs = 0;
-  let netTxMBs = 0;
-  if (prev?.timestamp) {
-    const elapsed = (now - prev.timestamp) / 1000;
-    if (elapsed > 0) {
-      diskRdMBs = Math.max(0, (diskRd - (prev.diskRd || 0)) / 1048576 / elapsed);
-      diskWrMBs = Math.max(0, (diskWr - (prev.diskWr || 0)) / 1048576 / elapsed);
-      netRxMBs = Math.max(0, (netRx - (prev.netRx || 0)) / 1048576 / elapsed);
-      netTxMBs = Math.max(0, (netTx - (prev.netTx || 0)) / 1048576 / elapsed);
-    }
-  }
+  const rateMBs = (bytes, prevBytes) => (elapsedMs > 0
+    ? Math.round(Math.max(0, (bytes - prevBytes) / 1048576 / (elapsedMs / 1000)) * 100) / 100
+    : null);
+  const disk = { readMBs: rateMBs(diskRd, prev?.diskRd), writeMBs: rateMBs(diskWr, prev?.diskWr) };
+  const net = { rxMBs: rateMBs(netRx, prev?.netRx), txMBs: rateMBs(netTx, prev?.netTx) };
 
   connectionState.prevVMStats.set(path, { cpuTime, timestamp: now, diskRd, diskWr, netRx, netTx });
 
@@ -308,15 +306,9 @@ export async function getVMStats(name) {
   return {
     state: STATE_NAMES[stateCode] ?? 'unknown',
     active: true,
-    cpu: { percent: Math.round(cpuPercent * 10) / 10 },
-    disk: {
-      readMBs: Math.round(diskRdMBs * 100) / 100,
-      writeMBs: Math.round(diskWrMBs * 100) / 100,
-    },
-    net: {
-      rxMBs: Math.round(netRxMBs * 100) / 100,
-      txMBs: Math.round(netTxMBs * 100) / 100,
-    },
+    cpu: { percent: cpuPercent },
+    disk,
+    net,
     uptime: now - (getCachedStartedAt(name) ?? connectionState.vmStartTimes.get(path)),
     guestIp: guestIp ?? undefined,
     guestHostname: guestHostname ?? undefined,

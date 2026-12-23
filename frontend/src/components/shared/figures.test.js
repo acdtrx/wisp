@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { cardLines, meterFill, rowUnits } from './figures.js';
+import { cardLines, cpuFigure, meterFill, rowUnits } from './figures.js';
 
 const vmIdentity = (ip, hostname, uptime) => [
   { label: 'Address', value: ip, mono: true, copy: true },
@@ -25,6 +25,14 @@ test("a running VM's card: address with its copy button, host name, uptime; CPU 
     { label: 'CPU', unit: null, value: '5.8%', meter: 5.8 },
     { label: 'Disk', unit: 'MB/s', value: 'r', meter: null },
     { label: 'Net', unit: 'MB/s', value: 'r', meter: null },
+  ]);
+});
+
+test("a CPU the stream's first sample does not have yet is a dash that keeps its line and its meter", () => {
+  assert.deepEqual(cardLines({ live: [cpuFigure(null), cpuFigure(0), cpuFigure(12.34)] }).live, [
+    { label: 'CPU', unit: null, value: '—', meter: 0 },
+    { label: 'CPU', unit: null, value: '0.0%', meter: 0 },
+    { label: 'CPU', unit: null, value: '12.3%', meter: 12.34 },
   ]);
 });
 

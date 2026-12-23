@@ -1,5 +1,5 @@
-import { formatDecimal, formatLanIpHost, formatMemory, formatMemoryOf, formatUptimeMs } from '../../utils/formatters.js';
-import { PERCENT_SLOT } from './FiguresRow.jsx';
+import { formatLanIpHost, formatMemory, formatMemoryOf, formatUptimeMs } from '../../utils/formatters.js';
+import { cpuFigure } from './figures.js';
 
 /** What formatMemoryOf usually writes at its widest: a limit set in MB ("255 / 256 MB"). A limit in GB writes wider ("512 MB / 2 GB") and grows the slot. */
 const MEMORY_SLOT = '999 / 999 MB';
@@ -9,10 +9,9 @@ const MEMORY_SLOT = '999 / 999 MB';
  * `Form` (the row or the card, docs/specs/UI.md, Workload pages): its `address` and
  * `localName`, each left out while it has none, then from `stats` (its stats stream's
  * last frame, or null before one) its uptime, CPU and memory, a meter beside memory
- * only when it has a limit. The caller decides by its state whether these are shown.
+ * only when it has a limit; a frame that sampled neither shows neither. The caller decides by its state whether these are shown.
  */
 export default function UsageFigures({ address, localName, stats, Form }) {
-  const cpu = stats?.cpuPercent ?? null;
   const used = stats?.memoryUsageMiB ?? null;
   const limit = stats?.memoryLimitMiB || null;
   const uptime = stats ? formatUptimeMs(stats.uptime) : '—';
@@ -24,7 +23,7 @@ export default function UsageFigures({ address, localName, stats, Form }) {
         { label: 'Uptime', value: uptime === '—' ? null : uptime, prefix: 'up', keep: true },
       ]}
       live={[
-        { label: 'CPU', value: cpu == null ? null : `${formatDecimal(cpu)}%`, slot: PERCENT_SLOT, percent: cpu },
+        ...(used == null ? [] : [cpuFigure(stats.cpuPercent)]),
         {
           label: 'Memory',
           value: used == null ? null : limit ? formatMemoryOf(used, limit) : formatMemory(used),
