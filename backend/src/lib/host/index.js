@@ -9,6 +9,7 @@
 import { platform } from 'node:os';
 
 import { setHostLogger } from './hostLog.js';
+import { createHostStatsSampler } from './hostStatsSampler.js';
 
 const isLinux = platform() === 'linux';
 
@@ -59,8 +60,13 @@ export const stop = usbImpl.stop;
 export const getDevices = usbImpl.getDevices;
 export const onChange = usbImpl.onChange;
 
-// /proc stats
-export const getHostStats = statsImpl.getHostStats;
+// /proc stats: the events stream's sample, and a one-off measurement
+const hostStats = createHostStatsSampler({
+  readHostCounters: statsImpl.readHostCounters,
+  hostStatsSince: statsImpl.hostStatsSince,
+});
+export const sampleHostStats = hostStats.sampleHostStats;
+export const measureHostStats = hostStats.measureHostStats;
 
 // Reboot-required signal
 export const getRebootSignal = rebootImpl.getRebootSignal;

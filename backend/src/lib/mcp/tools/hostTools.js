@@ -1,4 +1,4 @@
-import { buildHostStatsPayload } from '../../hostStatsSnapshot.js';
+import { measureHostStatsOnce } from '../../hostStatsSnapshot.js';
 import { getHostHardwareInfo } from '../../host/index.js';
 
 export const hostTools = [
@@ -8,11 +8,11 @@ export const hostTools = [
     description:
       'One sample of the live host stats (the same payload the UI streams over SSE): CPU usage and ' +
       'per-core load, temperatures and thermal zones, power draw when available, memory and swap, ' +
-      'disk and network throughput, running workload counts, pending OS updates, and Wisp ' +
+      'disk and network throughput (CPU use and rates over the 250 ms it measures), running workload counts, pending OS updates, and Wisp ' +
       'self-update status.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     scope: 'read',
-    handler: () => buildHostStatsPayload(),
+    handler: () => measureHostStatsOnce(),
   },
   {
     name: 'get_host_hardware',

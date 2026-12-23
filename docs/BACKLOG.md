@@ -349,20 +349,12 @@ on backups.
 
 ## Host, storage, stats
 
-**A workload's first figures after a pause in watching are an average over it.** The
-managers keep a VM's or a container's last sample while it runs, whoever asked: a page
-opened an hour after the last one closed shows, for one tick, the CPU, disk and network
-rates averaged over that hour. **Revisit trigger:** such a figure taken for the current
-one, or the stats streams' next change.
-
-**A host stats sample's rates are since the last sample, whoever took it.** The host's
-CPU use (and per core), disk and network rates are deltas from the previous call of the
-stats sample, kept module-wide: the first sample after Wisp starts reads 0% and 0 MB/s,
-and one taken with no events stream open averages over however long ago the last one
-was. `GET /api/host/stats`, `wisp host stats` and MCP's `get_host_stats` take such a
-sample on demand (seen on tini, 2026-11-27: the first `wisp host stats` after a restart
-read 0% CPU on every core, the second 1.3%). **Revisit trigger:** a one-off sample taken
-for a real figure, or the stats sampler's next change.
+**The first figures after a pause in watching are an average over it.** The last sample
+is kept, whoever asked: a VM's or a container's page opened an hour after the last one
+closed shows, for one tick, the CPU, disk and network rates averaged over that hour, and
+so does the top bar for the host's when no events stream was open meanwhile. (After
+Wisp's own start the host's first frame has no earlier sample and reads 0.) **Revisit
+trigger:** such a figure taken for the current one, or the stats streams' next change.
 
 **A hung CIFS mount blocks Node's filesystem calls.** The readers of a share that remain
 on libuv's thread pool can each be held there by an unresponsive SMB share, and about 4

@@ -41,7 +41,8 @@ mockModule('../lib/deploymentOverview.js', {
 /** When set, the stats sample fails with it, as a read of it would. */
 let statsFailure = null;
 mockModule('../lib/hostStatsSnapshot.js', {
-  buildHostStatsPayload: async () => {
+  sampleHostStatsForStream: async () => { throw new Error('the stream\'s sample, not a one-off read\'s'); },
+  measureHostStatsOnce: async () => {
     if (statsFailure) throw statsFailure;
     return structuredClone(STATS);
   },

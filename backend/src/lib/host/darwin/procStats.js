@@ -5,14 +5,11 @@
 import { execFileSync } from 'node:child_process';
 import { cpus, loadavg, totalmem, freemem } from 'node:os';
 
-let prevAgg = null;
-let prevPerCore = null;
-
 /**
  * Aggregate and per-core idle vs total CPU time (same tick as os.cpus()).
  * @returns {{ idle: number, total: number, perCore: { idle: number, total: number }[] } | null}
  */
-function sampleCpuTimes() {
+function readCpuTimes() {
   const list = cpus();
   if (!list.length) return null;
 
@@ -33,42 +30,13 @@ function sampleCpuTimes() {
   return { idle: idleSum, total: totalSum, perCore };
 }
 
-function getCpuUsage() {
-  const current = sampleCpuTimes();
-  if (!current) return 0;
-
-  if (!prevAgg) {
-    prevAgg = { idle: current.idle, total: current.total };
-    return 0;
-  }
-
-  const deltaTotal = current.total - prevAgg.total;
-  const deltaIdle = current.idle - prevAgg.idle;
-  prevAgg = { idle: current.idle, total: current.total };
-
+/** Percent of the CPU time between two reads that was not idle; 0 with no earlier read. */
+function cpuUsage(prev, current) {
+  if (!prev || !current) return 0;
+  const deltaTotal = current.total - prev.total;
+  const deltaIdle = current.idle - prev.idle;
   if (deltaTotal <= 0) return 0;
   return ((deltaTotal - deltaIdle) / deltaTotal) * 100;
-}
-
-function getCpuPerCoreUsage() {
-  const current = sampleCpuTimes();
-  if (!current || current.perCore.length === 0) return [];
-
-  if (!prevPerCore || prevPerCore.length !== current.perCore.length) {
-    prevPerCore = current.perCore.map((c) => ({ ...c }));
-    return new Array(current.perCore.length).fill(0);
-  }
-
-  const out = current.perCore.map((cur, i) => {
-    const prev = prevPerCore[i];
-    const deltaTotal = cur.total - prev.total;
-    const deltaIdle = cur.idle - prev.idle;
-    if (deltaTotal <= 0) return 0;
-    return ((deltaTotal - deltaIdle) / deltaTotal) * 100;
-  });
-
-  prevPerCore = current.perCore.map((c) => ({ ...c }));
-  return out;
 }
 
 /**
@@ -177,7 +145,13 @@ function getMemoryStats() {
   };
 }
 
-export function getHostStats() {
+/** The counters the host's rates come from: here the CPU's alone. */
+export function readHostCounters() {
+  return { cpu: readCpuTimes() };
+}
+
+/** The host's figures: CPU use between two reads of the counters (`prev` null: 0), the rest as it is now. */
+export function hostStatsSince(prev, { cpu }) {
   const la = loadavg();
   const loadAvg = Array.isArray(la) && la.length >= 3
     ? [la[0], la[1], la[2]]
@@ -185,8 +159,8 @@ export function getHostStats() {
 
   return {
     cpu: {
-      percent: getCpuUsage(),
-      perCore: getCpuPerCoreUsage(),
+      percent: cpuUsage(prev?.cpu, cpu),
+      perCore: (cpu?.perCore ?? []).map((core, i) => cpuUsage(prev?.cpu?.perCore[i], core)),
     },
     memory: getMemoryStats(),
     loadAvg,

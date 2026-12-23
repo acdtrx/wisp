@@ -1,5 +1,5 @@
 import { errorBody } from '../lib/appErrors.js';
-import { buildHostStatsPayload } from '../lib/hostStatsSnapshot.js';
+import { sampleHostStatsForStream } from '../lib/hostStatsSnapshot.js';
 import { listVMs, subscribeVMListChange, subscribeVMChange } from '../lib/vmManager/index.js';
 import {
   listContainers, subscribeContainerListChange, subscribeContainerChange, subscribeImagesChange,
@@ -100,7 +100,7 @@ export default async function eventsRoutes(fastify) {
 
       async function sendStats() {
         try {
-          sendTopic(TOPIC.STATS, await buildHostStatsPayload());
+          sendTopic(TOPIC.STATS, await sampleHostStatsForStream());
         } catch (err) {
           fastify.log.error({ err }, 'events: failed to gather host stats');
           sendTopic(TOPIC.STATS, errorBody(err));

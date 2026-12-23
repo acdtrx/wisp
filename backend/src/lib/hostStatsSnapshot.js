@@ -1,10 +1,11 @@
 /**
- * One host-stats snapshot: the `stats` topic's payload. Shared by the events
- * stream (which sends it every 5 s), and by `GET /api/host/stats` and the MCP
- * get_host_stats tool (which answer a single sample).
+ * The `stats` topic's payload: sampled for the events stream, which sends it
+ * every 5 s, and measured once for `GET /api/host/stats` and the MCP
+ * get_host_stats tool.
  */
 import {
-  getHostStats,
+  sampleHostStats,
+  measureHostStats,
   getPendingUpdatesCount,
   getLastCheckedAt,
   isUpdateOperationInProgress,
@@ -28,9 +29,18 @@ async function fromList(read) {
   }
 }
 
-export async function buildHostStatsPayload() {
+/** The stream's payload: its rates since the stream's last sample. */
+export async function sampleHostStatsForStream() {
+  return buildPayload(sampleHostStats());
+}
+
+/** A one-off reader's payload: its rates measured for it, over about 250 ms. */
+export async function measureHostStatsOnce() {
+  return buildPayload(await measureHostStats());
+}
+
+async function buildPayload(host) {
   const hardware = getHostHardware();
-  const host = getHostStats();
   // One cheap libvirt question per tick: a libvirtd gone away marks the VM list
   // stale, so the list read below (and the vms topic) reports it.
   await pingLibvirt();

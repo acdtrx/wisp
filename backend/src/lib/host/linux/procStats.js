@@ -5,15 +5,6 @@ import { isAbsent, logHostFailureOnce } from '../hostLog.js';
 
 const SECTOR_BYTES = 512;
 
-let prevCpu = null;
-let prevCpuPerCore = null;
-let prevDisk = null;
-let prevDiskTime = 0;
-let prevNet = null;
-let prevNetTime = 0;
-let prevPowerUj = null;
-let prevPowerTime = 0;
-
 /**
  * A /proc or /sys file read every stats tick, or null when it has no value.
  * Sensor drivers fail reads in ordinary use (EIO, EAGAIN, ENODEV, ENXIO, EPERM;
@@ -29,84 +20,38 @@ function readFile(path) {
   }
 }
 
-function parseCpuStats() {
-  const content = readFile('/proc/stat');
-  if (!content) return null;
-
-  const line = content.split('\n').find((l) => l.startsWith('cpu '));
-  if (!line) return null;
-
-  // user nice system idle iowait irq softirq steal
+/** Idle and total CPU time of a /proc/stat line: user nice system idle iowait irq softirq steal. */
+function parseCpuLine(line) {
   const parts = line.trim().split(/\s+/).slice(1).map(Number);
   const idle = parts[3] + (parts[4] || 0); // idle + iowait
   const total = parts.reduce((sum, v) => sum + v, 0);
-
   return { idle, total };
 }
 
-/**
- * Parse per-core CPU stats from /proc/stat (cpu0, cpu1, ...).
- * Returns array of { idle, total } per core, or null.
- */
-function parseCpuPerCoreStats() {
+/** CPU time so far, of the host and of each core (cpu0, cpu1, ...), or null. */
+function parseCpuStats() {
   const content = readFile('/proc/stat');
   if (!content) return null;
-
-  const lines = content.split('\n').filter((l) => /^cpu\d+\s/.test(l));
-  if (lines.length === 0) return null;
-
-  const cores = [];
-  for (const line of lines) {
-    const parts = line.trim().split(/\s+/).slice(1).map(Number);
-    const idle = parts[3] + (parts[4] || 0);
-    const total = parts.reduce((sum, v) => sum + v, 0);
-    cores.push({ idle, total });
-  }
-  return cores;
+  const lines = content.split('\n');
+  const all = lines.find((l) => l.startsWith('cpu '));
+  if (!all) return null;
+  return { all: parseCpuLine(all), perCore: lines.filter((l) => /^cpu\d+\s/.test(l)).map(parseCpuLine) };
 }
 
-function getCpuUsage() {
-  const current = parseCpuStats();
-  if (!current) return 0;
-
-  /* Module-level prevCpu is safe: single event loop, no concurrent callers. */
-  if (!prevCpu) {
-    prevCpu = current;
-    return 0;
-  }
-
-  const deltaTotal = current.total - prevCpu.total;
-  const deltaIdle = current.idle - prevCpu.idle;
-
-  prevCpu = current;
-
+/** Percent of the CPU time between two reads that was not idle; 0 with no earlier read. */
+function cpuUsage(prev, current) {
+  if (!prev || !current) return 0;
+  const deltaTotal = current.total - prev.total;
+  const deltaIdle = current.idle - prev.idle;
   if (deltaTotal === 0) return 0;
   return ((deltaTotal - deltaIdle) / deltaTotal) * 100;
 }
 
-/**
- * Returns array of per-core CPU usage percentages, or empty array if unavailable.
- */
-function getCpuPerCoreUsage() {
-  const current = parseCpuPerCoreStats();
-  if (!current || current.length === 0) return [];
-
-  if (!prevCpuPerCore || prevCpuPerCore.length !== current.length) {
-    prevCpuPerCore = current;
-    return new Array(current.length).fill(0);
-  }
-
-  const perCore = current.map((cur, i) => {
-    const prev = prevCpuPerCore[i];
-    const deltaTotal = cur.total - prev.total;
-    const deltaIdle = cur.idle - prev.idle;
-    if (deltaTotal === 0) return 0;
-    return ((deltaTotal - deltaIdle) / deltaTotal) * 100;
-  });
-
-  prevCpuPerCore = current;
-
-  return perCore;
+/** Each core's use, or an empty array if unavailable; zeros when the cores are not those of the earlier read. */
+function cpuPerCoreUsage(prev, current) {
+  const cores = current?.perCore ?? [];
+  const sameCores = prev?.perCore.length === cores.length;
+  return cores.map((core, i) => cpuUsage(sameCores ? prev.perCore[i] : null, core));
 }
 
 /**
@@ -348,38 +293,22 @@ function getPrimaryCpuZone(zones) {
 const RAPL_ENERGY_PATH = '/sys/class/powercap/intel-rapl/intel-rapl:0/energy_uj';
 
 /**
- * CPU package power in watts from Intel RAPL (energy_uj). Delta-based. Returns null if unavailable.
+ * CPU package energy so far, from Intel RAPL (energy_uj), or null if unavailable.
  * Requires readable energy_uj (often root or udev/ACL). Not available in VMs or on non-Intel.
  */
-function getCpuPowerWatts() {
+function readPackageEnergyUj() {
   const content = readFile(RAPL_ENERGY_PATH);
   if (!content) return null;
-
   const energyUj = parseInt(content.trim(), 10);
-  if (!Number.isInteger(energyUj) || energyUj < 0) return null;
+  return Number.isInteger(energyUj) && energyUj >= 0 ? energyUj : null;
+}
 
-  const now = Date.now();
-
-  if (prevPowerUj === null) {
-    prevPowerUj = energyUj;
-    prevPowerTime = now;
-    return null;
-  }
-
-  const elapsedSec = (now - prevPowerTime) / 1000;
-  if (elapsedSec <= 0) {
-    prevPowerUj = energyUj;
-    prevPowerTime = now;
-    return null;
-  }
-
+/** CPU package power in watts between two energy reads, or null with fewer than two. */
+function cpuPowerWatts(prevUj, energyUj, elapsedSec) {
+  if (prevUj == null || energyUj == null || elapsedSec <= 0) return null;
   // energy_uj can wrap (e.g. at 2^32)
-  let deltaUj = energyUj - prevPowerUj;
+  let deltaUj = energyUj - prevUj;
   if (deltaUj < 0) deltaUj += 2 ** 32;
-
-  prevPowerUj = energyUj;
-  prevPowerTime = now;
-
   const watts = (deltaUj / 1_000_000) / elapsedSec;
   return Math.round(watts * 100) / 100;
 }
@@ -407,34 +336,7 @@ function parseDiskStats() {
     writeSectors += parseInt(parts[9], 10) || 0;  // sectors written
   }
 
-  return { readSectors, writeSectors };
-}
-
-function getDiskIO() {
-  const current = parseDiskStats();
-  if (!current) return { readMBs: 0, writeMBs: 0 };
-
-  const now = Date.now();
-
-  if (!prevDisk) {
-    prevDisk = current;
-    prevDiskTime = now;
-    return { readMBs: 0, writeMBs: 0 };
-  }
-
-  const elapsed = (now - prevDiskTime) / 1000;
-  if (elapsed <= 0) return { readMBs: 0, writeMBs: 0 };
-
-  const deltaRead = current.readSectors - prevDisk.readSectors;
-  const deltaWrite = current.writeSectors - prevDisk.writeSectors;
-
-  prevDisk = current;
-  prevDiskTime = now;
-
-  return {
-    readMBs: Math.max(0, (deltaRead * SECTOR_BYTES) / (1024 * 1024) / elapsed),
-    writeMBs: Math.max(0, (deltaWrite * SECTOR_BYTES) / (1024 * 1024) / elapsed),
-  };
+  return { readBytes: readSectors * SECTOR_BYTES, writeBytes: writeSectors * SECTOR_BYTES };
 }
 
 /**
@@ -476,49 +378,51 @@ function parseNetStats() {
   return { rxBytes, txBytes };
 }
 
-function getNetIO() {
-  const current = parseNetStats();
-  if (!current) return { rxMBs: 0, txMBs: 0 };
+/** MB/s of a byte counter between two reads; 0 with no earlier read. */
+function rateMBs(prevBytes, bytes, elapsedSec) {
+  if (prevBytes == null || bytes == null || elapsedSec <= 0) return 0;
+  return Math.max(0, (bytes - prevBytes) / (1024 * 1024) / elapsedSec);
+}
 
-  const now = Date.now();
-
-  if (!prevNet) {
-    prevNet = current;
-    prevNetTime = now;
-    return { rxMBs: 0, txMBs: 0 };
-  }
-
-  const elapsed = (now - prevNetTime) / 1000;
-  if (elapsed <= 0) return { rxMBs: 0, txMBs: 0 };
-
-  const deltaRx = current.rxBytes - prevNet.rxBytes;
-  const deltaTx = current.txBytes - prevNet.txBytes;
-
-  prevNet = current;
-  prevNetTime = now;
-
+/** The counters the host's rates come from, each null when it could not be read, and when they were read. */
+export function readHostCounters() {
   return {
-    rxMBs: Math.max(0, deltaRx / (1024 * 1024) / elapsed),
-    txMBs: Math.max(0, deltaTx / (1024 * 1024) / elapsed),
+    at: Date.now(),
+    cpu: parseCpuStats(),
+    energyUj: readPackageEnergyUj(),
+    disk: parseDiskStats(),
+    net: parseNetStats(),
   };
 }
 
-export function getHostStats() {
+/**
+ * The host's figures: CPU use, power and the disk and network rates over the
+ * time between two reads of the counters (`prev` null when there is no earlier
+ * one), the rest as it is now.
+ */
+export function hostStatsSince(prev, counters) {
+  const elapsedSec = prev ? (counters.at - prev.at) / 1000 : 0;
   const thermalZones = getThermalZones();
   const primaryCpuZone = getPrimaryCpuZone(thermalZones);
 
   return {
     cpu: {
-      percent: getCpuUsage(),
-      perCore: getCpuPerCoreUsage(),
+      percent: cpuUsage(prev?.cpu?.all, counters.cpu?.all),
+      perCore: cpuPerCoreUsage(prev?.cpu, counters.cpu),
     },
     memory: getMemoryStats(),
     loadAvg: getLoadAverage(),
     cpuTemp: primaryCpuZone?.tempC ?? null,
     cpuTempThresholds: primaryCpuZone ? { maxC: primaryCpuZone.maxC ?? null, critC: primaryCpuZone.critC ?? null } : null,
     thermalZones,
-    cpuPowerWatts: getCpuPowerWatts(),
-    disk: getDiskIO(),
-    net: getNetIO(),
+    cpuPowerWatts: cpuPowerWatts(prev?.energyUj, counters.energyUj, elapsedSec),
+    disk: {
+      readMBs: rateMBs(prev?.disk?.readBytes, counters.disk?.readBytes, elapsedSec),
+      writeMBs: rateMBs(prev?.disk?.writeBytes, counters.disk?.writeBytes, elapsedSec),
+    },
+    net: {
+      rxMBs: rateMBs(prev?.net?.rxBytes, counters.net?.rxBytes, elapsedSec),
+      txMBs: rateMBs(prev?.net?.txBytes, counters.net?.txBytes, elapsedSec),
+    },
   };
 }

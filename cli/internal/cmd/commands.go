@@ -614,7 +614,8 @@ func commandTable() []*command {
 				"temperature and power draw, memory and swap, disk and network rates, how many VMs and\n" +
 				"containers run, pending OS updates, whether a reboot is required, and Wisp's own\n" +
 				"update. Then each temperature sensor. A figure the host has no sensor for reads as\n" +
-				"none. The host is read, never changed, from the CLI.",
+				"none. CPU use, power and the rates are measured for this print, over a quarter of a\n" +
+				"second. The host is read, never changed, from the CLI.",
 			Flags:   []flagDef{jsonFlag},
 			Example: "wisp host stats",
 			run:     runHostStats,

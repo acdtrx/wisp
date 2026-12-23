@@ -27,7 +27,7 @@ import {
 } from '../lib/host/index.js';
 import { assertBridgeNotInUse } from '../lib/networkBridgeUsage.js';
 import { buildDeploymentOverview } from '../lib/deploymentOverview.js';
-import { buildHostStatsPayload } from '../lib/hostStatsSnapshot.js';
+import { measureHostStatsOnce } from '../lib/hostStatsSnapshot.js';
 import { asAppError, createAppError } from '../lib/appErrors.js';
 import { onSSEClose, setupSSE, writeSSEError } from '../lib/sse.js';
 import { getDevices as getHostDisksCached, onChange as onHostDiskChange } from '../lib/storage/index.js';
@@ -311,7 +311,7 @@ export default async function hostRoutes(fastify) {
   fastify.get('/host/stats', {
     config: { auth: 'read' },
     schema: { response: { 200: hostStatsSchema } },
-    handler: async () => buildHostStatsPayload(),
+    handler: async () => measureHostStatsOnce(),
   });
 
   // The whole deployment in one answer, the MCP get_deployment_overview's
