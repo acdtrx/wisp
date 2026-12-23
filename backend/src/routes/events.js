@@ -156,14 +156,8 @@ export default async function eventsRoutes(fastify) {
         sendTopic(TOPIC.CHANGES, change);
       }
 
-      await Promise.all([
-        sendStats(), sendVMs(), sendContainers(), sendRunners(), sendSections(), sendBackups(), sendHome(),
-      ]);
-      sendDiscovery();
-      sendJobs();
-      sendChange({ kind: CHANGE_KIND.ALL });
-
-      const statsTimer = setInterval(sendStats, HOST_STATS_INTERVAL_MS);
+      /* Subscribed before the first frames are gathered: a change made while they are
+       * gathered starts a newer gather, which is the one sent (latestGatherSender). */
       const unsubscribes = [
         subscribeVMListChange(() => { sendVMs(); sendHome(); }),
         subscribeContainerListChange(() => { sendContainers(); sendHome(); }),
@@ -191,10 +185,20 @@ export default async function eventsRoutes(fastify) {
         subscribeCertificateChange(() => { sendChange({ kind: CHANGE_KIND.CERTIFICATE }); sendHome(); }),
       ];
 
+      let statsTimer = null;
       onSSEClose(reply, () => {
         clearInterval(statsTimer);
         for (const unsubscribe of unsubscribes) unsubscribe();
       });
+
+      await Promise.all([
+        sendStats(), sendVMs(), sendContainers(), sendRunners(), sendSections(), sendBackups(), sendHome(),
+      ]);
+      sendDiscovery();
+      sendJobs();
+      sendChange({ kind: CHANGE_KIND.ALL });
+
+      if (!reply.raw.destroyed) statsTimer = setInterval(sendStats, HOST_STATS_INTERVAL_MS);
     },
   });
 }
