@@ -67,6 +67,7 @@ const ADDRESS_PROBE_MS = 60_000;
  * @property {number} stopGraceSeconds - the grace its record carries from its start
  * @property {number | null} stopAt - when Wisp asked it to stop (ms)
  * @property {number | null} killAt - when Wisp killed it, or its runner's delete did (ms)
+ * @property {boolean} stopSent - its stop is carried out, once: the launch and a stop can both come to it
  * @property {AbortController} abort - cuts the launch, and the end wait
  * @property {ReturnType<typeof setTimeout> | null} graceTimer
  * @property {boolean} ending - its task is seen ended: no stop, kill or signal is taken for it
@@ -91,7 +92,7 @@ function newHandle(runner, run, fields = {}) {
   let markEnded;
   const ended = new Promise((resolve) => { markEnded = resolve; });
   const handle = {
-    runner, run, phase: 'starting', mac: null, bridge: null, pid: 0, stopGraceSeconds: 0, stopAt: null, killAt: null,
+    runner, run, phase: 'starting', mac: null, bridge: null, pid: 0, stopGraceSeconds: 0, stopAt: null, killAt: null, stopSent: false,
     abort: new AbortController(), graceTimer: null, ending: false, signals: new Set(), detached: false,
     ended, markEnded, ...fields,
   };
@@ -580,7 +581,8 @@ function signalRun(handle, signal) {
  * `remainingMs` arms the SIGKILL only, for a stop asked before a restart of Wisp.
  */
 async function sendStop(handle, { remainingMs } = {}) {
-  if (handle.ending) return;
+  if (handle.ending || handle.stopSent) return;
+  handle.stopSent = true;
   clearTimeout(handle.graceTimer);
   const ms = remainingMs ?? handle.stopGraceSeconds * 1000;
   handle.graceTimer = setTimeout(() => {

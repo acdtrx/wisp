@@ -24,6 +24,8 @@ let termExits = true;
 let startGate = null;
 /** When set, reading an ended run's usage waits for it: the end is held while it is recorded. */
 let usageGate = null;
+/** When set, publishing a run's name waits for it: the launch is held after its task runs. */
+let publishGate = null;
 const usageReads = [];
 const strayNetns = new Set();
 
@@ -115,7 +117,14 @@ mock.module(new URL('../networking/index.js', import.meta.url).href, {
 });
 mock.module(new URL('../mdns/index.js', import.meta.url).href, {
   exports: {
-    registerAddress: async (key, host, ip) => { published.set(key, { host, ip }); return `${host}.local`; },
+    registerAddress: async (key, host, ip) => {
+      if (publishGate) {
+        publishGate.reached.resolve();
+        await publishGate.open.promise;
+      }
+      published.set(key, { host, ip });
+      return `${host}.local`;
+    },
     deregisterAddress: async (key) => { published.delete(key); },
     sanitizeHostname: (s) => s.toLowerCase(),
     stripCidr: (s) => (s ? String(s).split('/')[0] : ''),
@@ -154,6 +163,7 @@ beforeEach(async () => {
   termExits = true;
   startGate = null;
   usageGate = null;
+  publishGate = null;
   runnerCount += 1;
   runner = {
     name: `r${runnerCount}`,
@@ -385,6 +395,21 @@ test('a stop sends SIGTERM and records stopRequestedAt; one that ignores it is k
   assert.equal(ended.exitCode, 137);
   await assert.rejects(lifecycle.stopRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
   await assert.rejects(lifecycle.killRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
+});
+
+test('a stop that lands while the launch finishes sends SIGTERM once', async () => {
+  publishGate = { reached: deferred(), open: deferred() };
+  termExits = false;
+  const name = await lifecycle.createRun(runner, {});
+  // The task runs and the launch has not come to its own hand-off of a stop yet.
+  await publishGate.reached.promise;
+  await lifecycle.stopRun(runner, name);
+  const task = taskOf(await recordOf(name));
+  assert.deepEqual(task.signals, ['SIGTERM']);
+  publishGate.open.resolve();
+  const ended = await until('ended', stateIs(name, 'ended'), 4000);
+  assert.deepEqual(task.signals, ['SIGTERM', 'SIGKILL']);
+  assert.equal(ended.outcome, 'stopped');
 });
 
 test('a kill while a stop waits ends the run killed', async () => {

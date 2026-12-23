@@ -193,11 +193,6 @@ on, or one recorded `starting`, stays as recorded with nothing following it unti
 next restart of Wisp: it counts as on, cannot be stopped, and retention never removes
 it. Matching them when containerd connects, not at the start, would close it.
 
-**A stop in the moment a run turns `running` sends SIGTERM twice.** The stop asked
-during the launch is carried out when the task has started, and a stop that lands in
-that same moment sends its own and restarts the grace period. Both reach only the run's
-own task.
-
 **A start with a large input can time out in the Run dialog and still start.** Once the
 input is sent, the browser waits for the reply as for a short request (45 s,
 `frontend/src/api/upload.js`), while the server reads each staged archive again to check
