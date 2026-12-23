@@ -85,3 +85,25 @@ test('a file or a symbolic link at it, or on the way to it, is refused, and noth
   }
   assert.deepEqual(readdirSync(elsewhere), []);
 });
+
+test('a folder the start sent that its owner cannot enter, at it or on the way to it, is refused', async () => {
+  for (const mode of [0o600, 0o444, 0o000]) {
+    for (const workingDir of ['/work/app', '/work/app/deep']) {
+      const dirOf = runFolders();
+      const app = path.join(dirOf('work'), 'app');
+      mkdirSync(app);
+      chmodSync(app, mode);
+      await assert.rejects(makeWorkingDir(FOLDERS, workingDir, dirOf), (err) => {
+        assert.equal(err.code, 'RUNNER_INPUT_UNSAFE');
+        assert.ok(err.message.includes(`a folder at "work/app" that its owner cannot enter (mode ${mode.toString(8).padStart(4, '0')})`), err.message);
+        return true;
+      });
+      chmodSync(app, 0o755); // so that the test's own files can be removed
+      assert.deepEqual(readdirSync(app), [], 'nothing was made in it');
+    }
+  }
+  const dirOf = runFolders();
+  chmodSync(dirOf('work'), 0o600);
+  await assert.rejects(makeWorkingDir(FOLDERS, '/work/app', dirOf), { code: 'RUNNER_INPUT_UNSAFE' });
+  chmodSync(dirOf('work'), 0o755);
+});
