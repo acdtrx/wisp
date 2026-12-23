@@ -37,6 +37,7 @@
 - **A rolled-back update's files go at the next download** — every staged tree is removed before a new one is made, where a failed release kept a few hundred MB for good.
 - **The installer shows its last lines** — the follower reads the log to its end and then removes it; the "Access:" line was lost once in five pushes.
 - **noVNC ships once** — a release held it under `frontend/public` and `frontend/dist`; the built copy is the one served.
+- **A VM started outside Wisp with no saved definition is not shown** — a transient domain (`virsh create`) is not listed and answers as not found, where it listed and every change to it failed; its name stays taken. `VM_TRANSIENT` is gone.
 
 ## 2026-12-22
 
