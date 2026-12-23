@@ -7,7 +7,8 @@
  *
  * A raw button outside the button primitives is refused (RAW_BUTTON_SELECTORS below).
  * `wisp/catch-says-why` (scripts/eslint-rules/) refuses a catch that drops its error
- * without a comment that says why.
+ * without a comment that says why, and `wisp/no-duplicate-jsx-prop` a prop given twice
+ * to one element.
  *
  * Inline config (`eslint-disable`, `/* global *\/`, `/* eslint … *\/`) is not
  * honoured, and `npm run lint` fails on the warning it leaves: an allowance, if
@@ -17,6 +18,7 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 import catchSaysWhy from './scripts/eslint-rules/catchSaysWhy.mjs';
+import noDuplicateJsxProp from './scripts/eslint-rules/noDuplicateJsxProp.mjs';
 import { CHANGE_KIND, JOB_KIND, TOPIC } from './shared/wireNames.js';
 
 /**
@@ -109,7 +111,7 @@ const correctness = {
 };
 
 /** The project's own rules (scripts/eslint-rules/). */
-const wisp = { rules: { 'catch-says-why': catchSaysWhy } };
+const wisp = { rules: { 'catch-says-why': catchSaysWhy, 'no-duplicate-jsx-prop': noDuplicateJsxProp } };
 
 /**
  * Browser globals that are everyday variable names: a bare use is far more often
@@ -158,6 +160,7 @@ export default [
       ...correctness,
       'no-restricted-syntax': ['error', ...FRONTEND_SELECTORS],
       'no-shadow': 'error',
+      'wisp/no-duplicate-jsx-prop': 'error',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
     },

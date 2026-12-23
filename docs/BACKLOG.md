@@ -531,13 +531,6 @@ on the Mac (exit `null`, not 64) while other test files ran beside it, and passe
 (found in the host-certificate build, 2026-11-25). **Revisit trigger:** it fails again, or
 any helper test times out in the release workflow.
 
-**No check refuses a duplicate JSX prop.** A component given the same prop twice keeps
-the last one silently: that is how a doubled `saveDisabledReason` on the VM General card
-let its Save on while its CPU or RAM had a problem (found in the frontend data flow
-milestone 4 run, 2026-11-21). ESLint's core rules have none for JSX, and no React plugin
-is installed (`eslint-plugin-react`'s `jsx-no-duplicate-props` would be one, a new dev
-dependency). **Revisit trigger:** another duplicate prop found in review or as a bug.
-
 **The source checks read code with a hand lexer.** `check-imports.mjs`, `check-fences.mjs`
 and `check-error-messages.mjs` find imports, calls and strings through `scripts/sourceScan.mjs`,
 which strips comments by hand: a `/*` or a lone backtick in JSX text, a regex after `i++ /`,
