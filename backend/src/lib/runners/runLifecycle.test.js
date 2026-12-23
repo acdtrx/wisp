@@ -106,7 +106,7 @@ const containerManager = {
 mock.module(new URL('../containerManager/index.js', import.meta.url).href, { exports: containerManager });
 mock.module(new URL('../networking/index.js', import.meta.url).href, {
   exports: {
-    getDefaultContainerParentBridge: async () => 'br0',
+    getDefaultBridge: async () => 'br0',
     ipv4CidrFromProcFibTrie: async () => '10.0.0.5/24',
     ipv6GlobalCidrFromProcIfInet6: async () => null,
   },

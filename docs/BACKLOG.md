@@ -136,12 +136,6 @@ the leases of the running containers, which would then not be renewed. The old d
 keeps working until the next reboot or restart. **Revisit trigger:** a plugin upgrade
 whose DHCP daemon must run at once (a fix in `dhcp` itself).
 
-**The default bridge for VMs and containers is the first non-VLAN-style bridge, not the
-uplink's.** `getDefaultContainerParentBridge` (and through it `getDefaultBridge`) takes the
-first bridge in `/sys/class/net` whose name is not VLAN-style, so a `docker0` or another
-bridge can win over the one carrying the uplink. **Revisit trigger:** a host with a second bridge whose
-new workloads land on it.
-
 **VMs and containers do not get the uplink's jumbo MTU.** On a host whose uplink runs at
 a jumbo MTU (9000), setup gives the bridge that MTU, so the host keeps it, but each
 container's veth (the CNI bridge plugin's default) and each VM's tap join at 1500: frames

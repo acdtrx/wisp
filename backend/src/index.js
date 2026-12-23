@@ -36,7 +36,7 @@ import { startUpdateChecker as startWispUpdateChecker, stopUpdateChecker as stop
 import { closeAllSSE } from './lib/sse.js';
 import { start as startDiskMonitor, stop as stopDiskMonitor } from './lib/storage/index.js';
 import { connect as connectMdns, disconnect as disconnectMdns } from './lib/mdns/index.js';
-import { checkDefaultBridgeOverride, getDefaultContainerParentBridge } from './lib/networking/index.js';
+import { checkDefaultBridgeOverride, getDefaultBridge } from './lib/networking/index.js';
 import { startContainerMdnsReconciler, stopContainerMdnsReconciler } from './lib/containerMdnsReconciler.js';
 import { reconcileRunsAtBoot, detachRuns } from './lib/runners/index.js';
 import { startMdnsProbeRecovery, stopMdnsProbeRecovery } from './lib/mdnsProbeRecovery.js';
@@ -187,7 +187,7 @@ async function main() {
   await connectManagers(app.log);
   // The forwarder answers the host's own .local name from the bridge new
   // containers attach to — the segment containers reach the host on.
-  await connectMdns({ hostInterface: await getDefaultContainerParentBridge() });
+  await connectMdns({ hostInterface: await getDefaultBridge() });
 
   // Disk monitor must populate its snapshot before ensureMounts can reconcile disk entries.
   startDiskMonitor();

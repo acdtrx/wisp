@@ -29,7 +29,7 @@ import {
   signalOneOffTask, readOneOffTaskUsage, removeOneOffTask, listOneOffTasks, listStrayOneOffNetns,
 } from '../containerManager/index.js';
 import {
-  getDefaultContainerParentBridge, ipv4CidrFromProcFibTrie, ipv6GlobalCidrFromProcIfInet6,
+  getDefaultBridge, ipv4CidrFromProcFibTrie, ipv6GlobalCidrFromProcIfInet6,
 } from '../networking/index.js';
 import { registerAddress, deregisterAddress, sanitizeHostname, stripCidr } from '../mdns/index.js';
 import { announceRunner } from './runnerEvents.js';
@@ -339,7 +339,7 @@ async function launchTask(handle, runner, record, input) {
   if (!imageDigest) {
     throw createAppError('CONTAINER_IMAGE_NOT_FOUND', `No image ${record.image} on this host: "wisp runners update" pulls it again`);
   }
-  const bridge = record.network.interface ?? await getDefaultContainerParentBridge();
+  const bridge = record.network.interface ?? await getDefaultBridge();
   if (!bridge) throw createAppError('CONFIG_ERROR', 'The runner names no bridge, and the host has no default bridge');
   handle.bridge = bridge;
   await updateRun(handle.runner, handle.run, (r) => ({ ...r, imageDigest, network: { ...r.network, interface: bridge } }));
@@ -739,7 +739,7 @@ export async function sweepRunLeftovers() {
     if (held.has(id)) continue;
     log().info({ netns: id }, '[runners] removing the netns an ended run left');
     // Its container, which named its bridge, is gone: its lease is released on the default bridge, where most runs are.
-    const bridge = await getDefaultContainerParentBridge().catch(() => null /* no default bridge: the netns still goes */);
+    const bridge = await getDefaultBridge().catch(() => null /* no default bridge: the netns still goes */);
     await removeOneOffTask(id, { bridge }).catch((err) => {
       log().warn({ err: err?.message || err, netns: id }, '[runners] removing the netns an ended run left failed');
     });

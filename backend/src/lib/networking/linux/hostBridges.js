@@ -1,56 +1,102 @@
 /**
  * Linux host network introspection: bridge enumeration from /sys/class/net,
- * default-bridge selection for new VMs and container CNI parents, and
- * container IPv4/IPv6 CIDR readout from /proc/<pid>/net/{fib_trie,if_inet6}.
+ * the default bridge of new workloads from /proc/net/route, and container
+ * IPv4/IPv6 CIDR readout from /proc/<pid>/net/{fib_trie,if_inet6}.
  */
 import { access, readdir, readFile } from 'node:fs/promises';
 
 import { isVlanLikeBridgeName } from '../bridgeNaming.js';
 
-export async function listHostBridges() {
+// /proc/net/route flags: RTF_UP, and RTF_REJECT (an unreachable default routes nothing).
+const RTF_UP = 0x1;
+const RTF_REJECT = 0x200;
+
+/**
+ * The interface of the IPv4 default route in /proc/net/route text, the lowest
+ * metric's when there are several, or null when there is none. Columns: `Iface
+ * Destination Gateway Flags RefCnt Use Metric Mask …`, the addresses and flags hex.
+ */
+export function defaultRouteInterfaceFromText(text) {
+  let best = null;
+  for (const line of text.split('\n').slice(1)) {
+    const [iface, destination, , flagsHex, , , metricText, mask] = line.trim().split(/\s+/);
+    if (destination !== '00000000' || mask !== '00000000') continue;
+    const flags = parseInt(flagsHex, 16);
+    if (!(flags & RTF_UP) || flags & RTF_REJECT) continue;
+    const metric = Number(metricText);
+    if (!best || metric < best.metric) best = { iface, metric };
+  }
+  return best?.iface ?? null;
+}
+
+async function readDefaultRouteInterface() {
+  let text;
   try {
-    const entries = await readdir('/sys/class/net');
-    const bridges = [];
-    for (const name of entries) {
-      try {
-        await access(`/sys/class/net/${name}/bridge`);
-        bridges.push(name);
-      } catch { /* not a bridge */ }
-    }
-    const envBridge = process.env.WISP_DEFAULT_BRIDGE?.trim();
-    if (envBridge && bridges.includes(envBridge)) {
-      bridges.splice(bridges.indexOf(envBridge), 1);
-      bridges.unshift(envBridge);
-    } else {
-      bridges.sort((a, b) => {
-        const aVirbr = a.startsWith('virbr') ? 1 : 0;
-        const bVirbr = b.startsWith('virbr') ? 1 : 0;
-        return aVirbr - bVirbr;
-      });
-    }
-    return bridges;
+    text = await readFile('/proc/net/route', 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null; // a kernel without IPv4 has no such route
+    throw err;
+  }
+  return defaultRouteInterfaceFromText(text);
+}
+
+/**
+ * The host's bridges with the default one first: the `override` when it is one of
+ * them, else the bridge that holds the default route, else the first that is
+ * neither VLAN-style (`isVlanLikeBridgeName`) nor, while there is another,
+ * libvirt's `virbr*`. The others follow, `virbr*` last.
+ */
+export function bridgesDefaultFirst(bridges, { override, routeInterface }) {
+  const isVirbr = (name) => name.startsWith('virbr');
+  const sorted = [...bridges.filter((b) => !isVirbr(b)), ...bridges.filter(isVirbr)];
+  const first = [override, routeInterface].find((name) => sorted.includes(name))
+    ?? sorted.find((b) => !isVlanLikeBridgeName(b))
+    ?? sorted[0];
+  return first === undefined ? [] : [first, ...sorted.filter((b) => b !== first)];
+}
+
+async function readHostBridges() {
+  let entries;
+  try {
+    entries = await readdir('/sys/class/net');
   } catch {
     /* /sys/class/net unreadable (non-Linux layout or permissions) */
     return [];
   }
+  const bridges = [];
+  for (const name of entries) {
+    try {
+      await access(`/sys/class/net/${name}/bridge`);
+      bridges.push(name);
+    } catch { /* not a bridge */ }
+  }
+  return bridges;
+}
+
+/** Every bridge of the host, the default one first (getDefaultBridge). */
+export async function listHostBridges() {
+  return bridgesDefaultFirst(await readHostBridges(), {
+    override: process.env.WISP_DEFAULT_BRIDGE?.trim(),
+    routeInterface: await readDefaultRouteInterface(),
+  });
 }
 
 /**
- * First Linux bridge suitable as the **parent bridge** for a new container: prefer a name
- * that is not VLAN-style (see `isVlanLikeBridgeName`), else the first listed bridge.
- * Empty when none.
+ * The bridge a new VM, container or runner attaches to when it names none, so
+ * that they land on the same segment: WISP_DEFAULT_BRIDGE, or the one that
+ * holds the host's default route (bridgesDefaultFirst); null when the host has
+ * no bridge — setup gives every Wisp host one, so that is a host setup never
+ * finished.
  */
-export async function getDefaultContainerParentBridge() {
-  const bridges = await listHostBridges();
-  if (bridges.length === 0) return undefined;
-  const plain = bridges.find((b) => !isVlanLikeBridgeName(b));
-  return plain ?? bridges[0];
+export async function getDefaultBridge() {
+  const [first] = await listHostBridges();
+  return first ?? null;
 }
 
 /**
  * Startup check of WISP_DEFAULT_BRIDGE (CODING-RULES §4): the problem when it
- * names no host bridge, else null — so getDefaultBridge never hands out a
- * bridge that isn't there.
+ * names no host bridge, else null — so a mistyped override never leaves the
+ * default to another bridge.
  */
 export async function checkDefaultBridgeOverride() {
   const envBridge = process.env.WISP_DEFAULT_BRIDGE?.trim();
@@ -59,18 +105,6 @@ export async function checkDefaultBridgeOverride() {
   return bridges.includes(envBridge)
     ? null
     : `WISP_DEFAULT_BRIDGE: no host bridge named "${envBridge}" (bridges: ${bridges.join(', ') || 'none'})`;
-}
-
-/**
- * Default bridge for new VMs: WISP_DEFAULT_BRIDGE env, or the one new
- * containers attach to (getDefaultContainerParentBridge), so a VM and a
- * container land on the same segment; null when the host has none — setup
- * gives every Wisp host a bridge, so that is a host setup never finished.
- */
-export async function getDefaultBridge() {
-  const envBridge = process.env.WISP_DEFAULT_BRIDGE?.trim();
-  if (envBridge) return envBridge;
-  return (await getDefaultContainerParentBridge()) ?? null;
 }
 
 /** a.b.c.d as a 32-bit number. */

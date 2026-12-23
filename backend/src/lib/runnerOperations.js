@@ -13,7 +13,7 @@ import { createAppError } from './appErrors.js';
 import {
   assertContainerdConnected, ensureImage, getImageDigest, isLocalImageRef, pullImage, resolveContainerImageRef, validateEnvPatch,
 } from './containerManager/index.js';
-import { getDefaultContainerParentBridge } from './networking/index.js';
+import { getDefaultBridge } from './networking/index.js';
 import { startJob, titleForRunnerCreate, titleForRunnerDelete, titleForRunnerImageUpdate } from './jobs/index.js';
 import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold, runnerCommandsSettled } from './runnerOperationLock.js';
@@ -49,7 +49,7 @@ export function startRunnerCreateJob({ body, log }) {
     log,
     run: async (report) => {
       const image = await ensureImage(body.image.trim(), report);
-      const bridge = body.network?.interface ?? await getDefaultContainerParentBridge();
+      const bridge = body.network?.interface ?? await getDefaultBridge();
       if (!bridge) throw createAppError('CONFIG_ERROR', 'The host has no default bridge: name the runner\'s bridge');
       const record = newRunnerRecord(body, { image, bridge });
       await makeRunnerDir(name);
