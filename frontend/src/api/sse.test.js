@@ -220,3 +220,50 @@ test('a job stream answered a proxy\'s 403 page reconnects, and is not refused',
   assert.deepEqual(refused, []);
   close();
 });
+
+/** The listeners a stream puts on the window, by event. Call before opening it. */
+function windowListeners() {
+  const listeners = {};
+  browser.window.addEventListener = (type, listener) => { listeners[type] = listener; };
+  return listeners;
+}
+
+test('a page kept in the back-forward cache drops its connection, with no onDown and no retry', async () => {
+  const listeners = windowListeners();
+  const errors = [];
+  const { close, request } = await open(() => {}, (reason) => errors.push(reason));
+  listeners.pagehide({ persisted: true });
+  assert.equal(request.signal.aborted, true);
+  await settle();
+  mock.timers.tick(60_000);
+  await settle();
+  assert.equal(net.made('/api/x').length, 1);
+  assert.deepEqual(errors, []);
+  close();
+});
+
+test('a page shown again from the back-forward cache connects at once', async () => {
+  const listeners = windowListeners();
+  const messages = [];
+  const { close } = await open((data) => messages.push(data));
+  listeners.pagehide({ persisted: true });
+  await settle();
+  listeners.pageshow({ persisted: true });
+  const stream = respondWithStream(await net.next('/api/x'));
+  stream.send('data: {"a":1}\n\n');
+  await settle();
+  assert.deepEqual(messages, [{ a: 1 }]);
+  assert.equal(net.made('/api/x').length, 2);
+  close();
+});
+
+test('a page that leaves for good, or is shown for the first time, changes nothing', async () => {
+  const listeners = windowListeners();
+  const { close, request } = await open();
+  listeners.pagehide({ persisted: false });
+  listeners.pageshow({ persisted: false });
+  await settle();
+  assert.equal(request.signal.aborted, false);
+  assert.equal(net.made('/api/x').length, 1);
+  close();
+});

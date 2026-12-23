@@ -26,16 +26,27 @@ const SSE_STALE_MS = 30_000;
  * neither the read watchdog nor the retry timer can run while frozen — so on resume the
  * app would otherwise keep rendering whatever it had at suspend time until the watchdog
  * and backoff elapse. These are real signals, not polling: nothing fires on a timer.
+ *
+ * And the two that say the page went into the browser's back-forward cache and came
+ * back out of it: `park` and `unpark`. A page kept there keeps its open connections,
+ * which count against the six a browser allows one origin over HTTP/1.1, so the page
+ * loaded after it would wait for them.
  */
-function onResumeOrReconnect(resync) {
+function onPageEvents({ resync, park, unpark }) {
   const onVisible = () => {
     if (document.visibilityState === 'visible') resync();
   };
+  const onHide = (event) => { if (event.persisted) park(); };
+  const onShow = (event) => { if (event.persisted) unpark(); };
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('online', resync);
+  window.addEventListener('pagehide', onHide);
+  window.addEventListener('pageshow', onShow);
   return () => {
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', resync);
+    window.removeEventListener('pagehide', onHide);
+    window.removeEventListener('pageshow', onShow);
   };
 }
 
@@ -80,7 +91,9 @@ async function failedAnswer(res) {
  * lost connection, a 5xx or an answer that is not Wisp's, until it is closed,
  * Wisp refuses it (`failedAnswer`), or a frame `endsAt` matches: that frame is
  * the stream's last (a job's terminal event; the server ends the response
- * after it). A lost session sends the user to sign in.
+ * after it). A lost session sends the user to sign in. While its page sits in
+ * the back-forward cache it holds no connection, and opens one again when the
+ * page is shown.
  *
  * @param {string} url
  * @param {(frame: any) => void} onFrame - each `data:` frame, parsed
@@ -94,6 +107,8 @@ async function failedAnswer(res) {
  */
 export function openStream(url, onFrame, { onDown, endsAt } = {}) {
   let closed = false;
+  /** The page is in the back-forward cache: no connection and no retry until it is shown. */
+  let parked = false;
   let retryTimer = null;
   let retryDelay = SSE_INITIAL_RETRY_MS;
   let controller = null;
@@ -118,7 +133,7 @@ export function openStream(url, onFrame, { onDown, endsAt } = {}) {
   }
 
   async function connect() {
-    if (closed) return;
+    if (closed || parked) return;
 
     lastByteAt = Date.now();
     // Capture controller in this closure so the timeout / catch don't see a
@@ -186,7 +201,7 @@ export function openStream(url, onFrame, { onDown, endsAt } = {}) {
         }
       }
 
-      if (!closed) {
+      if (!closed && !parked) {
         retryTimer = setTimeout(() => {
           retryTimer = null;
           connect();
@@ -197,8 +212,9 @@ export function openStream(url, onFrame, { onDown, endsAt } = {}) {
       clearTimeout(tid);
       // Treat any abort while open as a dead connection — could be the read
       // watchdog, the initial fetch timeout, or a network drop. close() flips
-      // `closed` before aborting, so user-initiated teardowns short-circuit here.
-      if (closed) return;
+      // `closed` before aborting, so user-initiated teardowns short-circuit here,
+      // and so does a page going into the back-forward cache.
+      if (closed || parked) return;
       onDown?.();
       retryTimer = setTimeout(() => {
         retryTimer = null;
@@ -214,7 +230,7 @@ export function openStream(url, onFrame, { onDown, endsAt } = {}) {
   /** Called when the app is foregrounded or the network returns — see onResumeOrReconnect.
    *  A job's stream catches up too: the server replays its events on reconnect. */
   function resync() {
-    if (closed) return;
+    if (closed || parked) return;
     if (retryTimer) {
       // Already known dead and counting down (up to SSE_MAX_RETRY_MS). Don't wait it out:
       // the two events that call us are exactly when the server tends to be reachable again.
@@ -229,8 +245,22 @@ export function openStream(url, onFrame, { onDown, endsAt } = {}) {
     controller?.abort();
   }
 
+  function park() {
+    if (closed) return;
+    parked = true;
+    clearRetry();
+    controller?.abort();
+  }
+
+  function unpark() {
+    if (closed || !parked) return;
+    parked = false;
+    retryDelay = SSE_INITIAL_RETRY_MS;
+    connect();
+  }
+
   connect();
-  detachResync = onResumeOrReconnect(resync);
+  detachResync = onPageEvents({ resync, park, unpark });
 
   return function close() {
     finish();

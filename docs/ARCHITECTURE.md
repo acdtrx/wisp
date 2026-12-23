@@ -213,7 +213,9 @@ kept over the template's one in-memory bus).
   every 25 s; the client re-arms a 60 s read watchdog on every chunk and reconnects with
   backoff when it fires. A frozen page can't run its watchdog, so every stream also
   resyncs on `visibilitychange → visible` and on `online` when it has had no bytes for
-  longer than the keepalive. A lost session (`AUTH_REQUIRED` or `AUTH_INVALID`) sends the user to sign in; Wisp's
+  longer than the keepalive. A page the browser keeps in its back-forward cache closes
+  its streams and opens them again when it is shown, so they do not count against the
+  six connections while another page is on screen. A lost session (`AUTH_REQUIRED` or `AUTH_INVALID`) sends the user to sign in; Wisp's
   refusal (a 4xx with its error body, e.g. a 404 when the stream's subject is gone, a
   deleted container's logs) stops the stream instead of retrying, and a 4xx that is not
   Wisp's (a proxy's page) is retried as a lost connection
