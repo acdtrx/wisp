@@ -56,7 +56,7 @@ folder and by file, and come out the same way: a start's parts
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `name` | string | A single path segment, unique among the runner's folders. It names the folder in what a start sends and in what a fetch asks for |
+| `name` | string | A single path segment, unique among the runner's folders. It names the folder in what a start sends and in what a fetch asks for. Seven names are refused, which a start's part cannot carry: `constructor`, `hasOwnProperty`, `isPrototypeOf`, `propertyIsEnumerable`, `toLocaleString`, `toString`, `valueOf` |
 | `containerPath` | string | Where the process sees it, an absolute path in the container, unique among the runner's folders |
 | `keep` | boolean | `true`: the folder stays with the run's record when the run ends, and is its output. `false`: it is deleted when the run ends |
 
@@ -67,8 +67,9 @@ folder and by file, and come out the same way: a start's parts
   together are refused when the runner is made or changed.
 - **The image's working directory may be a folder, or inside one.** Inside one, Wisp
   makes it in the run's copy when the start did not send it, as the run's user: the
-  process can write where it starts. A file or a link the start sent at that path fails
-  the start: the run ends `failed`, with `RUNNER_INPUT_UNSAFE` in its record.
+  process can write where it starts. A file or a link the start sent at that path, or a
+  folder there or on the way that its owner cannot enter, fails the start: the run ends
+  `failed`, with `RUNNER_INPUT_UNSAFE` in its record.
 - **Folders only.** A single file lives in a folder.
 - **A folder's archive is a `.tar.gz` of the folder's content**, in and out: its entries
   are what is in the folder (`run.json`, `src/main.c`), never the folder's own name. An

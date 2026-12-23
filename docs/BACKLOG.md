@@ -290,13 +290,6 @@ check shows an error in the dialog, and the run starts anyway: a retry makes a s
 run. Only an input of several GB takes that long to check. The fix that removes it: the
 server checks each archive as it arrives, not in a second read.
 
-**A runner's folder named like a property every JavaScript object has cannot be filled from
-an archive.** The multipart library refuses such a field name (`constructor`,
-`toString`, `valueOf`), so a start that sends the folder's archive answers 400
-`MALFORMED_MULTIPART`, while the runner's folder schema allows the name
-(`backend/src/routes/runners.js`, `folderSchema`). Single files still go in, as
-`constructor/<path>`. Refusing the names when a runner is saved would close it.
-
 **A run cannot write where it starts when the image reaches a folder by a link of its own.**
 Whether the image's `WORKDIR` is inside a runner's folder is read from the two paths as
 they are written, not through the image's symbolic links. With `/link -> /workspace` in
@@ -304,16 +297,9 @@ the image, `WORKDIR /link/app` and a folder at `/workspace`, runc makes `app` in
 run's folder as root: the run cannot write in it (seen on tini, 2026-12-23), and two
 levels deep Wisp could not remove it (not run). Two folders of which one is inside the
 other only through such a link are not refused either. Reading the image's links needs
-its root filesystem, which is prepared after the folders are. **Revisit trigger:** an
-image that does this is used.
-
-**A run whose input closes the way to its working directory fails as a server fault.** A
-start that sends a folder its owner cannot enter (`app/` with mode `0600`, `0444` or
-`0000`) on the way to the image's working directory (`WORKDIR /work/app/deep`, a folder at
-`/work`) ends the run `failed` with `INTERNAL_ERROR`, the raw cause `EACCES`
-(`backend/src/lib/runners/runWorkingDir.js`, `makeWorkingDir`). The run could not have
-started there either way, but the cause is the input's mode, and the error should say so.
-Found by the review of the feature (2026-12-23).
+its root filesystem, which is prepared after the folders are. The user does not want a
+check against the image's links: a fix should come at this from another angle, and none
+is needed now (2026-12-23). **Revisit trigger:** an image that does this is used.
 
 **A run has no console.** A container's page has a Console tab, a shell in the container
 from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an

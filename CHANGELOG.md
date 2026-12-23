@@ -7,6 +7,8 @@
 - **A runner's folder inside another's path is refused** — `/workspace` with `/workspace/cache` answers an error that names both when the runner is made or changed: a run with such folders could leave a directory Wisp cannot remove.
 - **A kept folder is made readable past an entry that cannot be** — at a run's end, one entry that could not be read or changed (a path deeper than the system takes) left the rest of that folder as the run wrote it, and a fetch of what the owner could not read failed.
 - **A change made while a page connects is not missed** — a list that changed in the moment the events stream opened stayed as it was on that page until its next change.
+- **A folder name a start cannot send is refused** — a runner's folder named `constructor`, `toString`, `valueOf` or one of four more like them could never be filled from an archive; such a name now answers an error when the runner is made or changed.
+- **A folder the run's user cannot enter, on the way to where the run starts, says so** — a start that sent one (mode `0600`) ended the run with a server fault; the run now fails with `RUNNER_INPUT_UNSAFE`, naming the folder and its mode.
 
 ## 2026-12-22
 
