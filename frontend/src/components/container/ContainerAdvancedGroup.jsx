@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 
+import { getAppEntry } from '../../apps/appRegistry.js';
 import { changedFields, NOTHING_CHANGED } from '../../hooks/editorValues.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import { useEditor } from '../../hooks/useEditor.js';
@@ -25,10 +26,11 @@ function useHostGpus() {
   return { record, gpus: Array.isArray(record.data?.gpus) ? record.data.gpus : NO_GPUS };
 }
 
-/** What the container runs and as whom, and the host devices it shares. */
+/** What the container runs and as whom, and the host devices it shares, unless its app sets them. */
 export default function ContainerAdvancedGroup({ config, busy, update }) {
   const [editing, setEditing] = useState(false);
   const { gpus } = useHostGpus();
+  const setsDevices = !getAppEntry(config.metadata?.app)?.derivesDevices;
   const device = (config.devices ?? []).find((d) => d?.type === 'gpu')?.device ?? null;
   const gpu = device ? gpus.find((g) => g.device === device) : null;
   const command = Array.isArray(config.command) && config.command.length > 0
@@ -44,15 +46,15 @@ export default function ContainerAdvancedGroup({ config, busy, update }) {
         rows={[
           { label: 'Command', value: command ?? 'The image’s own', mono: command != null },
           { label: 'Runs as', value: config.runAsRoot ? 'root' : 'Wisp’s user' },
-          { label: 'Shared devices', value: device ? `GPU ${gpu ? gpuName(gpu) : device}` : 'None' },
+          ...(setsDevices ? [{ label: 'Shared devices', value: device ? `GPU ${gpu ? gpuName(gpu) : device}` : 'None' }] : []),
         ]}
       />
-      {editing && <AdvancedEditor config={config} update={update} onClose={() => setEditing(false)} />}
+      {editing && <AdvancedEditor config={config} setsDevices={setsDevices} update={update} onClose={() => setEditing(false)} />}
     </Card>
   );
 }
 
-function AdvancedEditor({ config, update, onClose }) {
+function AdvancedEditor({ config, setsDevices, update, onClose }) {
   const { form, start, setField, dirty } = useEditor(() => advancedForm(config));
   const save = useCommand();
   const { record, gpus } = useHostGpus();
@@ -94,23 +96,27 @@ function AdvancedEditor({ config, update, onClose }) {
         checked={form.runAsRoot}
         onChange={(e) => setField('runAsRoot', e.target.checked)}
       />
-      <RecordError record={record} what="host GPUs" />
-      <FormField
-        label="Share a host GPU"
-        htmlFor="container-gpu"
-        hint={record.data != null && gpus.length === 0 ? 'The host has no Intel or AMD render node to share.' : 'For hardware video encoding and decoding.'}
-      >
-        <select
-          id="container-gpu"
-          value={form.gpu}
-          onChange={(e) => setField('gpu', e.target.value)}
-          disabled={choices.length === 0}
-          className="input-field"
-        >
-          <option value="">None</option>
-          {choices.map((g) => <option key={g.device} value={g.device}>{g.vendor ? `${gpuName(g)} (${g.device})` : g.device}</option>)}
-        </select>
-      </FormField>
+      {setsDevices && (
+        <>
+          <RecordError record={record} what="host GPUs" />
+          <FormField
+            label="Share a host GPU"
+            htmlFor="container-gpu"
+            hint={record.data != null && gpus.length === 0 ? 'The host has no Intel or AMD render node to share.' : 'For hardware video encoding and decoding.'}
+          >
+            <select
+              id="container-gpu"
+              value={form.gpu}
+              onChange={(e) => setField('gpu', e.target.value)}
+              disabled={choices.length === 0}
+              className="input-field"
+            >
+              <option value="">None</option>
+              {choices.map((g) => <option key={g.device} value={g.device}>{g.vendor ? `${gpuName(g)} (${g.device})` : g.device}</option>)}
+            </select>
+          </FormField>
+        </>
+      )}
     </FormModal>
   );
 }

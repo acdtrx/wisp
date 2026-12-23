@@ -274,11 +274,6 @@ profile (CONTAINERS.md § OCI Runtime Spec). An opt-out would be a `container.js
 image the user needs fails with EPERM/ENOSYS on a syscall the default profile blocks (and
 a capability grant or image setting can't fix it).
 
-**App containers: devices bypass appConfig.** `PATCH {devices}` and the Devices section
-work on app containers, but Jellyfin's next `appConfig` save replaces them with its derived
-devices. **Revisit trigger:** a manual device pick on an app container is lost on a config
-save.
-
 **containerManager's smaller duplicates (the rest of audit C-7).** Left by phase 5's
 milestone 4, which took only the wait for a stop, "is on" and the name check: the
 manifest walk written twice (`containerManagerPull.js` `resolveManifest` and

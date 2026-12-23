@@ -232,6 +232,21 @@ export function assertMountListNotAppManaged(config) {
 }
 
 /**
+ * Refuse setting the devices of an app container whose app derives them
+ * (`derivesDevices`): its next app save would replace them. On any other app
+ * container the devices are the user's.
+ */
+export function assertDevicesNotAppManaged(config) {
+  const appType = config?.metadata?.app;
+  if (!getAppModule(appType)?.derivesDevices) return;
+  throw createAppError(
+    'APP_CONFIG_ONLY',
+    `Devices of this container are managed by the ${appType} app`,
+    'App devices are derived from appConfig — configure the app, or eject to a generic container first',
+  );
+}
+
+/**
  * What an app module's derived config and links are given beside its appConfig:
  * the host's certificate (`{ domain, chain, key }` or null) for a module that
  * serves HTTPS with it (`usesHostCertificate`), nothing for any other.
@@ -289,7 +304,7 @@ export async function createAppContainer(spec, onStep, { certificate } = {}) {
     iconId: spec.iconId,
     env: derived.env || {},
     mounts: derived.mounts || [],
-    devices: Array.isArray(derived.devices) ? derived.devices : [],
+    devices: appModule.derivesDevices ? derived.devices : [],
     runAsRoot: appEntry.requiresRoot ? true : spec.runAsRoot,
     services: appEntry.defaultServices?.length
       ? appEntry.defaultServices.map((s) => ({
@@ -397,9 +412,7 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
     metadata: { ...config.metadata, appConfig: finalAppConfig },
   };
   if (hasMountRenames) updateChanges.mountRenames = mountRenames;
-  if (Array.isArray(derived.devices)) {
-    updateChanges.devices = derived.devices;
-  }
+  if (appModule.derivesDevices) updateChanges.devices = derived.devices;
 
   const task = await getTaskState(name);
   const isRunning = isTaskOn(task);
@@ -486,7 +499,7 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
             Object.entries(mountRenames).map(([from, to]) => [to, from]),
           );
         }
-        if (Array.isArray(derived.devices)) {
+        if (appModule.derivesDevices) {
           rollbackChanges.devices = Array.isArray(config.devices) ? config.devices : [];
         }
         const rolledBack = await updateContainerConfig(name, rollbackChanges);

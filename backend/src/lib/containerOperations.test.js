@@ -39,7 +39,7 @@ mockModule('./containerManager/index.js', [
 ]);
 mockModule('./containerApps/index.js', [
   'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertMountNotAppManaged',
-  'assertMountListNotAppManaged',
+  'assertMountListNotAppManaged', 'assertDevicesNotAppManaged',
 ]);
 mockModule('./hostCertificateStore.js', ['getHeldCertificate']);
 mockModule('./backupDestinations.js', ['resolveBackupDestinations', 'backupToEachDestination']);
@@ -122,6 +122,15 @@ test('a failed rename changes nothing else', async () => {
     (err) => err.code === 'CONTAINER_MUST_BE_STOPPED',
   );
   assert.deepEqual(names(), ['renameContainer']);
+});
+
+test('devices the app derives are refused before anything is written, a rename sent with them included', async () => {
+  const config = { metadata: { app: 'jellyfin' } };
+  impl.getContainerConfig = async () => config;
+  impl.assertDevicesNotAppManaged = () => { throw createAppError('APP_CONFIG_ONLY', 'Devices of this container are managed by the jellyfin app'); };
+  await assert.rejects(editContainerConfig({ name: 'j', changes: { name: 'k', devices: [] }, log }), { code: 'APP_CONFIG_ONLY' });
+  assert.deepEqual(calls, [['getContainerConfig', 'j'], ['assertDevicesNotAppManaged', config]]);
+  assertUnlocked('j', 'k');
 });
 
 test('a zip upload holds the lock from its first byte to the end of its extract, as one job', async () => {

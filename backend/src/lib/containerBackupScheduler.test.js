@@ -33,7 +33,7 @@ mockModule('./containerManager/index.js', [
 ]);
 mockModule('./containerApps/index.js', [
   'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertMountNotAppManaged',
-  'assertMountListNotAppManaged',
+  'assertMountListNotAppManaged', 'assertDevicesNotAppManaged',
 ]);
 mockModule('./settings.js', ['getSettings', 'listConfiguredBackupRoots']);
 mockModule('./backupDestinations.js', ['resolveBackupDestinations', 'backupToEachDestination']);

@@ -161,6 +161,7 @@ function getPublishedLinks(appConfig) {
 }
 
 export const jellyfinAppModule = {
+  derivesDevices: true,
   getDefaultAppConfig,
   validateAppConfig,
   generateDerivedConfig,

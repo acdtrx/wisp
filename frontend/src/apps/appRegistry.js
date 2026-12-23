@@ -1,6 +1,7 @@
 /**
  * Frontend app registry — maps app IDs to their groups on the container page and their
- * metadata.
+ * metadata. `derivesDevices`: the app sets the container's devices from its own config,
+ * so the page offers no other way to.
  */
 import CaddyGroups from './caddy/CaddyGroups.jsx';
 import ZotGroups from './zot/ZotGroups.jsx';
@@ -27,6 +28,7 @@ const APP_REGISTRY = {
     description: 'Self-hosted media server with optional GPU-accelerated transcoding',
     defaultImage: 'jellyfin/jellyfin:latest',
     allowCustomImage: true,
+    derivesDevices: true,
     Groups: JellyfinGroups,
   },
   'tiny-samba': {

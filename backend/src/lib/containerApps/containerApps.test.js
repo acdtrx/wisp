@@ -57,7 +57,7 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
   },
 });
 
-const { applyAppConfig, appPublishedLinks } = await import('./index.js');
+const { APP_REGISTRY, applyAppConfig, appPublishedLinks, assertDevicesNotAppManaged } = await import('./index.js');
 const { caddyAppModule } = await import('./caddy.js');
 
 const CERT = {
@@ -131,6 +131,24 @@ test('a stopped container is stored, with no reload and no flag', async () => {
   box.running = false;
   assert.deepEqual(await applyAppConfig('caddy', { hosts: HOSTS }, { certificate: CERT }), { requiresRestart: false });
   assert.deepEqual(box.execs, []);
+});
+
+test('devices are refused on an app that derives them, and on no other container', () => {
+  const refused = Object.keys(APP_REGISTRY).filter((app) => {
+    try { assertDevicesNotAppManaged({ metadata: { app } }); } catch (err) { return err.code === 'APP_CONFIG_ONLY'; }
+    return false;
+  });
+  assert.deepEqual(refused, ['jellyfin']);
+  assert.doesNotThrow(() => assertDevicesNotAppManaged({ metadata: {} }));
+  assert.doesNotThrow(() => assertDevicesNotAppManaged({ metadata: { app: 'no-such-app' } }));
+});
+
+test('an app that derives devices says so', async () => {
+  for (const [app, { module }] of Object.entries(APP_REGISTRY)) {
+    const appConfig = module.getDefaultAppConfig({ containerName: 'c' });
+    const derived = await module.generateDerivedConfig(appConfig, {});
+    assert.equal(Array.isArray(derived.devices), module.derivesDevices === true, app);
+  }
 });
 
 test('the Caddy app: hosts only; without a certificate no site and empty tls- files, always mounted', () => {

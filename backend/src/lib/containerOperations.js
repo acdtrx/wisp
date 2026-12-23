@@ -66,6 +66,7 @@ import {
   getAppModule,
   assertMountNotAppManaged,
   assertMountListNotAppManaged,
+  assertDevicesNotAppManaged,
 } from './containerApps/index.js';
 import {
   startJob,
@@ -376,18 +377,21 @@ export function startContainerDeleteJob({ name, deleteFiles = true, log }) {
  * the rest under the new name — a failure of the rest leaves the rename, and
  * its follow-ups, standing. Every branch writes container.json, so it holds
  * the lock; a rename also holds the target name's, so nothing starts on it
- * mid-move. An app container's env and mounts come from its appConfig:
- * changing them here is refused before anything is written.
+ * mid-move. An app container's env and mounts come from its appConfig, and its
+ * devices when its app derives them: changing them here is refused before
+ * anything is written.
  */
 export async function editContainerConfig({ name, changes, log }) {
   const { name: requestedName, ...rest } = changes;
   const renameTo = 'name' in changes && requestedName !== name ? requestedName : null;
   const apply = async () => {
-    if ('env' in rest || 'envPatch' in rest || 'mounts' in rest) {
+    const setsEnvOrMounts = 'env' in rest || 'envPatch' in rest || 'mounts' in rest;
+    if (setsEnvOrMounts || 'devices' in rest) {
       const config = await getContainerConfig(name);
-      if (config?.metadata?.app) {
+      if (setsEnvOrMounts && config?.metadata?.app) {
         throw createAppError('APP_CONFIG_ONLY', 'Use appConfig to configure app containers, or eject to generic first');
       }
+      if ('devices' in rest) assertDevicesNotAppManaged(config);
     }
     let current = name;
     if (renameTo) {
