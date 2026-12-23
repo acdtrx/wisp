@@ -29,12 +29,6 @@ deploy user, which is root-equivalent anyway (UPDATES.md § Privilege model). **
 trigger:** the deploy user is separated from root (e.g. signed updates staged by a
 root-owned path).
 
-**A self-update whose backend never comes back waits for ever.** Once the install job
-reports `restarting`, the page waits for its stream to end in `JOB_GONE` after the
-restart; a backend that never returns leaves the wait unsettled, so the "stuck" note
-never shows (existing behaviour, noted 2026-11-20). **Revisit trigger:** an update seen
-hanging on the page.
-
 **OS upgrade runs inside wisp.service.** `wisp-os-update upgrade` (apt/dpkg) is a child of
 the backend, so a Wisp self-update forced past the running-jobs guard (its first step
 stops the service) or a backend crash can kill dpkg mid-upgrade. Fix shape: run it in its

@@ -71,16 +71,19 @@ export default function WispUpdateSection() {
   const checking = check.busy;
   const [installing, setInstalling] = useState(false);
   const [installTarget, setInstallTarget] = useState(null);
-  /* Set once the install job hands over to the updater: from then on the
-   * backend restarts, and the version poll below waits for it. */
+  /* Set once the install job's stream brought `restarting`, its handover to the updater:
+   * from then on the backend restarts, and the version poll below waits for it. The
+   * poll never waits for the job's end: a backend that does not come back never sends
+   * one. Kept apart from the job's progress, which goes once the restarted backend no
+   * longer knows the job. */
   const [restarting, setRestarting] = useState(false);
   const [installJobId, setInstallJobId] = useState(null);
-  /* Once the install job's stream brought a `restarting` event, the handover happened
-   * (read from its progress, which the wait follows whether or not the topic lists the job). */
   const handedOver = !!useJobProgress(installJobId)?.events.restarting;
   const handedOverRef = useRef(false);
   useEffect(() => {
-    if (handedOver) handedOverRef.current = true;
+    if (!handedOver) return;
+    handedOverRef.current = true;
+    setRestarting(true);
   }, [handedOver]);
   const [installSlow, setInstallSlow] = useState(false);
   const [installStuck, setInstallStuck] = useState(false);
@@ -154,9 +157,7 @@ export default function WispUpdateSection() {
         if (!(err.code === CLIENT_CODES.JOB_GONE && handedOverRef.current)) throw err;
       }
     });
-    if (started) {
-      setRestarting(true);
-    } else {
+    if (!started) {
       setInstalling(false);
       setInstallTarget(null);
     }
@@ -255,7 +256,7 @@ export default function WispUpdateSection() {
         title="Wisp update"
         titleIcon={<Rocket size={14} strokeWidth={2} />}
         description={description}
-        available={available && !installing}
+        available={available && !installing && !install.busy}
         onCheck={handleCheck}
         onUpdate={beginInstall}
         checking={checking}
@@ -312,7 +313,7 @@ export default function WispUpdateSection() {
                   setInstallTarget(null);
                 }}
               >
-                Install hasn't completed after 5 minutes. Check{' '}
+                Install hasn't completed after {UPDATER_LIMIT_MS / 60_000} minutes. Check{' '}
                 <code className="rounded-sm bg-surface-card px-1">sudo journalctl -u wisp-updater.service</code>{' '}
                 on the server for details.
               </ErrorBanner>
