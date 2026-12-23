@@ -2,6 +2,7 @@
   "route": "GET /api/host",
   "status": 200,
   "body": {
+    "canRunVms": true,
     "hostname": "host-a",
     "kernel": "6.0.0-1-generic",
     "libvirtVersion": "11.0.0",

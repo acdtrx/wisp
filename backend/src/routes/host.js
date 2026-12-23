@@ -265,6 +265,7 @@ export default async function hostRoutes(fastify) {
             uptimeSeconds: { type: 'number' },
             primaryAddress: { type: ['string', 'null'] },
             kernel: { type: 'string' },
+            canRunVms: { type: 'boolean' },
             osRelease: {
               type: ['object', 'null'],
               nullable: true,

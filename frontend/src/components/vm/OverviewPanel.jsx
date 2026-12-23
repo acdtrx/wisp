@@ -8,6 +8,7 @@ import { JOB_KIND } from '../../../../shared/wireNames.js';
 import { updateVM } from '../../api/vms.js';
 import { startBackup } from '../../api/backups.js';
 import { useCommand } from '../../hooks/useCommand.js';
+import { useNoVmsReason } from '../../hooks/useNoVmsReason.js';
 import { useRecord } from '../../hooks/useRecord.js';
 import { useWorkloadBackup, useWorkloadBusy, workloadBusyReason } from '../../store/backgroundJobsStore.js';
 import { RECORD } from '../../store/records.js';
@@ -99,6 +100,7 @@ export default function OverviewPanel({ name }) {
 
   const busyJob = useWorkloadBusy({ type: 'vm', name });
   const busy = workloadBusyReason(busyJob) ?? null;
+  const noVms = useNoVmsReason();
   const backupJob = useWorkloadBackup({ type: 'vm', name });
 
   if (record.status === 'gone') return <WorkloadGone what="VM" name={name} />;
@@ -183,7 +185,7 @@ export default function OverviewPanel({ name }) {
                 </span>
               )}
               {isStopped && (
-                <HeaderAction icon={Play} label="Start" primary onClick={() => store().startVM(name)} reason={busy} loading={actionLoading === 'start'} />
+                <HeaderAction icon={Play} label="Start" primary onClick={() => store().startVM(name)} reason={busy ?? noVms} loading={actionLoading === 'start'} />
               )}
               {!isStopped && (
                 <>

@@ -213,13 +213,6 @@ disk means moving it into the image library by hand and picking it as an existin
 Shape: the create form offers the kept `disk*.qcow2` of a blocked name.
 **Revisit trigger:** reusing kept disks through the shell becomes a recurring chore.
 
-**The app does not say that the host cannot run VMs.** On a host without `/dev/kvm`,
-which setup accepts (DEPLOYMENT.md, Supported hosts), only setup's and the installer's
-last lines say so; in the app a VM start fails with libvirt's error. The backend should
-report the capability (the host's API) and the UI show it where VMs are created and
-started. **Revisit trigger:** the first install on a host without KVM, or a user
-puzzled by a VM that will not start there.
-
 **The VM read waits for a hung guest agent.** `GET /api/vms/:name`, which the VM page
 fetches on every change of the VM, asks the guest agent for its address and name when
 the VM runs with the agent and the 30 s cache holds no answer: a guest whose agent

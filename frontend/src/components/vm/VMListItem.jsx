@@ -1,5 +1,6 @@
 import { Play, Square, RotateCcw } from 'lucide-react';
 
+import { useNoVmsReason } from '../../hooks/useNoVmsReason.js';
 import { useVmStore } from '../../store/vmStore.js';
 import { getVmIcon, getDefaultIconId } from '../shared/vmIcons.jsx';
 import { formatMemory } from '../../utils/formatters.js';
@@ -24,6 +25,7 @@ export default function VMListItem({ vm }) {
   const stopVM = useVmStore((s) => s.stopVM);
   const rebootVM = useVmStore((s) => s.rebootVM);
   const actionLoading = useVmStore((s) => s.actions[vm.name] ?? null);
+  const noVms = useNoVmsReason();
 
   const isRunning = vm.state === 'running' || vm.state === 'blocked';
   const isStopped = vm.state === 'shutoff' || vm.state === 'nostate';
@@ -58,6 +60,7 @@ export default function VMListItem({ vm }) {
               title="Start"
               variant="positive"
               size="sm"
+              reason={noVms}
               disabled={!!actionLoading}
               onClick={() => startVM(vm.name)}
             />

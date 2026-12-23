@@ -21,6 +21,7 @@ import { autoFocusField } from '../../lib/focus.js';
 import { useLayer, focusIntoLayer } from '../../lib/layers.js';
 import { useMediaQuery } from '../../hooks/useMediaQuery.js';
 import { useCommand } from '../../hooks/useCommand.js';
+import { useNoVmsReason } from '../../hooks/useNoVmsReason.js';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
 import { errorText } from '../../api/errors.js';
 import { CONNECTION } from '../../store/streamStore.js';
@@ -307,6 +308,8 @@ export default function LeftPanel() {
     certificateFailed && 'The host certificate could not be got or renewed',
   ].filter(Boolean).join(' · ');
 
+  const noVms = useNoVmsReason();
+
   const [search, setSearch] = useState('');
   const [sortRunningFirst, setSortRunningFirst] = useState(false);
   /* A section create or move in flight, until the server answers. */
@@ -466,7 +469,9 @@ export default function LeftPanel() {
           Workloads
         </span>
         <div className="flex items-center gap-1">
-          <IconLink to="/create/vm" icon={Plus} kindIcon={Server} label="New VM" variant="primary" size="sm" />
+          {noVms
+            ? <IconButton icon={Plus} kindIcon={Server} label="New VM" variant="primary" size="sm" reason={noVms} />
+            : <IconLink to="/create/vm" icon={Plus} kindIcon={Server} label="New VM" variant="primary" size="sm" />}
           <IconLink to="/create/container" icon={Plus} kindIcon={Box} label="New Container" variant="primary" size="sm" />
           <IconLink to="/create/runner" icon={Plus} kindIcon={Workflow} label="New Runner" variant="primary" size="sm" />
         </div>

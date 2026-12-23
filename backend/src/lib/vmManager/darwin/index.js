@@ -51,6 +51,7 @@ export async function getHostInfo() {
     uptimeSeconds: uptime(),
     primaryAddress: getPrimaryAddress(),
     kernel: release(),
+    canRunVms: true,
   };
 }
 

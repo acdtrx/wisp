@@ -3,6 +3,7 @@
  * `lib/networking/`; USB enumeration lives in `lib/host/` and is consumed
  * directly by the route layer.
  */
+import { existsSync } from 'node:fs';
 import { hostname, release, uptime, networkInterfaces, cpus, totalmem } from 'node:os';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,6 +27,9 @@ function getPrimaryAddress() {
   return null;
 }
 
+/** Whether the host has KVM, without which no VM starts: setup's own test (its network-plan.sh, HOST_KVM). */
+const canRunVms = () => existsSync('/dev/kvm');
+
 export async function getHostInfo() {
   return {
     hostname: hostname(),
@@ -35,6 +39,7 @@ export async function getHostInfo() {
     uptimeSeconds: uptime(),
     primaryAddress: getPrimaryAddress(),
     kernel: release(),
+    canRunVms: canRunVms(),
   };
 }
 

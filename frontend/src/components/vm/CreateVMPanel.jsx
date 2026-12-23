@@ -5,6 +5,7 @@ import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { createVM } from '../../api/vms.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import { useJobProgress } from '../../hooks/useJobProgress.js';
+import { useNoVmsReason } from '../../hooks/useNoVmsReason.js';
 import { useRecord } from '../../hooks/useRecord.js';
 import { autoFocusField } from '../../lib/focus.js';
 import { RECORD } from '../../store/records.js';
@@ -89,8 +90,11 @@ export default function CreateVMPanel() {
     return () => { mountedRef.current = false; };
   }, []);
 
+  const noVmsReason = useNoVmsReason();
+  const noVms = noVmsReason && `No VM can be created: ${noVmsReason}.`;
   const problems = vmDraftProblems(effective, library);
-  const blocked = Object.values(problems)[0]
+  const blocked = noVms
+    ?? Object.values(problems)[0]
     ?? (effective.runs === 'linux-image' ? keysProblem(chosenKeys, keyList, keyPaste) : null);
   const images = imagesFor(effective.runs, library);
   const isos = library.filter((f) => f.type === 'iso');
@@ -233,6 +237,7 @@ export default function CreateVMPanel() {
             </fieldset>
           )}
 
+          {noVms && <p className="text-xs text-status-stopped">{noVms}</p>}
           <ErrorBanner error={create.error} onDismiss={create.dismiss} />
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-surface-border pt-3">
