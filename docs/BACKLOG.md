@@ -495,9 +495,10 @@ scoped streams staying few enough. Behind an HTTP/2 proxy it can't happen. **Rev
 trigger:** a request seen stalled in DevTools ("Stalled"/"Queueing") with two tabs open
 over plain HTTP.
 
-**Help icons rely on `title`.** `HelpIcon.jsx` shows its text only as a `title` tooltip,
-which never appears on touch (found in the 2026-11-12 rules audit). **Revisit trigger:**
-help text is needed on a phone or tablet.
+**A card's lock says why only on hover.** The small lock by a card's title (`lockReason` in
+`Card.jsx`) carries its reason as a `title` tooltip, which never appears on touch: on a
+phone the lock says nothing (found while making the help icon open on tap, 2026-12-23).
+**Revisit trigger:** a user on a phone asks why a group cannot be edited.
 
 **On an iPhone the top of the page fades out.** The top bar (the menu button, the logo,
 the server name and the three buttons at the right) looks dimmed, as under a dark

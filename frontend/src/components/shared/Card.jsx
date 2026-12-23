@@ -41,7 +41,7 @@ export default function Card({
             </span>
           )}
           <span className="truncate">{title}</span>
-          {help && <HelpIcon text={help} />}
+          {help && <HelpIcon text={help} className="-ml-1" />}
           {lockReason && (
             <span className="inline-flex shrink-0" title={lockReason} aria-label={lockReason} role="img">
               <Lock size={11} aria-hidden />
