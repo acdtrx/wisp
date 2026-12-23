@@ -12,7 +12,9 @@ export const DEFAULT_KEEP_RUNS = 20;
 /**
  * The folders' rules beyond their form (which the schema checks): each name
  * and each `containerPath` once, a path absolute with no `.` or `..` segment,
- * and none inside another's.
+ * and none inside another's; no name every JavaScript object has
+ * (`constructor`, `toString`), which the multipart parser refuses as a part's
+ * name, so that a start could never send that folder's archive.
  * Returns the folders as stored, each path without a trailing slash.
  * @param {{ name: string, containerPath: string, keep?: boolean }[]} folders
  */
@@ -25,6 +27,7 @@ export function normalizeFolders(folders = []) {
       throw createAppError('CONFIG_ERROR', `Folder "${f.name}": its path must be an absolute path in the container, not "${f.containerPath}"`);
     }
     const containerPath = `/${segments.join('/')}`;
+    if (f.name in Object.prototype) throw createAppError('CONFIG_ERROR', `Folder "${f.name}": this name cannot be used, give the folder another`);
     if (names.has(f.name)) throw createAppError('CONFIG_ERROR', `Two folders are named "${f.name}": give each folder its own name`);
     if (paths.has(containerPath)) throw createAppError('CONFIG_ERROR', `Two folders are at "${containerPath}": give each folder its own path`);
     names.add(f.name);

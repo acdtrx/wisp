@@ -19,6 +19,13 @@ test('folders: each name and each path once, a path absolute without . or ..', (
   assert.throws(() => normalizeFolders([{ name: 'a', containerPath: '//' }]), { code: 'CONFIG_ERROR' });
 });
 
+test('folders: a name a start\'s part cannot carry is refused', () => {
+  for (const name of ['constructor', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', 'toString', 'valueOf']) {
+    assert.throws(() => normalizeFolders([{ name, containerPath: '/a' }]), { code: 'CONFIG_ERROR', message: new RegExp(`Folder "${name}"`) }, name);
+  }
+  assert.equal(normalizeFolders([{ name: 'constructors', containerPath: '/a' }])[0].name, 'constructors');
+});
+
 test('folders: none inside another\'s path, by whole segments, whichever comes first', () => {
   const at = (...paths) => paths.map((containerPath, i) => ({ name: `f${i}`, containerPath }));
   for (const inner of ['/workspace/cache', '/workspace/a/b', '/workspace//cache/']) {
