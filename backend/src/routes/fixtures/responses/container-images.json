@@ -6,19 +6,31 @@
       "digest": "sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
       "name": "docker.io/library/alpine:latest",
       "size": 300000000,
-      "updated": "2026-01-10T10:00:00.000Z"
+      "updated": "2026-01-10T10:00:00.000Z",
+      "usedBy": [
+        {
+          "kind": "container",
+          "name": "app"
+        },
+        {
+          "kind": "runner",
+          "name": "nightly"
+        }
+      ]
     },
     {
       "digest": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
       "name": "docker.io/library/caddy:latest",
       "size": 20000000,
-      "updated": "2026-01-12T10:00:00.000Z"
+      "updated": "2026-01-12T10:00:00.000Z",
+      "usedBy": []
     },
     {
       "digest": "sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
       "name": "docker.io/library/ubuntu:latest",
       "size": 30000000,
-      "updated": "2026-01-11T10:00:00.000Z"
+      "updated": "2026-01-11T10:00:00.000Z",
+      "usedBy": null
     }
   ]
 }

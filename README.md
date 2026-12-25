@@ -12,7 +12,7 @@ The philosophy: direct flows and clear choices instead of a setting for everythi
 
 - **A new VM is a short form**: a name, what it runs (a Linux cloud image, a Linux installer, Windows 11, or something else), an image, a size and a disk. Wisp sets the rest from that choice; a Windows 11 VM gets a TPM, and the VirtIO driver disc as its second CD when the library has one.
 - **First boot setup** for a Linux cloud image (cloud-init): user, password, SSH keys, host name, package upgrade. SSH keys come from a list Wisp keeps, which can import a GitHub user's keys.
-- **Image library** with upload, download from a URL, and one-click downloads of the latest **Ubuntu LTS** and **Arch Linux** cloud images.
+- **Image library** with upload, download from a URL, and one-click downloads of the latest **Ubuntu LTS** and **Arch Linux** cloud images. A container image's versions are one row that opens, and an image in use says which containers and runners use it, so old versions are easy to find and delete.
 - **Console in the browser** (noVNC).
 - **USB passthrough**: attach a host device to a running or stopped VM; devices show up as they are plugged in.
 - **Edit what makes sense, when it makes sense**: CD-ROMs, USB devices and first boot setup on a running VM; size, disks, network and the expert settings when it is shut off. A change that waits for a restart says so.

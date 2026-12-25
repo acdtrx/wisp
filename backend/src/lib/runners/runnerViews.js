@@ -93,14 +93,22 @@ export async function listRunnersForOverview() {
 }
 
 /**
+ * Which runners use an image, as one read of them: a function of an image name
+ * exactly as containerd lists it, answering the names of the runners whose
+ * image it is. A read that fails throws.
+ */
+export async function readRunnerImageUsers() {
+  const refs = [];
+  for (const name of await listRunnerNames()) refs.push({ name, image: (await readRunner(name)).image });
+  return (imageName) => refs.filter((r) => r.image === imageName).map((r) => r.name);
+}
+
+/**
  * Refuse to delete an image a runner names, as one a container uses is
  * refused (CONTAINER_IMAGE_IN_USE): its next run would find none.
  */
 export async function assertNoRunnerUsesImage(imageName) {
-  const users = [];
-  for (const name of await listRunnerNames()) {
-    if ((await readRunner(name)).image === imageName) users.push(name);
-  }
+  const users = (await readRunnerImageUsers())(imageName);
   if (users.length > 0) {
     const list = users.join(', ');
     throw createAppError('CONTAINER_IMAGE_IN_USE', `Image is in use by runner(s): ${list}`, list);

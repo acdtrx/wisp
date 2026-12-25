@@ -2,8 +2,9 @@ import { errorBody } from '../lib/appErrors.js';
 import { sampleHostStatsForStream } from '../lib/hostStatsSnapshot.js';
 import { listVMs, subscribeVMListChange, subscribeVMChange } from '../lib/vmManager/index.js';
 import {
-  listContainers, subscribeContainerListChange, subscribeContainerChange, subscribeImagesChange,
+  listContainers, subscribeContainerListChange, subscribeContainerChange,
 } from '../lib/containerManager/index.js';
+import { subscribeImageListChange } from '../lib/containerImages.js';
 import { listRunners, subscribeRunnersChange, subscribeRunnerChange } from '../lib/runners/index.js';
 import { subscribeSectionsChange } from '../lib/sections.js';
 import { subscribeHomepageChange } from '../lib/homepage.js';
@@ -178,7 +179,7 @@ export default async function eventsRoutes(fastify) {
         subscribeNetworkBridgesChange(() => { sendChange({ kind: CHANGE_KIND.NETWORK_BRIDGES }); }),
         subscribeMountsChange(() => { sendChange({ kind: CHANGE_KIND.HOST_MOUNTS }); }),
         subscribeMountStateChange(() => { sendChange({ kind: CHANGE_KIND.HOST_MOUNTS }); }),
-        subscribeImagesChange(() => { sendChange({ kind: CHANGE_KIND.IMAGES }); }),
+        subscribeImageListChange(() => { sendChange({ kind: CHANGE_KIND.IMAGES }); }),
         subscribeLibraryChange(() => { sendChange({ kind: CHANGE_KIND.LIBRARY }); }),
         subscribeWispUpdateChange(() => { sendChange({ kind: CHANGE_KIND.WISP_UPDATE }); }),
         // The Caddy sites' tiles are under the certificate's domain.

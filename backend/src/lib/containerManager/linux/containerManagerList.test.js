@@ -72,16 +72,17 @@ mock.module(url('./containerManagerRestartPolicy.js'), {
 });
 
 const {
-  getContainerConfig, listContainers, refreshContainerListCache, subscribeContainerListChange,
+  findContainersUsingImage, getContainerConfig, listContainers, readContainerImageUsers, refreshContainerListCache,
+  subscribeContainerListChange,
 } = await import('./containerManagerList.js');
 
 /** Each announcement the subscribers got: a list's names and states, or null for an error. */
 const frames = [];
 subscribeContainerListChange((list) => { frames.push(list ? list.map((c) => `${c.name}:${c.state}`) : null); });
 
-function create(name) {
+function create(name, image = 'busybox') {
   mkdirSync(join(root, name), { recursive: true });
-  writeFileSync(join(root, name, 'container.json'), JSON.stringify({ name, image: 'busybox' }));
+  writeFileSync(join(root, name, 'container.json'), JSON.stringify({ name, image }));
 }
 
 beforeEach(() => {
@@ -134,4 +135,26 @@ test('a container that is not running has no uptime, and no pid without a task: 
   containerd.tasks.set('c', 'PAUSED');
   const paused = await getContainerConfig('c');
   assert.deepEqual([paused.state, paused.pid, paused.uptime], ['paused', 1, null]);
+});
+
+test('a container uses the image it names, verbatim or once normalized, and no other version of it', async () => {
+  create('api', 'localhost/app:2');
+  create('web', 'localhost/app:2');
+  create('proxy', 'caddy:2');
+  const usersOf = await readContainerImageUsers();
+  for (const [image, users] of [
+    ['localhost/app:2', ['api', 'web']], ['localhost/app:1', []], ['localhost/app', []],
+    ['docker.io/library/caddy:2', ['proxy']], ['caddy:2', ['proxy']],
+  ]) {
+    assert.deepEqual(usersOf(image).sort(), users, image);
+    assert.deepEqual((await findContainersUsingImage(image)).sort(), users, image);
+  }
+});
+
+test('which containers use an image cannot be told while one of them cannot be read', async () => {
+  create('c');
+  await listContainers();
+  writeFileSync(join(root, 'c', 'container.json'), '{');
+  await assert.rejects(readContainerImageUsers());
+  await assert.rejects(findContainersUsingImage('localhost/app:1'));
 });

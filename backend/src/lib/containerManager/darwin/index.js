@@ -246,6 +246,11 @@ export async function listContainerImages() {
   return [];
 }
 
+/** No container here: none uses an image. */
+export async function readContainerImageUsers() {
+  return () => [];
+}
+
 export async function assertContainerImageDeletable() {
   throw noContainerd();
 }

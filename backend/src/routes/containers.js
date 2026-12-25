@@ -11,7 +11,7 @@ import {
   listContainerRuns, readRunLogHistory, streamContainerRunLogs, resolveRunId,
   createRunLogReadStream,
   getMountFileTextContent,
-  listContainerImages, assertContainerImageDeletable, deleteContainerImage,
+  assertContainerImageDeletable, deleteContainerImage,
   getImageUpdateStatus,
 } from '../lib/containerManager/index.js';
 import {
@@ -44,6 +44,7 @@ import {
   removeContainerServiceRow,
 } from '../lib/containerOperations.js';
 import { startImageUpdateCheckJob } from '../lib/updateChecks.js';
+import { listImagesWithUsers } from '../lib/containerImages.js';
 import { startContainerImageImportJob } from '../lib/containerImageImport.js';
 import { watchRequestBody, bodyWatchHooks } from '../lib/requestBodyWatch.js';
 import { stageSingleMultipartFile } from '../lib/multipartUpload.js';
@@ -347,13 +348,21 @@ export default async function containerRoutes(fastify) {
               digest: { type: 'string' },
               size: { type: 'number' },
               updated: { type: ['string', 'null'] },
+              usedBy: {
+                type: ['array', 'null'],
+                items: {
+                  type: 'object',
+                  properties: { kind: { type: 'string', enum: ['container', 'runner'] }, name: { type: 'string' } },
+                  additionalProperties: false,
+                },
+              },
             },
             additionalProperties: false,
           },
         },
       },
     },
-    handler: async () => listContainerImages(),
+    handler: async () => listImagesWithUsers(),
   });
 
   // A job: the delete waits for containerd's garbage collection. In use (by

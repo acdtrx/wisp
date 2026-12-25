@@ -21,6 +21,8 @@ mock.module(new URL('../../runners/index.js', import.meta.url).href, {
     readRunLogTail: async (runner, run, lines) => Array.from({ length: lines }, (_, i) => `line ${i}`),
     listRunnersForOverview: async () => [],
     countRunsOn: () => 0,
+    readRunnerImageUsers: async () => () => [],
+    subscribeRunnerImageChange: () => () => {},
   },
 });
 

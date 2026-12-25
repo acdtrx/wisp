@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { groupImageVersions, splitImageName, versionLabel } from './containerImages.js';
+import { countImagesInUse, groupImageVersions, imageUsersText, splitImageName, versionLabel } from './containerImages.js';
 
 const DIGEST = `sha256:${'0123456789abcdef'.repeat(4)}`;
 
@@ -56,4 +56,19 @@ test('the same path on two registries, and a path under another, are repositorie
     image('nas:5000/app:1', null), image('nas:5001/app:1', null), image('localhost/app:1', null), image('localhost/app/web:1', null),
   ]);
   assert.deepEqual(groups.map((g) => g.repository), ['localhost/app', 'localhost/app/web', 'nas:5000/app', 'nas:5001/app']);
+});
+
+test('an image\'s users are named by kind', () => {
+  const container = (name) => ({ kind: 'container', name });
+  const runner = (name) => ({ kind: 'runner', name });
+  assert.equal(imageUsersText([container('web')]), 'container web');
+  assert.equal(imageUsersText([runner('nightly')]), 'runner nightly');
+  assert.equal(imageUsersText([container('api'), container('web'), runner('web')]), 'containers api, web · runner web');
+});
+
+test('the versions in use are counted, or not told when one\'s use is not known', () => {
+  const used = { usedBy: [{ kind: 'container', name: 'web' }] };
+  assert.equal(countImagesInUse([used, { usedBy: [] }, used]), 2);
+  assert.equal(countImagesInUse([{ usedBy: [] }]), 0);
+  assert.equal(countImagesInUse([used, { usedBy: null }]), null);
 });

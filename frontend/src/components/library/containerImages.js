@@ -1,6 +1,6 @@
 /**
  * The library's OCI images as its table shows them (docs/specs/UI-HOST.md, Image
- * Library): their names taken apart and their versions grouped, pure.
+ * Library): their names taken apart, their versions grouped and what uses them, pure.
  */
 
 /** An image whose registry host is `localhost` (any case, no port): this host's own, never pulled, so never checked for updates. */
@@ -61,4 +61,18 @@ export function groupImageVersions(images) {
       versions: versions.sort(byNewest),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What uses an image, in words: "container web · runners build, nightly". */
+export function imageUsersText(usedBy) {
+  return ['container', 'runner'].flatMap((kind) => {
+    const names = usedBy.filter((user) => user.kind === kind).map((user) => user.name);
+    return names.length === 0 ? [] : [`${kind}${names.length === 1 ? '' : 's'} ${names.join(', ')}`];
+  }).join(' · ');
+}
+
+/** How many of the images are in use, or null when Wisp cannot tell. */
+export function countImagesInUse(images) {
+  if (images.some((image) => image.usedBy == null)) return null;
+  return images.filter((image) => image.usedBy.length > 0).length;
 }

@@ -54,7 +54,7 @@ export function startRunnerCreateJob({ body, log }) {
       const record = newRunnerRecord(body, { image, bridge });
       await makeRunnerDir(name);
       await writeRunner(name, record);
-      announceRunner(name);
+      announceRunner(name, { image: true });
       return { name };
     },
   });
@@ -207,7 +207,7 @@ export function startRunnerDeleteJob({ name, log }) {
       await endRunsOf(name);
       report({ step: 'removing', detail: 'Removing its runs, logs and output' });
       await removeTree(runnerDir(name));
-      announceRunner(name);
+      announceRunner(name, { image: true });
       await followRunnerDelete({ name, log });
       return { name };
     },
@@ -270,7 +270,7 @@ export function startRunnerImageUpdateJob({ name, image, log }) {
         }
       }
       await updateRunner(name, (record) => ({ ...record, image: ref }));
-      announceRunner(name);
+      announceRunner(name, { image: true });
       return { name, image: ref, imageDigest: await getImageDigest(ref) };
     },
   });

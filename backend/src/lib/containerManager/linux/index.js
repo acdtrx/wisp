@@ -37,6 +37,7 @@ export {
   getContainerConfig,
   getRunningContainerCount,
   findContainersUsingStorageMount,
+  readContainerImageUsers,
   subscribeContainerListChange,
   subscribeImagesChange,
 } from './containerManagerList.js';

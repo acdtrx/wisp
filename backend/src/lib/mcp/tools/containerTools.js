@@ -3,11 +3,11 @@ import {
   getContainerMountUsage,
   resolveRunId,
   getContainerRunLogs,
-  listContainerImages,
   listContainers,
   getImageUpdateStatus,
 } from '../../containerManager/index.js';
 import { maskContainerConfigSecrets } from '../../containerApps/index.js';
+import { listImagesWithUsers } from '../../containerImages.js';
 import { containerNameSchema, runIdSchema } from '../../validation.js';
 
 const LOG_LINES_DEFAULT = 100;
@@ -92,12 +92,13 @@ export const containerTools = [
     name: 'list_images',
     title: 'OCI images',
     description:
-      'OCI images in the wisp containerd namespace (name, digest, size) plus which containers have a ' +
+      'OCI images in the wisp containerd namespace (name, digest, size, and usedBy: the containers and ' +
+      'runners that use the image, null when that cannot be told) plus which containers have a ' +
       'newer image digest available and when the image update check last ran.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     scope: 'read',
     handler: async () => {
-      const [images, containers] = await Promise.all([listContainerImages(), listContainers()]);
+      const [images, containers] = await Promise.all([listImagesWithUsers(), listContainers()]);
       return {
         images,
         updatesAvailable: containers

@@ -4,6 +4,7 @@
 
 ### New Features
 - **An image's versions are one row** — the image library groups the images of one repository under a row that opens to its versions, the newest first, in the pickers too.
+- **An image in use says by what** — each image names the containers and runners that use it, and a closed row how many of its versions are in use; `GET /api/containers/images` and MCP `list_images` carry it as `usedBy`.
 
 ### Bug Fixes
 - **A running VM's disk shows its size** — the size was read in a way QEMU refuses while it holds the image, so the disk list and the disk editor had none until the VM stopped.

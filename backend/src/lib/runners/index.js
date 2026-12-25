@@ -3,7 +3,7 @@
  * their logs, and the list's change events. The commands that take the
  * runner's lock are lib/runnerOperations.js's.
  */
-export { subscribeRunnersChange, subscribeRunnerChange, announceRunner } from './runnerEvents.js';
+export { subscribeRunnersChange, subscribeRunnerChange, subscribeRunnerImageChange, announceRunner } from './runnerEvents.js';
 export { isRunnerName, isRunName } from './runnerNames.js';
 export {
   readRunner, readRun, writeRunner, updateRunner, makeRunnerDir, runnerDirExists, makeInputStagingDir, runnerDir, removeTree,
@@ -12,7 +12,7 @@ export { INPUT_MAX_PARTS, checkInput, unpackInput } from './runInput.js';
 export { openRunFile, openRunFolder } from './runOutput.js';
 export { newRunnerRecord, changedRunnerRecord, normalizeFolders, normalizeEnv } from './runnerRecord.js';
 export {
-  listRunners, listRunnersForOverview, getRunnerDetail, getRunDetail, assertNoRunnerUsesImage,
+  listRunners, listRunnersForOverview, getRunnerDetail, getRunDetail, readRunnerImageUsers, assertNoRunnerUsesImage,
 } from './runnerViews.js';
 export {
   createRun, stopRun, killRun, endRunsOf, detachRuns, assertTakingRunCommands, countRunsOn,

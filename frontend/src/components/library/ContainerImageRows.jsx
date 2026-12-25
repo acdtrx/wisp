@@ -5,13 +5,32 @@ import { dataTableInteractiveRowClass, DataTableRowActions, DataTableTd } from '
 import Button from '../shared/Button.jsx';
 import IconButton from '../shared/IconButton.jsx';
 import { formatBytes, formatRelativeTime } from '../../utils/formatters.js';
-import { isLocalImage, shortDigest, versionLabel } from './containerImages.js';
+import { countImagesInUse, imageUsersText, isLocalImage, shortDigest, versionLabel } from './containerImages.js';
 
 function OciTypeBadge() {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-status-running-soft px-2 py-0.5 text-[11px] font-medium text-status-running">
       <Package size={12} /> OCI
     </span>
+  );
+}
+
+/** The In use mark, below the name: `text` says what uses the image, or how many versions are in use. */
+function InUseMark({ text }) {
+  return (
+    <div className="mt-1 flex items-start gap-1.5 text-xs font-normal text-text-secondary">
+      <span className="shrink-0 whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-text">In use</span>
+      <span className="min-w-0 break-normal py-px wrap-anywhere">{text}</span>
+    </div>
+  );
+}
+
+/** In the mark's place when Wisp cannot tell what uses the image. */
+function UseUnknown() {
+  return (
+    <div className="mt-1 text-xs font-normal text-text-muted" title="Wisp cannot read every container and runner, so it cannot tell what uses this image">
+      Use unknown
+    </div>
   );
 }
 
@@ -23,6 +42,7 @@ function ImageRow({ image, version = false, compactPicker, onSelect, onDelete, o
       <DataTableTd className="max-w-56 break-all text-sm font-medium text-text-primary">
         <div className={version ? 'pl-5' : undefined}>
           {version ? versionLabel(image.name) : image.name}
+          {image.usedBy == null ? <UseUnknown /> : image.usedBy.length > 0 && <InUseMark text={imageUsersText(image.usedBy)} />}
           <div className="mt-1 flex items-center gap-2 sm:hidden">
             {!version && <OciTypeBadge />}
             <span className="text-xs font-normal text-text-muted">
@@ -76,6 +96,7 @@ function ImageRow({ image, version = false, compactPicker, onSelect, onDelete, o
 function RepositoryRow({ group, compactPicker, open, onToggle }) {
   const { repository, versions } = group;
   const modified = formatRelativeTime(versions[0].updated);
+  const inUse = countImagesInUse(versions);
   return (
     <tr className={`${dataTableInteractiveRowClass} cursor-pointer`} onClick={onToggle}>
       <DataTableTd className="max-w-56 break-all text-sm font-medium text-text-primary">
@@ -86,6 +107,7 @@ function RepositoryRow({ group, compactPicker, open, onToggle }) {
             {versions.length} versions
           </Button>
         </div>
+        {inUse == null ? <UseUnknown /> : inUse > 0 && <InUseMark text={`${inUse} of ${versions.length} versions`} />}
         <div className="mt-1 flex items-center gap-2 sm:hidden">
           <OciTypeBadge />
           <span className="text-xs font-normal text-text-muted">{modified}</span>

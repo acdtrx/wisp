@@ -346,20 +346,25 @@ export async function findContainersUsingStorageMount(mountId) {
 }
 
 /**
- * Containers whose image is `imageName` — an image name exactly as containerd
- * lists it. A container.json image matches when it is that name verbatim (how
- * create stores it, including local-only names like `myapp:v1`) or normalizes
- * to it (a hand-written short ref). Reads the container list and each config;
- * a read that fails throws.
+ * Which containers use an image, as one read of them: a function of an image
+ * name exactly as containerd lists it, answering the containers' names. A
+ * container.json image matches when it is that name verbatim (how create
+ * stores it, including local-only names like `myapp:v1`) or normalizes to it (a
+ * hand-written short ref). Reads the container list and each config; a read
+ * that fails throws.
  */
-export async function findContainersUsingImage(imageName) {
-  const users = [];
-  for (const entry of await listContainers()) {
-    const img = (await readContainerConfig(entry.name)).image;
-    if (typeof img !== 'string' || !img) continue;
-    if (img === imageName || normalizeImageRef(img) === imageName) users.push(entry.name);
+export async function readContainerImageUsers() {
+  const refs = [];
+  for (const { name } of await listContainers()) {
+    const { image } = await readContainerConfig(name);
+    if (typeof image === 'string' && image) refs.push({ name, image, normalized: normalizeImageRef(image) });
   }
-  return users;
+  return (imageName) => refs.filter((r) => r.image === imageName || r.normalized === imageName).map((r) => r.name);
+}
+
+/** The containers that use the image `imageName` (readContainerImageUsers). */
+export async function findContainersUsingImage(imageName) {
+  return (await readContainerImageUsers())(imageName);
 }
 
 /**
