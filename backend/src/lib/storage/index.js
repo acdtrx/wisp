@@ -31,11 +31,10 @@ export function configure(cfg = {}) {
 
 export {
   getDiskInfo, inspectDiskImage, imageFormatForFile, getBackingChain, copyAndConvert, resizeDisk,
-  makeDiskImageGroupWritable,
 } from './diskOps.js';
 export { measurePathSize } from './dirSize.js';
 export { createStallWatchdog, fileBlocksProbe, processReadProbe, stallMinutes, killProcessGroup } from './stallWatchdog.js';
-export { restrictToOwner, describeModeChanges } from './fileModes.js';
+export { makeDiskImageGroupWritable, restrictToOwner, describeModeChanges } from './fileModes.js';
 
 // Kernel mount table (/proc/self/mounts), decoded — the one reader for mount state
 export { readMountTable } from './mountTable.js';
