@@ -158,3 +158,21 @@ test('which containers use an image cannot be told while one of them cannot be r
   await assert.rejects(readContainerImageUsers());
   await assert.rejects(findContainersUsingImage('localhost/app:1'));
 });
+
+test('each announcement comes with the list before it: null after an error and at first', async () => {
+  const names = (list) => list && list.map((c) => c.name);
+  const told = [];
+  const unsubscribe = subscribeContainerListChange((list, previous) => { told.push([names(list), names(previous)]); });
+  create('c');
+  await listContainers();
+  create('d');
+  await refreshContainerListCache();
+  containerd.down = true;
+  await refreshContainerListCache();
+  containerd.down = false;
+  await listContainers();
+  unsubscribe();
+  assert.deepEqual(told.map(([list, previous]) => [list?.sort() ?? null, previous?.sort() ?? null]), [
+    [['c'], null], [['c', 'd'], ['c']], [null, ['c', 'd']], [['c', 'd'], null],
+  ]);
+});

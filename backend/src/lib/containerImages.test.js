@@ -59,17 +59,19 @@ test('the list is announced on a change of the images and of what uses them, not
   const unsubscribe = subscribeImageListChange(() => { told += 1; });
   /** How often `change` was announced. */
   const announced = (change) => { const before = told; change(); return told - before; };
-  const list = (...entries) => () => listChange.emit(entries.map(([name, image, state = 'running']) => ({ name, image, state })));
-  listChange.emit([]);
+  /* The list as it was when the page subscribed; the manager tells each change with the list before it. */
+  let last = [{ name: 'web', image: 'localhost/app:1', state: 'running' }];
+  const emitList = (next) => () => { const previous = last; last = next; listChange.emit(next, previous); };
+  const list = (...entries) => emitList(entries.map(([name, image, state = 'running']) => ({ name, image, state })));
 
+  assert.equal(announced(list(['web', 'localhost/app:1', 'stopped'])), 0, 'a container stopped, the first change since subscribing');
   assert.equal(announced(() => imagesChange.emit()), 1, 'an image');
-  assert.equal(announced(list(['web', 'localhost/app:1'])), 1, 'a container created');
-  assert.equal(announced(list(['web', 'localhost/app:1', 'stopped'])), 0, 'a container stopped');
-  assert.equal(announced(list(['web', 'localhost/app:2', 'stopped'])), 1, 'a container given another image');
+  assert.equal(announced(list(['web', 'localhost/app:1'], ['api', 'localhost/app:1'])), 1, 'a container created');
+  assert.equal(announced(list(['web', 'localhost/app:2'], ['api', 'localhost/app:1'])), 1, 'a container given another image');
   assert.equal(announced(list()), 1, 'a container deleted');
-  assert.equal(announced(() => listChange.emit(null)), 1, 'the containers unreadable');
+  assert.equal(announced(emitList(null)), 1, 'the containers unreadable');
   assert.equal(announced(list()), 1, 'and read again');
   assert.equal(announced(() => runnerImageChange.emit()), 1, 'a runner created, deleted or given another image');
   unsubscribe();
-  assert.equal(announced(() => { imagesChange.emit(); runnerImageChange.emit(); listChange.emit([]); }), 0);
+  assert.equal(announced(() => { imagesChange.emit(); runnerImageChange.emit(); listChange.emit(null, []); }), 0);
 });

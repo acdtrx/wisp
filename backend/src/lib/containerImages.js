@@ -33,24 +33,20 @@ export async function listImagesWithUsers() {
   return images.map((image) => ({ ...image, usedBy: usersOf(image.name) }));
 }
 
+/** Each container and its image: all of the container list that says what uses an image. */
+const imageRefsOf = (list) => JSON.stringify(list?.map((c) => [c.name, c.image]) ?? null);
+
 /**
  * Subscribe to what changes `listImagesWithUsers`: `handler()` when an image is
  * added, replaced or removed, and when a container or a runner is created,
- * deleted or given another image. A cue to list again, which can come once
- * without a change: the first container list read after subscribing has none
- * before it to compare with. Returns an unsubscribe.
+ * deleted or given another image. A cue to list again. Returns an unsubscribe.
  */
 export function subscribeImageListChange(handler) {
-  let lastRefs;
   const unsubscribes = [
     subscribeImagesChange(() => handler()),
     subscribeRunnerImageChange(() => handler()),
-    // The list changes with every state too: only its names and images matter here.
-    subscribeContainerListChange((list) => {
-      const refs = JSON.stringify(list?.map((c) => [c.name, c.image]) ?? null);
-      if (refs === lastRefs) return;
-      lastRefs = refs;
-      handler();
+    subscribeContainerListChange((list, previous) => {
+      if (imageRefsOf(list) !== imageRefsOf(previous)) handler();
     }),
   ];
   return () => { for (const unsubscribe of unsubscribes) unsubscribe(); };

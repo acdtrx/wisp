@@ -50,6 +50,8 @@ function deriveUpdateAvailable(config, state, libraryDigests) {
 let containerListCache = null;
 /** What the subscribers were last told, by value (see announce); null: nothing yet. */
 let lastAnnounced = null;
+/** The list they were last told, or null: nothing yet, or an error. */
+let lastAnnouncedList = null;
 let readPromise = null;
 let refreshQueued = false;
 /** Resolvers waiting for a refresh that starts after they asked. */
@@ -144,7 +146,7 @@ async function fetchContainerListFromDisk() {
  * only when it differs from what they were last told: a list unequal by value,
  * a list after an error or an error after a list, or another error. A read
  * that gives the same answer tells nobody, so a subscriber whose own work
- * fails cannot set off read after read.
+ * fails cannot set off read after read. Each is told the list before it too.
  */
 function announce(list, err) {
   const key = err
@@ -152,7 +154,9 @@ function announce(list, err) {
     : `list ${JSON.stringify(list)}`;
   if (key === lastAnnounced) return;
   lastAnnounced = key;
-  listChange.emit(list);
+  const previous = lastAnnouncedList;
+  lastAnnouncedList = list;
+  listChange.emit(list, previous);
 }
 
 /** The list is stale: the next listContainers() reads it. Tells nobody. */
@@ -297,14 +301,17 @@ subscribeContainerdDisconnect(() => {
   stopEventsStream();
   markContainerListStale();
   lastAnnounced = null;
+  lastAnnouncedList = null;
 });
 subscribeContainerConfigWrite(refreshContainerListCache);
 subscribeScheduledRestartChange(refreshContainerListCache);
 
 /**
- * Subscribe to the container list's changes: `handler(list)` when a read gives
- * a list other than the one last announced, `handler(null)` when it fails where
- * the last announcement was a list or another error. Returns an unsubscribe.
+ * Subscribe to the container list's changes: `handler(list, previous)` when a
+ * read gives a list other than the one last announced, `handler(null, previous)`
+ * when it fails where the last announcement was a list or another error.
+ * `previous` is the list last announced, null when that was an error or there
+ * was none since containerd was connected. Returns an unsubscribe.
  */
 export const subscribeContainerListChange = listChange.subscribe;
 
