@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Setup step: every disk image a VM definition names group-writable (0660), so
-# the deploy user, in the group libvirt runs QEMU under, can write it whichever
-# of the two holds it; and a stopped VM's image back with the deploy user, which
-# libvirt forgets after an unclean host stop. A running VM's image keeps its
-# owner: QEMU's, until the VM stops. Run as root.
-# Usage: vm-disks.sh <deploy-user>
+# Setup step: every disk image in Wisp's VM directory that a VM definition names
+# group-writable (0660), so the deploy user, in the group libvirt runs QEMU
+# under, can write it whichever of the two holds it; and a stopped VM's image
+# back with the deploy user, which libvirt forgets after an unclean host stop. A
+# running VM's image keeps its owner: QEMU's, until the VM stops. An image
+# anywhere else is not Wisp's to change. Run as root.
+# Usage: vm-disks.sh <project-root> <deploy-user>
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -12,9 +13,10 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-DEPLOY_USER="${1:-}"
-if [[ -z "$DEPLOY_USER" ]]; then
-  echo "Usage: $0 <deploy-user>"
+PROJECT_ROOT="${1:-}"
+DEPLOY_USER="${2:-}"
+if [[ -z "$PROJECT_ROOT" || -z "$DEPLOY_USER" ]]; then
+  echo "Usage: $0 <project-root> <deploy-user>"
   exit 1
 fi
 
@@ -22,6 +24,8 @@ SETUP_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=step.sh
 source "$SETUP_DIR/step.sh"
 step_begin
+# shellcheck source=install-state.sh
+source "$SETUP_DIR/install-state.sh"
 
 echo "--- VM disk images ---"
 
@@ -29,6 +33,14 @@ DEPLOY_OWNER="$DEPLOY_USER:$(id -gn "$DEPLOY_USER")"
 
 # bounded <cmd...>: a call that can hang (libvirt, an image on a dead share).
 bounded() { timeout -k "$NET_KILL_SEC" "$NET_CMD_SEC" "$@"; }
+
+# real_path <path>: symbolic links followed as the kernel does, also where the
+# path's end is not there: how the backend resolves a path it is given
+# (backend/src/lib/paths.js, realLocation).
+real_path() { bounded realpath -m -- "$1" 2>/dev/null; }
+
+VMS_PATH="$(vms_path "$PROJECT_ROOT")" || fail "cannot read the VM directory from the config"
+VMS_DIR="$(real_path "$VMS_PATH")" || fail "cannot look at the VM directory $VMS_PATH"
 
 # all_vms, running_vms: their UUIDs, one a line.
 all_vms() { bounded virsh -q list --all --uuid || fail "virsh cannot list the VMs"; }
@@ -58,10 +70,13 @@ vm_images() {
 image_stat() { bounded stat -L -c "$2" -- "$1" 2>/dev/null; }
 
 # may_change <path>: whether setup changes this image, its mode and its owner:
-# the one place that decides it. An image that is not there, or is no regular
-# file, is left.
+# the one place that decides it. Only a regular file that really lies in the VM
+# directory; an image anywhere else is passed over in silence, as none of
+# setup's business.
 may_change() {
-  local kind
+  local real kind
+  real="$(real_path "$1")" || return 1
+  [[ "$real" == "${VMS_DIR%/}/"* ]] || return 1
   if ! kind="$(image_stat "$1" %F)"; then
     echo "  left as it is, not there or not readable: $1"
     return 1
