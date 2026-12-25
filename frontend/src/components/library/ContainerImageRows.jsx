@@ -46,7 +46,7 @@ function ImageRow({ image, version = false, compactPicker, onSelect, onDelete, o
           <div className="mt-1 flex items-center gap-2 sm:hidden">
             {!version && <OciTypeBadge />}
             <span className="text-xs font-normal text-text-muted">
-              {formatBytes(image.size)} · {formatRelativeTime(image.updated)}
+              {formatBytes(image.size)}{!compactPicker && ` · ${formatRelativeTime(image.updated)}`}
             </span>
           </div>
         </div>
@@ -110,7 +110,7 @@ function RepositoryRow({ group, compactPicker, open, onToggle }) {
         {inUse == null ? <UseUnknown /> : inUse > 0 && <InUseMark text={`${inUse} of ${versions.length} versions`} />}
         <div className="mt-1 flex items-center gap-2 sm:hidden">
           <OciTypeBadge />
-          <span className="text-xs font-normal text-text-muted">{modified}</span>
+          {!compactPicker && <span className="text-xs font-normal text-text-muted">{modified}</span>}
         </div>
       </DataTableTd>
       <DataTableTd className="hidden sm:table-cell"><OciTypeBadge /></DataTableTd>
@@ -122,22 +122,28 @@ function RepositoryRow({ group, compactPicker, open, onToggle }) {
   );
 }
 
-/**
- * The rows of one repository's images (`group`, of groupImageVersions): the image's own
- * row when it is the only one, else the repository's row and, once it is opened, a row
- * per version. `compactPicker` offers Select in place of the row's actions;
- * `isDeleting(name)` says whether that image's delete runs.
- */
-export default function ContainerImageRows({ group, isDeleting, ...rowProps }) {
+/** A repository with several versions: its row and, while it is open, a row per version. */
+function RepositoryRows({ group, isDeleting, ...rowProps }) {
   const [open, setOpen] = useState(false);
-  const { versions } = group;
-  if (versions.length === 1) return <ImageRow image={versions[0]} deleting={isDeleting(versions[0].name)} {...rowProps} />;
   return (
     <>
       <RepositoryRow group={group} compactPicker={rowProps.compactPicker} open={open} onToggle={() => setOpen((v) => !v)} />
-      {open && versions.map((image) => (
+      {open && group.versions.map((image) => (
         <ImageRow key={image.name} image={image} version deleting={isDeleting(image.name)} {...rowProps} />
       ))}
     </>
   );
+}
+
+/**
+ * The rows of one repository's images (`group`, of groupImageVersions): the image's own
+ * row when it is the only one, else the repository's, which starts closed each time it
+ * comes to hold several. `compactPicker` offers Select in place of the row's actions,
+ * and leaves out the digest and Modified; `isDeleting(name)` says whether that image's
+ * delete runs.
+ */
+export default function ContainerImageRows({ group, isDeleting, ...rowProps }) {
+  const [image, ...others] = group.versions;
+  if (others.length > 0) return <RepositoryRows group={group} isDeleting={isDeleting} {...rowProps} />;
+  return <ImageRow image={image} deleting={isDeleting(image.name)} {...rowProps} />;
 }

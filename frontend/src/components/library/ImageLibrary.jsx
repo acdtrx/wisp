@@ -146,7 +146,7 @@ function FileRow({ file, mode, compactPicker, onSelect, onDelete, onRename, busy
         <div className="mt-1 flex items-center gap-2 sm:hidden">
           <TypeBadge type={file.type} />
           <span className="text-xs text-text-muted">
-            {formatBytes(file.size)} · {formatRelativeTime(file.modified)}
+            {formatBytes(file.size)}{!compactPicker && ` · ${formatRelativeTime(file.modified)}`}
           </span>
         </div>
       </DataTableTd>
