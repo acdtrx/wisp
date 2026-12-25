@@ -22,7 +22,9 @@ import { useRecord } from '../../hooks/useRecord.js';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import Modal from '../shared/Modal.jsx';
 import Card from '../shared/Card.jsx';
+import ContainerImageRows from './ContainerImageRows.jsx';
 import PresetImageDownloadMenu from './PresetImageDownloadMenu.jsx';
+import { groupImageVersions, shortDigest } from './containerImages.js';
 import {
   DataTableScroll,
   DataTable,
@@ -59,27 +61,6 @@ const FILTERS_PICKER_CONTAINER = [
   { key: 'container', label: 'OCI' },
 ];
 
-/** An image whose registry host is `localhost` (any case, no port): this host's own, never pulled, so never checked for updates. */
-function isLocalImage(name) {
-  const text = String(name);
-  const slash = text.indexOf('/');
-  return slash > 0 && text.slice(0, slash).replace(/\.$/, '').toLowerCase() === 'localhost';
-}
-
-function shortDigest(digest) {
-  if (!digest) return '—';
-  const s = String(digest).replace(/^sha256:/, '');
-  return s.length > 14 ? `${s.slice(0, 14)}…` : s;
-}
-
-function OciTypeBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-status-running-soft px-2 py-0.5 text-[11px] font-medium text-status-running">
-      <Package size={12} /> OCI
-    </span>
-  );
-}
-
 /* Below sm only Name + Actions render as columns; type, size, and modified
  * stack on a second line inside the Name cell (digest is desktop-only). */
 function LibraryTableHead({ mode, compactPicker }) {
@@ -91,63 +72,6 @@ function LibraryTableHead({ mode, compactPicker }) {
       <DataTableTh className="hidden sm:table-cell">Size</DataTableTh>
       {!compactPicker && <DataTableTh className="hidden sm:table-cell">Modified</DataTableTh>}
       <DataTableTh align="right">{mode === 'picker' ? '' : 'Actions'}</DataTableTh>
-    </tr>
-  );
-}
-
-function ContainerImageRow({ row, mode, onSelect, onDelete, compactPicker, onCheckUpdate, checkState, deleting = false }) {
-  const thisChecking = checkState?.running && checkState.currentRef === row.name;
-  const anyChecking = !!checkState?.running;
-  return (
-    <tr className={dataTableInteractiveRowClass}>
-      <DataTableTd className="max-w-56 break-all text-sm font-medium text-text-primary">
-        {row.name}
-        <div className="mt-1 flex items-center gap-2 sm:hidden">
-          <OciTypeBadge />
-          <span className="text-xs font-normal text-text-muted">
-            {formatBytes(row.size)} · {formatRelativeTime(row.updated)}
-          </span>
-        </div>
-      </DataTableTd>
-      <DataTableTd className="hidden sm:table-cell">
-        <OciTypeBadge />
-      </DataTableTd>
-      {!compactPicker && (
-        <DataTableTd className="hidden font-mono text-xs text-text-secondary sm:table-cell">{shortDigest(row.digest)}</DataTableTd>
-      )}
-      <DataTableTd className="hidden text-sm text-text-secondary sm:table-cell">{formatBytes(row.size)}</DataTableTd>
-      {!compactPicker && (
-        <DataTableTd className="hidden text-sm text-text-muted sm:table-cell">{formatRelativeTime(row.updated)}</DataTableTd>
-      )}
-      <DataTableTd align="right">
-        {mode === 'picker' ? (
-          <Button variant="primary" onClick={() => onSelect?.({ kind: 'oci', name: row.name, digest: row.digest })}>Select</Button>
-        ) : (
-          <DataTableRowActions forceVisible={deleting || thisChecking}>
-            {!isLocalImage(row.name) && (
-              <IconButton
-                icon={RefreshCw}
-                label={`Check image ${row.name} for updates`}
-                title="Check this image for updates"
-                size="sm"
-                busy={thisChecking}
-                disabled={anyChecking || deleting}
-                onClick={() => onCheckUpdate?.(row)}
-              />
-            )}
-            <IconButton
-              icon={Trash2}
-              label={`Delete image ${row.name}`}
-              title="Delete"
-              variant="danger"
-              size="sm"
-              busy={deleting}
-              disabled={thisChecking}
-              onClick={() => onDelete(row)}
-            />
-          </DataTableRowActions>
-        )}
-      </DataTableTd>
     </tr>
   );
 }
@@ -302,7 +226,11 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
     const all = needFiles ? library.data ?? NO_ROWS : NO_ROWS;
     return filter === 'iso' || filter === 'disk' ? all.filter((f) => f.type === filter) : all;
   }, [needFiles, library.data, filter]);
-  const containerImages = needImages ? images.data ?? NO_ROWS : NO_ROWS;
+  /* An image's versions are one row: the images by repository. */
+  const imageGroups = useMemo(
+    () => (needImages ? groupImageVersions(images.data ?? NO_ROWS) : NO_ROWS),
+    [needImages, images.data],
+  );
   const loading = (needFiles && library.status === 'loading') || (needImages && images.status === 'loading');
   /* A read that failed before it had data: its error state shows instead of the table. */
   const readFailed = (needFiles && library.status === 'error' && library.data == null)
@@ -358,17 +286,11 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
 
   const mergedAllRows = useMemo(() => {
     if (!isEmbedded || filter !== 'all') return null;
-    const merged = [
-      ...files.map((f) => ({ kind: 'file', file: f })),
-      ...containerImages.map((o) => ({ kind: 'oci', oci: o })),
-    ];
-    merged.sort((a, b) => {
-      const na = a.kind === 'file' ? a.file.name : a.oci.name;
-      const nb = b.kind === 'file' ? b.file.name : b.oci.name;
-      return na.localeCompare(nb);
-    });
-    return merged;
-  }, [isEmbedded, filter, files, containerImages]);
+    return [
+      ...files.map((file) => ({ name: file.name, file })),
+      ...imageGroups.map((group) => ({ name: group.name, group })),
+    ].sort((a, b) => a.name.localeCompare(b.name));
+  }, [isEmbedded, filter, files, imageGroups]);
 
   /* Done once the list holds the file: it arrives on the `library` cue. Under the OCI
    * filter the file is an image archive, and its import a job (in the jobs tray too):
@@ -447,6 +369,19 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
       onAck: ({ jobId, title }) => setPresetJob({ jobId, title }),
     });
   };
+
+  const renderImageGroup = (group) => (
+    <ContainerImageRows
+      key={`oci:${group.repository}`}
+      group={group}
+      compactPicker={compactPicker}
+      onSelect={onSelect}
+      onDelete={(ref) => setDeleteTarget({ kind: 'oci', ref })}
+      onCheckUpdate={startImageUpdateCheck}
+      checkState={checkState}
+      isDeleting={(name) => removal.isBusy(`oci:${name}`)}
+    />
+  );
 
   const libraryHeaderAction = (
     <div className="flex flex-wrap items-center justify-end gap-3">
@@ -567,7 +502,7 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
           // The read failed (its error state shows above): not an empty library.
           null
         ) : isOciView ? (
-          containerImages.length === 0 ? (
+          imageGroups.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Package size={32} className="mb-2 text-text-muted" />
               <p className="text-sm text-text-muted">No OCI images found</p>
@@ -582,19 +517,7 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
                   <LibraryTableHead mode={mode} compactPicker={compactPicker} />
                 </thead>
                 <tbody>
-                  {containerImages.map((row) => (
-                    <ContainerImageRow
-                      key={row.name}
-                      row={row}
-                      mode={mode}
-                      compactPicker={compactPicker}
-                      onSelect={onSelect}
-                      onDelete={(r) => setDeleteTarget({ kind: 'oci', ref: r.name })}
-                      onCheckUpdate={(r) => startImageUpdateCheck(r.name)}
-                      checkState={checkState}
-                      deleting={removal.isBusy(`oci:${row.name}`)}
-                    />
-                  ))}
+                  {imageGroups.map(renderImageGroup)}
                 </tbody>
               </DataTable>
             </DataTableScroll>
@@ -616,7 +539,7 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
                 </thead>
                 <tbody>
                   {mergedAllRows.map((row) =>
-                    row.kind === 'file' ? (
+                    row.group ? renderImageGroup(row.group) : (
                       <FileRow
                         key={`file:${row.file.name}`}
                         file={row.file}
@@ -626,18 +549,6 @@ export default function ImageLibrary({ mode = 'embedded', pickerKind = 'vm', onS
                         onDelete={(f) => setDeleteTarget({ kind: 'file', name: f.name })}
                         onRename={handleRename}
                         busy={fileBusy(row.file.name)}
-                      />
-                    ) : (
-                      <ContainerImageRow
-                        key={`oci:${row.oci.name}`}
-                        row={row.oci}
-                        mode={mode}
-                        compactPicker={compactPicker}
-                        onSelect={onSelect}
-                        onDelete={(r) => setDeleteTarget({ kind: 'oci', ref: r.name })}
-                        onCheckUpdate={(r) => startImageUpdateCheck(r.name)}
-                        checkState={checkState}
-                        deleting={removal.isBusy(`oci:${row.oci.name}`)}
                       />
                     ),
                   )}

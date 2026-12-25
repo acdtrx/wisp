@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Package, RefreshCw, Trash2 } from 'lucide-react';
+
+import { dataTableInteractiveRowClass, DataTableRowActions, DataTableTd } from '../shared/DataTableChrome.jsx';
+import Button from '../shared/Button.jsx';
+import IconButton from '../shared/IconButton.jsx';
+import { formatBytes, formatRelativeTime } from '../../utils/formatters.js';
+import { isLocalImage, shortDigest, versionLabel } from './containerImages.js';
+
+function OciTypeBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-status-running-soft px-2 py-0.5 text-[11px] font-medium text-status-running">
+      <Package size={12} /> OCI
+    </span>
+  );
+}
+
+/** One image: a row of its own, or with `version` a row below its repository's. */
+function ImageRow({ image, version = false, compactPicker, onSelect, onDelete, onCheckUpdate, checkState, deleting }) {
+  const thisChecking = checkState.running && checkState.currentRef === image.name;
+  return (
+    <tr className={dataTableInteractiveRowClass}>
+      <DataTableTd className="max-w-56 break-all text-sm font-medium text-text-primary">
+        <div className={version ? 'pl-5' : undefined}>
+          {version ? versionLabel(image.name) : image.name}
+          <div className="mt-1 flex items-center gap-2 sm:hidden">
+            {!version && <OciTypeBadge />}
+            <span className="text-xs font-normal text-text-muted">
+              {formatBytes(image.size)} · {formatRelativeTime(image.updated)}
+            </span>
+          </div>
+        </div>
+      </DataTableTd>
+      <DataTableTd className="hidden sm:table-cell">{!version && <OciTypeBadge />}</DataTableTd>
+      {!compactPicker && (
+        <DataTableTd className="hidden font-mono text-xs text-text-secondary sm:table-cell">{shortDigest(image.digest)}</DataTableTd>
+      )}
+      <DataTableTd className="hidden text-sm text-text-secondary sm:table-cell">{formatBytes(image.size)}</DataTableTd>
+      {!compactPicker && (
+        <DataTableTd className="hidden text-sm text-text-muted sm:table-cell">{formatRelativeTime(image.updated)}</DataTableTd>
+      )}
+      <DataTableTd align="right">
+        {compactPicker ? (
+          <Button variant="primary" onClick={() => onSelect?.({ kind: 'oci', name: image.name, digest: image.digest })}>Select</Button>
+        ) : (
+          <DataTableRowActions forceVisible={deleting || thisChecking}>
+            {!isLocalImage(image.name) && (
+              <IconButton
+                icon={RefreshCw}
+                label={`Check image ${image.name} for updates`}
+                title="Check this image for updates"
+                size="sm"
+                busy={thisChecking}
+                disabled={checkState.running || deleting}
+                onClick={() => onCheckUpdate(image.name)}
+              />
+            )}
+            <IconButton
+              icon={Trash2}
+              label={`Delete image ${image.name}`}
+              title="Delete"
+              variant="danger"
+              size="sm"
+              busy={deleting}
+              disabled={thisChecking}
+              onClick={() => onDelete(image.name)}
+            />
+          </DataTableRowActions>
+        )}
+      </DataTableTd>
+    </tr>
+  );
+}
+
+/** The row of a repository with several versions: a click anywhere on it opens and closes it. */
+function RepositoryRow({ group, compactPicker, open, onToggle }) {
+  const { repository, versions } = group;
+  const modified = formatRelativeTime(versions[0].updated);
+  return (
+    <tr className={`${dataTableInteractiveRowClass} cursor-pointer`} onClick={onToggle}>
+      <DataTableTd className="max-w-56 break-all text-sm font-medium text-text-primary">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>{repository}</span>
+          {/* The keyboard's way to open the row: its click is the row's own. */}
+          <Button size="xs" iconEnd={open ? ChevronUp : ChevronDown} aria-expanded={open} aria-label={`${versions.length} versions of ${repository}`}>
+            {versions.length} versions
+          </Button>
+        </div>
+        <div className="mt-1 flex items-center gap-2 sm:hidden">
+          <OciTypeBadge />
+          <span className="text-xs font-normal text-text-muted">{modified}</span>
+        </div>
+      </DataTableTd>
+      <DataTableTd className="hidden sm:table-cell"><OciTypeBadge /></DataTableTd>
+      {!compactPicker && <DataTableTd className="hidden font-mono text-xs text-text-muted sm:table-cell">—</DataTableTd>}
+      <DataTableTd className="hidden text-text-muted sm:table-cell">—</DataTableTd>
+      {!compactPicker && <DataTableTd className="hidden text-sm text-text-muted sm:table-cell">{modified}</DataTableTd>}
+      <DataTableTd />
+    </tr>
+  );
+}
+
+/**
+ * The rows of one repository's images (`group`, of groupImageVersions): the image's own
+ * row when it is the only one, else the repository's row and, once it is opened, a row
+ * per version. `compactPicker` offers Select in place of the row's actions;
+ * `isDeleting(name)` says whether that image's delete runs.
+ */
+export default function ContainerImageRows({ group, isDeleting, ...rowProps }) {
+  const [open, setOpen] = useState(false);
+  const { versions } = group;
+  if (versions.length === 1) return <ImageRow image={versions[0]} deleting={isDeleting(versions[0].name)} {...rowProps} />;
+  return (
+    <>
+      <RepositoryRow group={group} compactPicker={rowProps.compactPicker} open={open} onToggle={() => setOpen((v) => !v)} />
+      {open && versions.map((image) => (
+        <ImageRow key={image.name} image={image} version deleting={isDeleting(image.name)} {...rowProps} />
+      ))}
+    </>
+  );
+}

@@ -2,6 +2,9 @@
 
 ## 2026-12-25
 
+### New Features
+- **An image's versions are one row** — the image library groups the images of one repository under a row that opens to its versions, the newest first, in the pickers too.
+
 ### Bug Fixes
 - **A running VM's disk shows its size** — the size was read in a way QEMU refuses while it holds the image, so the disk list and the disk editor had none until the VM stopped.
 - **A VM's disk resizes after an unclean host stop** — libvirt can leave a stopped VM's disk with QEMU's user, which Wisp could then not write. Disk images are now group-writable, by the group Wisp shares with QEMU, and an update gives a stopped VM's disk in Wisp's VM folder back to Wisp's user.
