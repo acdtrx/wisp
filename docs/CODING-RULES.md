@@ -432,7 +432,9 @@ try/catch.
     run by the backend at every start before it reads stored state for anything else,
     and by nothing else (settled 2026-11-18): a start that did not come through the
     updater must not meet unmigrated state either. The contract, and the authoring
-    rules: [`specs/UPDATES.md`](specs/UPDATES.md) → State migrations.
+    rules: [`specs/UPDATES.md`](specs/UPDATES.md) → State migrations. A file mode or
+    owner only root can change is setup's to bring to the current shape, as a step of
+    its own ([`specs/DEPLOYMENT.md`](specs/DEPLOYMENT.md) → Setup).
 - Repair data left by a past bug with a migration too, never with code in the normal
   path.
 - Run a change that touches more than one record in one transaction.

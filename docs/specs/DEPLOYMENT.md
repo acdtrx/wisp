@@ -109,7 +109,7 @@ Afterwards the host has:
 - the deploy user in the libvirt, kvm, input and containerd groups, and in the group libvirt runs QEMU under where that is another;
 - Wisp's directories under `/var/lib/wisp` and `/mnt/wisp`;
 - libvirt with its default NAT network not autostarting;
-- every disk image a VM definition names group-writable, mode `0660`, and a stopped VM's back with the deploy user ([VM-MANAGEMENT.md § Disk provisioning](VM-MANAGEMENT.md#disk-provisioning));
+- every disk image in Wisp's VM directory (`vmsPath`) that a VM definition names group-writable, mode `0660`, and a stopped VM's back with the deploy user; one setup cannot change (the file gone, a share that does not answer) is named in the output and left, and an image outside that directory is not touched ([VM-MANAGEMENT.md § Disk provisioning](VM-MANAGEMENT.md#disk-provisioning));
 - containerd with Wisp's namespace;
 - the CNI plugins, with `cni-dhcp.service`; the downloaded tarball is checked against a SHA-256 pinned in the setup script, per architecture, not against the `.sha256` beside it in the same release;
 - the container DNS stub (below);

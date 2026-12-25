@@ -249,7 +249,7 @@ Resize a disk.
 - **Body:** `{ sizeGB: number }`
 - **204:** done; the VM's new state reaches clients as `{ kind: "vm", id }` on the `changes` topic
 - **409:** `VM_BUSY` — another operation on this VM (e.g. a backup) holds the [per-VM operation lock](BACKUPS.md#per-vm-operation-lock)
-- **422:** `RESIZE_INVALID` (not larger than the current size), `DISK_IMAGE_UNSAFE` (the disk has a backing file), `DISK_FORMAT_UNSUPPORTED` (its `<driver type>` is not qcow2/raw), `DISK_NOT_WRITABLE` (Wisp cannot write the image file)
+- **422:** `RESIZE_INVALID` (not larger than the current size), `DISK_IMAGE_UNSAFE` (the disk has a backing file), `DISK_FORMAT_UNSUPPORTED` (its `<driver type>` is not qcow2/raw), `DISK_NOT_WRITABLE` (Wisp cannot write the image file), `DISK_NOT_FOUND` (no disk in that slot, or the image file is missing)
 
 ## CDROM (ISO)
 

@@ -136,8 +136,9 @@
 - **Setup's Python** (Python 3, `scripts/linux/setup/*.py`), for setup and the installer
   only, where Node may not be installed yet (settled 2026-11-19; not jq or Node: neither
   is on a fresh host). It reads the network's configuration with real parsers (netplan's
-  YAML, networkd's units, `networkctl`'s and `ip`'s JSON, cloud-init's configuration)
-  and holds two small helpers of setup. The standard library, plus netplan's own
+  YAML, networkd's units, `networkctl`'s and `ip`'s JSON, cloud-init's configuration),
+  reads libvirt's XML (its capabilities, a VM's definition) and holds two small helpers
+  of setup. The standard library, plus netplan's own
   `netplan` module and PyYAML, which netplan.io installs with `python3` itself: setup
   runs no Python before it knows netplan is there (settled 2026-11-20).
 
