@@ -198,6 +198,16 @@ bound on a VM that did go off.
 
 ## Containers and apps
 
+**A container name containerd refuses fails late, and a create that fails late leaves
+its snapshot.** Wisp takes a container name that ends in `-`, `.` or `_`, or has two of
+them together; containerd takes neither, so the create fails at its last step rather than
+at the name (seen on tini with `iv-bad-`, 2026-12-25). A create that fails there, for this
+or another reason, removes its folder but not the snapshot it prepared, which stays in
+containerd under that name until a container of the name is started or deleted. Fix shape:
+check names by containerd's rule at the API (a stored container with such a name cannot
+exist), and remove the snapshot with the folder. **Revisit trigger:** a user meets either,
+or the next change to the create.
+
 **A run is not followed again when containerd is down at Wisp's start.** The runs are
 matched with their tasks once, at the start. With containerd down then, a run that was
 on, or one recorded `starting`, stays as recorded with nothing following it until the

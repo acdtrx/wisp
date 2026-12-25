@@ -45,7 +45,9 @@ import {
   getTaskState, cleanupTask, pauseContainer, resumeContainer,
 } from './containerManagerLifecycle.js';
 import { noteIntentionalStop } from './containerManagerRestartState.js';
-import { readContainerConfig, readContainerConfigFile, writeContainerConfig } from './containerManagerConfigIo.js';
+import {
+  notifyContainerConfigWrite, readContainerConfig, readContainerConfigFile, writeContainerConfig,
+} from './containerManagerConfigIo.js';
 import { writeJsonAtomic } from '../../base/index.js';
 import { generateContainerMac, resolveContainerResolvConf } from './containerManagerNetwork.js';
 import { validateContainerName } from './containerValidation.js';
@@ -690,6 +692,12 @@ export async function planContainerBackupRestore(backupPath, newName) {
   return { newName: newNameTrim, manifest, archivePath };
 }
 
+/** Remove a restored container that could not be finished, which its container.json has already listed. */
+async function removeUnfinishedRestore(name) {
+  await removeLeftoverDir(getContainerDir(name));
+  notifyContainerConfigWrite(name);
+}
+
 /**
  * Run a `planContainerBackupRestore` plan: restore the backup as a brand-new
  * container. Its directory is recreated from the archive; container.json is
@@ -742,7 +750,7 @@ export async function restoreContainerBackup({ newName: newNameTrim, manifest, a
   try {
     await ensureImageAndDigest(newNameTrim, config);
   } catch (err) {
-    await removeLeftoverDir(finalDir);
+    await removeUnfinishedRestore(newNameTrim);
     throw err;
   }
 
@@ -751,7 +759,7 @@ export async function restoreContainerBackup({ newName: newNameTrim, manifest, a
   } catch (err) {
     /* Container record creation failed — clean up the directory so the
      * user can retry with a different name. */
-    await removeLeftoverDir(finalDir);
+    await removeUnfinishedRestore(newNameTrim);
     throw containerError(
       'BACKUP_RESTORE_FAILED',
       `Failed to register restored container "${newNameTrim}" in containerd`,

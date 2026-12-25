@@ -7,6 +7,7 @@
 - **An image in use says by what** — each image names the containers and runners that use it, and a closed row how many of its versions are in use; `GET /api/containers/images` and MCP `list_images` carry it as `usedBy`.
 
 ### Bug Fixes
+- **A container whose create or restore fails is not left in the list** — a failure at the last step removed its folder but kept it listed, and no image could be deleted, until another container changed.
 - **A running VM's disk shows its size** — the size was read in a way QEMU refuses while it holds the image, so the disk list and the disk editor had none until the VM stopped.
 - **A VM's disk resizes after an unclean host stop** — libvirt can leave a stopped VM's disk with QEMU's user, which Wisp could then not write. Disk images are now group-writable, by the group Wisp shares with QEMU, and an update gives a stopped VM's disk in Wisp's VM folder back to Wisp's user.
 - **A resize says when Wisp cannot write the disk** — `DISK_NOT_WRITABLE`, where it answered that the disk was not found.

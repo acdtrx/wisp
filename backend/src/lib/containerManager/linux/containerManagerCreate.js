@@ -14,7 +14,7 @@ import { getDefaultBridge } from '../../networking/index.js';
 import { resolveDeviceSpecs } from './containerDeviceNode.js';
 import { getImageDigest } from './containerManagerImages.js';
 import { ensureImage } from './containerManagerImageEnsure.js';
-import { writeContainerConfig } from './containerManagerConfigIo.js';
+import { notifyContainerConfigWrite, writeContainerConfig } from './containerManagerConfigIo.js';
 import { validateAndNormalizeMounts } from './containerManagerMounts.js';
 import { validateAndNormalizeDevices } from './containerManagerDevices.js';
 import { getImageConfig } from './containerManagerPull.js';
@@ -104,7 +104,13 @@ export async function createContainer(spec, onStep) {
     resolvedDigest = await defineNewContainer(spec, filesDir, onStep);
   } catch (err) {
     // This call created containerDir above, so it is ours to remove.
-    await rm(containerDir, { recursive: true, force: true });
+    try {
+      await rm(containerDir, { recursive: true, force: true });
+    } finally {
+      // Its container.json may have been written, and the container listed:
+      // the list is read again now that the folder is gone, or partly gone.
+      notifyContainerConfigWrite(name);
+    }
     throw err;
   }
 
