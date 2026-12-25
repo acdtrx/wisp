@@ -28,7 +28,7 @@ import { isShutOff } from './libvirtConstants.js';
 import { copyNvram } from './vmManagerNvram.js';
 import { assertVMNameAvailable, createOwnVMDir, removeOwnVMDir } from './vmManagerCreate.js';
 import {
-  getBackingChain, copyAndConvert, inspectDiskImage, createStallWatchdog, stallMinutes,
+  getBackingChain, copyAndConvert, inspectDiskImage, makeDiskImageGroupWritable, createStallWatchdog, stallMinutes,
 } from '../../storage/index.js';
 import { assertRestorableDomain } from './vmManagerRestoreCheck.js';
 import { writeJsonAtomic } from '../../base/index.js';
@@ -864,6 +864,7 @@ async function copyBackupPayload(backupPath, payload, destBase, onProgress) {
     try {
       await copyPayloadFile(disk.handle, disk.newPath, {
         gunzip: true,
+        mode: 0o600, // the guest's data: nobody else's while it is copied
         onBytes: typeof onProgress === 'function' && totalBytes > 0 ? countFor(disk) : undefined,
       });
     } catch (err) {
@@ -874,6 +875,7 @@ async function copyBackupPayload(backupPath, payload, destBase, onProgress) {
     } catch (err) {
       throw wrapVmError('BACKUP_INVALID', `Backup disk ${disk.logicalName} can't be restored`, err);
     }
+    await makeDiskImageGroupWritable(disk.newPath);
   }
 
   // allowMissing: a BIOS VM has no NVRAM, nor a UEFI one never started; permission/IO failures surface.

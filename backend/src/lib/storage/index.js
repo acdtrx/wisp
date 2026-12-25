@@ -31,6 +31,7 @@ export function configure(cfg = {}) {
 
 export {
   getDiskInfo, inspectDiskImage, imageFormatForFile, getBackingChain, copyAndConvert, resizeDisk,
+  makeDiskImageGroupWritable,
 } from './diskOps.js';
 export { measurePathSize } from './dirSize.js';
 export { createStallWatchdog, fileBlocksProbe, processReadProbe, stallMinutes, killProcessGroup } from './stallWatchdog.js';

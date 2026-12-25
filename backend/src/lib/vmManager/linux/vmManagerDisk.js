@@ -14,7 +14,9 @@ import { blockDiskElement, ensureScsiController } from './vmManagerDevices.js';
 import { parseDomainRaw, parseVMFromXML } from './vmManagerXml.js';
 import { getVMBasePath } from './vmManagerPaths.js';
 import { isShutOff } from './libvirtConstants.js';
-import { resizeDisk as resizeDiskImage, imageFormatForFile, inspectDiskImage } from '../../storage/index.js';
+import {
+  resizeDisk as resizeDiskImage, imageFormatForFile, inspectDiskImage, makeDiskImageGroupWritable,
+} from '../../storage/index.js';
 
 const execFile = promisify(execFileCb);
 
@@ -98,6 +100,7 @@ export async function attachDisk(name, slot, imagePath, bus = 'virtio') {
   const domPath = await assertDiskAttachTarget(name, slot);
   const format = await imageFormatForFile(imagePath);
   await inspectDiskImage(imagePath, { format });
+  await makeDiskImageGroupWritable(imagePath);
   await defineWithNewDisk(domPath, name, slot, imagePath, bus, format);
 }
 
@@ -111,6 +114,7 @@ export async function createAndAttachDisk(name, slot, sizeGB, bus = 'virtio') {
   const diskPath = await reserveNewDiskFile(getVMBasePath(name));
   try {
     await execFile('qemu-img', ['create', '-f', 'qcow2', diskPath, `${sizeG}G`], { timeout: 20_000 }); // sparse: seconds at most (CODING-RULES §6)
+    await makeDiskImageGroupWritable(diskPath);
     await defineWithNewDisk(domPath, name, slot, diskPath, bus, 'qcow2');
   } catch (err) {
     /* The file is ours (reserved above) and not referenced by the domain — remove it. */

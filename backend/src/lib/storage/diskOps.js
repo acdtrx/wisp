@@ -1,6 +1,6 @@
 import { execFile as execFileCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { access, constants, open } from 'node:fs/promises';
+import { access, chmod, constants, open, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -31,6 +31,16 @@ const QEMU_IMG_TIMEOUT_MS = 20_000;
 
 /** The image formats a library or user-supplied image may have: neither can refer to another file except through the backing / data-file fields `inspectDiskImage` refuses. */
 const SAFE_IMAGE_FORMATS = ['qcow2', 'raw'];
+
+/**
+ * A VM disk image's mode. libvirt hands the image to QEMU's user and group while
+ * the VM runs, and can leave it with them; the deploy user is in that group, so
+ * group-writable keeps the image writable whichever of the two holds it.
+ */
+const DISK_IMAGE_MODE = 0o660;
+
+/* chmod refusals that are a property of the filesystem, not a fault: it keeps its own modes. */
+const MODE_UNSUPPORTED_ERRORS = new Set(['EPERM', 'EROFS', 'ENOTSUP', 'EOPNOTSUPP']);
 
 /** First four bytes of every qcow2 image ("QFI\xfb"). */
 const QCOW2_MAGIC = Buffer.from([0x51, 0x46, 0x49, 0xfb]);
@@ -273,6 +283,21 @@ export async function copyAndConvert(srcPath, dstPath, onProgress, { srcFormat }
       resolve({ ok: true, path: dstPath });
     });
   });
+}
+
+/**
+ * Make a VM's disk image group-writable. An image another user owns keeps its
+ * mode, and so does one on a filesystem without modes: what Wisp then cannot
+ * write, `resizeDisk` refuses by name.
+ */
+export async function makeDiskImageGroupWritable(filePath) {
+  const st = await stat(filePath);
+  if (st.uid !== process.getuid() || (st.mode & 0o7777) === DISK_IMAGE_MODE) return;
+  try {
+    await chmod(filePath, DISK_IMAGE_MODE);
+  } catch (err) {
+    if (!MODE_UNSUPPORTED_ERRORS.has(err.code)) throw err;
+  }
 }
 
 /**

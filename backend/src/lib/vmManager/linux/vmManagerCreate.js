@@ -15,6 +15,7 @@ import { validateVMName } from './vmManagerValidation.js';
 import { getVMBasePath, getVmsPath } from './vmManagerPaths.js';
 import {
   resizeDisk as resizeDiskImage, copyAndConvert, getDiskInfo, imageFormatForFile, inspectDiskImage,
+  makeDiskImageGroupWritable,
 } from '../../storage/index.js';
 import { listHostFirmware } from './vmManagerHost.js';
 import { getDefaultBridge } from '../../networking/index.js';
@@ -340,6 +341,7 @@ async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primar
       await inspectDiskImage(src, { format: srcFormat });
       emit('copying', { percent: 0 });
       await copyAndConvert(src, destPath, (pct) => emit('copying', { percent: pct }), { srcFormat });
+      await makeDiskImageGroupWritable(destPath);
       if (dspec.resizeGB != null && dspec.resizeGB > 0) {
         emit('resizing');
         const info = await getDiskInfo(destPath, { format: 'qcow2' });
@@ -352,6 +354,7 @@ async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primar
       emit('creating-disk');
       const sizeGB = Math.max(1, parseInt(dspec.sizeGB, 10) || 32);
       await execFile('qemu-img', ['create', '-f', 'qcow2', destPath, `${sizeGB}G`], { timeout: 20_000 }); // sparse: seconds at most (CODING-RULES §6)
+      await makeDiskImageGroupWritable(destPath);
     }
   }
 

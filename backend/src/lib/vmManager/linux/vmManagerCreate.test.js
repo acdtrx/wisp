@@ -40,6 +40,7 @@ mock.module(url('../../storage/index.js'), {
   exports: {
     resizeDisk: async () => {}, copyAndConvert: async () => {}, getDiskInfo: async () => ({}),
     imageFormatForFile: async () => 'qcow2', inspectDiskImage: async () => {},
+    makeDiskImageGroupWritable: async () => {},
   },
 });
 mock.module(url('../../networking/index.js'), { exports: { getDefaultBridge: async () => 'br0' } });

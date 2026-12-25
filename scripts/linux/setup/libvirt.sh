@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # Setup step: libvirt's daemons enabled and running (modular or monolithic) with
-# virtlogd, and libvirt's default NAT network off — Wisp's VMs use a host
-# bridge. Run as root.
+# virtlogd, libvirt's default NAT network off — Wisp's VMs use a host bridge —
+# and the deploy user in the group libvirt runs QEMU under. Run as root.
+# Usage: libvirt.sh <deploy-user>
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
   echo "ERROR: This script must be run as root (use sudo)."
+  exit 1
+fi
+
+DEPLOY_USER="${1:-}"
+if [[ -z "$DEPLOY_USER" ]]; then
+  echo "Usage: $0 <deploy-user>"
   exit 1
 fi
 
@@ -56,4 +63,16 @@ timeout -k "$NET_KILL_SEC" "$NET_CMD_SEC" virsh list --all >/dev/null || fail "l
 [[ -S /var/run/libvirt/libvirt-sock ]] || fail "libvirt's socket /var/run/libvirt/libvirt-sock is missing"
 timeout -k "$NET_KILL_SEC" "$NET_CMD_SEC" busctl call --system org.libvirt /org/libvirt/QEMU org.freedesktop.DBus.Properties Get ss \
   org.libvirt.Connect LibVersion >/dev/null || fail "libvirt's D-Bus service (libvirt-dbus) does not answer"
+
+# The group a running VM's disk images are in, which the deploy user needs to
+# write one: kvm on Ubuntu, libvirt-qemu on Debian, or qemu.conf's. Asked of
+# libvirt, which uses it.
+CAPABILITIES="$(staged_file)"
+timeout -k "$NET_KILL_SEC" "$NET_CMD_SEC" virsh capabilities > "$CAPABILITIES" || fail "virsh cannot read libvirt's capabilities"
+QEMU_GID="$("${SETUP_PYTHON[@]}" "$SETUP_DIR/libvirt.py" qemu-gid < "$CAPABILITIES")" || fail "cannot read the group libvirt runs QEMU under"
+QEMU_GROUP="$(getent group "$QEMU_GID" | cut -d: -f1)" || fail "the group libvirt runs QEMU under (id $QEMU_GID) does not exist"
+if ! in_group "$DEPLOY_USER" "$QEMU_GROUP"; then
+  usermod -aG "$QEMU_GROUP" "$DEPLOY_USER"
+  changed "$DEPLOY_USER added to $QEMU_GROUP"
+fi
 step_done

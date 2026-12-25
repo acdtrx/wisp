@@ -154,7 +154,8 @@ fi
 run_step packages packages.sh
 run_step groups groups.sh "$DEPLOY_USER"
 run_step dirs dirs.sh "$DEPLOY_USER"
-run_step libvirt libvirt.sh
+run_step libvirt libvirt.sh "$DEPLOY_USER"
+run_step vm-disks vm-disks.sh "$DEPLOY_USER"
 run_step containerd containerd.sh "$DEPLOY_USER"
 run_step cni cni.sh
 run_step container-dns container-dns.sh "$BRIDGE"
