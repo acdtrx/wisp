@@ -4,7 +4,7 @@ The image library is a central place to manage **VM disk and ISO files** on disk
 
 ## Container (OCI) images
 
-The **All** filter shows **VM library files and OCI images in one sorted list** (name order). The **OCI** filter lists only containerd images. Images appear after pulls (e.g. when creating a container), after an **upload** of an image archive ([CONTAINERS-IMAGES.md → Image Management](CONTAINERS-IMAGES.md#image-management)), or after an operator loads one on the server with `ctr -n wisp image import foo.tar` — anything in the `wisp` containerd namespace is listed, but for the names an import works under while it runs. An uploaded image is named under `localhost/`, and such an image is never pulled or checked for updates. **Delete** removes the image from containerd unless a Wisp container still references it (409), or Wisp cannot tell whether one does (the delete is refused with the failed read as its reason).
+The **All** filter shows **VM library files and OCI images in one sorted list** (name order). The **OCI** filter lists only containerd images. Images appear after pulls (e.g. when creating a container), after an **upload** of an image archive ([CONTAINERS-IMAGES.md → Image Management](CONTAINERS-IMAGES.md#image-management)), or after an operator loads one on the server with `ctr -n wisp image import foo.tar` — anything in the `wisp` containerd namespace is listed, but for the names an import works under while it runs. An uploaded image is named under `localhost/`, and such an image is never pulled or checked for updates. **Delete** removes the image from containerd unless a Wisp container or runner still references it (409), or Wisp cannot tell whether one does (the delete is refused with the failed read as its reason).
 
 ## Storage
 
@@ -85,7 +85,7 @@ The library is also a picker, opened from disk and CDROM fields of a VM and from
 
 - **VM picker** (disk and CDROM fields) — filters **All / ISO / Disk Image**; OCI is hidden. Auto-filters by context (CDROM → ISO, disk → Disk Image).
 - **Container picker** (the Image field) — the **only** filter is **OCI**; VM files are hidden.
-- Selecting a row closes the picker. A VM file returns its name; an OCI image returns `{ kind: 'oci', name, digest }`, so the caller can fill the field with the exact containerd ref.
+- Selecting a row closes the picker; the row of an image with several versions opens them instead, and one of them is selected ([UI-HOST.md → Image Library](UI-HOST.md#image-library)). A VM file returns its name; an OCI image returns `{ kind: 'oci', name, digest }`, so the caller can fill the field with the exact containerd ref.
 
 ## Timeouts
 

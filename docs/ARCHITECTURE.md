@@ -162,9 +162,10 @@ kept over the template's one in-memory bus).
   - The other cues: a VM's cloud-init, the settings, the host mounts and their mount
     state, the managed bridges (a failed create or delete included: netplan may have
     written part of it), a deleted backup (by any caller, retention included), the
-    containerd images (every pull, update and delete, outside ones included, and once
-    more when the event stream resubscribes), the library's files, the API tokens and
-    the self-update status.
+    containerd images (every pull, update and delete, outside ones included, once more
+    when the event stream resubscribes, and when a container or a runner starts or
+    stops using one: the list names what uses each image), the library's files, the API
+    tokens and the self-update status.
   - The macOS stubs never fire.
 - **Managers are configured, not reaching out**: `lib/managerBootstrap.js` calls each
   manager's `configure()` with its paths and callbacks (`resolveMount`,
@@ -329,6 +330,7 @@ kept over the template's one in-memory bus).
   attempt status), the job store and its starter (`lib/jobs`: every job, whatever starts
   it), operation locks, the update checks' jobs and their hourly trigger
   (`lib/updateChecks.js`), the container mDNS reconciler and the stuck-probe recovery's
-  triggers (`lib/mdnsProbeRecovery.js`), LAN discovery, the home page, self-update, and the
+  triggers (`lib/mdnsProbeRecovery.js`), the image list with what uses each image
+  (`lib/containerImages.js`), LAN discovery, the home page, self-update, and the
   host's certificate: its record, its job, the hourly check and the delivery to the app
   containers.

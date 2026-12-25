@@ -215,7 +215,7 @@ Each code a client can receive, with its status.
 | `CONTAINER_MUST_BE_STOPPED` | 409 | The operation needs the container stopped |
 | `CONTAINER_TASK_TRANSIENT` | 409 | The container's task is between states; retry |
 | `CONTAINER_BUSY` | 409 | Another operation holds the container's [operation lock](CONTAINERS-LIFECYCLE.md#per-container-operation-lock); the detail names it |
-| `CONTAINER_IMAGE_IN_USE` | 409 | A container uses the image |
+| `CONTAINER_IMAGE_IN_USE` | 409 | A container or a runner uses the image |
 | `CONTAINER_SERVICE_DUPLICATE` | 409 | The container already has that mDNS service |
 | `CONTAINER_LOCAL_DNS_DISABLED` | 409 | mDNS services need the container's Local DNS on |
 | `RUNNER_EXISTS` | 409 | A runner by that name exists |
