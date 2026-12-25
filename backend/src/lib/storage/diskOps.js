@@ -76,8 +76,12 @@ export async function imageFormatForFile(filePath) {
   );
 }
 
-/** `qemu-img info -f <format> --output=json`, parsed. */
-async function readImageInfo(filePath, format) {
+/**
+ * `qemu-img info -f <format> --output=json`, parsed. `shared` (`-U`) reads an
+ * image a running VM holds open, which qemu-img otherwise refuses: for a read
+ * that only reports, never for one a write follows.
+ */
+async function readImageInfo(filePath, format, { shared = false } = {}) {
   if (typeof format !== 'string' || !format) {
     throw createAppError('DISK_INFO_FAILED', `No image format given for ${filePath}`);
   }
@@ -89,7 +93,7 @@ async function readImageInfo(filePath, format) {
   }
   let stdout;
   try {
-    ({ stdout } = await execFile('qemu-img', ['info', '-f', format, '--output=json', filePath], { timeout: QEMU_IMG_TIMEOUT_MS }));
+    ({ stdout } = await execFile('qemu-img', ['info', ...(shared ? ['-U'] : []), '-f', format, '--output=json', filePath], { timeout: QEMU_IMG_TIMEOUT_MS }));
   } catch (err) {
     throw createAppError('DISK_INFO_FAILED', `Failed to read disk info for ${filePath} as ${format}`, err.stderr || err.message);
   }
@@ -116,10 +120,11 @@ function summarizeImageInfo(info) {
 
 /**
  * Size and format of an image read as `format` (a domain disk's
- * `<driver type>`, or what `imageFormatForFile` decided).
+ * `<driver type>`, or what `imageFormatForFile` decided). Answers for a
+ * running VM's disk too.
  */
 export async function getDiskInfo(filePath, { format } = {}) {
-  return summarizeImageInfo(await readImageInfo(filePath, format));
+  return summarizeImageInfo(await readImageInfo(filePath, format, { shared: true }));
 }
 
 /**

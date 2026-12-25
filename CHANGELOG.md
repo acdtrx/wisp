@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-25
+
+### Bug Fixes
+- **A running VM's disk shows its size** — the size was read in a way QEMU refuses while it holds the image, so the disk list and the disk editor had none until the VM stopped.
+
 ## 2026-12-23
 
 ### New Features
