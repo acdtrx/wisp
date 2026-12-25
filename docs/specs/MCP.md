@@ -42,7 +42,7 @@ JSON-RPC batching is rejected (`-32600`; removed from the MCP spec in 2025-06-18
 | `get_runner` | `{ name }` | The body of [`GET /api/runners/:name`](API-RUNNERS.md#get-apirunnersname--read): the runner's settings, secrets masked, and its runs |
 | `get_run` | `{ runner, run }` | The body of [`GET …/runs/:run`](API-RUNNERS.md#get-apirunnersnamerunsrun--read): the run's record |
 | `get_run_logs` | `{ runner, run, lines? }` | Tail of the run's log (`lines` as for `get_container_logs`) |
-| `list_images` | — | Images in the `wisp` containerd namespace, containers with a newer digest available, last update-check info |
+| `list_images` | — | Images in the `wisp` containerd namespace, each with what uses it (`usedBy`, as `GET /api/containers/images`), containers with a newer digest available, last update-check info |
 | `get_vm` | `{ name }` | The body of [`GET /api/vms/:name`](API-VMS.md#get-apivmsname--read): the VM's full config, its state, and `guestNetwork` (from the guest agent; nulls without it) |
 | `get_host_stats` | — | The body of [`GET /api/host/stats`](API-HOST.md#get-apihoststats--read): one sample of the `stats` topic's payload |
 | `get_host_hardware` | — | Static inventory: CPU topology, DMI, RAM modules, disks + SMART, PCI, GPUs |

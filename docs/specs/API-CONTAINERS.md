@@ -56,7 +56,11 @@ Create a generic container on the default bridge, apply its settings and start i
 
 List OCI images in the containerd `wisp` namespace (same store used when creating containers).
 
-**200:** `[{ name, digest, size, updated }]` — `name` is the full image reference (an [uploaded](#post-apicontainersimagesupload--agent) image's is under `localhost/`); `digest` is the manifest descriptor digest; **`size`** is the total **compressed** content-store size in bytes (sum of the image manifest’s config + layer descriptor sizes for this host’s platform), not the small top-level index/manifest blob alone; **`updated`** is ISO 8601 from containerd image `updatedAt` / `createdAt`, or `null` if timestamps are missing. If compressed size cannot be resolved, `size` falls back to the top-level descriptor size.
+**200:** `[{ name, digest, size, updated, usedBy }]` — `name` is the full image reference (an [uploaded](#post-apicontainersimagesupload--agent) image's is under `localhost/`); `digest` is the manifest descriptor digest; **`size`** is the total **compressed** content-store size in bytes (sum of the image manifest’s config + layer descriptor sizes for this host’s platform), not the small top-level index/manifest blob alone; **`updated`** is ISO 8601 from containerd image `updatedAt` / `createdAt`, or `null` if timestamps are missing. If compressed size cannot be resolved, `size` falls back to the top-level descriptor size.
+
+**`usedBy`** is `[{ kind: "container" | "runner", name }]`: every container and runner for which the [delete](#delete-apicontainersimages--admin) refuses the image (`CONTAINER_IMAGE_IN_USE`), by the same rule; empty when there is none, and `null` when Wisp cannot tell (the delete then refuses too).
+
+The list is announced on the [`changes`](API.md#changes-topic-payload) topic (`{ kind: "images" }`) when an image is added, replaced or removed, and when a container or a runner is created, deleted or given another image.
 
 **503:** `NO_CONTAINERD` when containerd is unavailable.
 
