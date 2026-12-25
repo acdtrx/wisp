@@ -145,6 +145,15 @@ the next change to the container mDNS reconciler.
 
 ## VMs and first boot setup
 
+**A disk libvirt gives to root is unreadable to Wisp.** With `remember_owner = 0` in
+`/etc/libvirt/qemu.conf`, libvirt gives a VM's disk to `root:root` at every stop (seen with
+libvirt 12.0.0); a filesystem that cannot hold libvirt's record of the owner should do the
+same (not checked). The image is `0660`, so until setup next runs Wisp cannot read it: the
+disk has no size, a backup fails with `DISK_INFO_FAILED`, a resize with
+`DISK_NOT_WRITABLE`, and `readImageInfo` calls the image not found (`DISK_NOT_FOUND`) when
+it is only unreadable. At `0644` Wisp could read it, not write it. **Revisit trigger:** a
+host whose stopped VMs' disks are `root:root`.
+
 **A guest's hostname does not follow its VM's name.** The seed ISO keeps the hostname it
 was built with, so a VM renamed after its cloud-init was set keeps the old name until
 the seed is rebuilt; and a VM whose stored cloud-init has no hostname (one written
