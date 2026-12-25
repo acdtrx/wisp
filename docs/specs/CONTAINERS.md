@@ -35,8 +35,8 @@ Consequences:
 A container name is checked by one schema ([ERROR-HANDLING.md → Name validation](ERROR-HANDLING.md#name-validation)) wherever one arrives: every `/api/containers/:name/*` path, a create's or a rename's body, a container backup's and restore's names, the console WebSocket and the MCP tools' `name` argument. It requires:
 
 - length 1–63
-- a leading letter or digit, then letters, digits, `.`, `_`, `-`
-- no `..`, `/` or `\`; used as sent, never trimmed
+- letters and digits, with single `.`, `_` or `-` between them: none at the start or the end, and no two together. The name is the container's id in containerd, and this is containerd's rule for one, so a name Wisp takes is never refused at the create's last step
+- no `/` or `\`; used as sent, never trimmed
 
 A name that breaks it answers **400** `VALIDATION_FAILED` (settled 2026-11-20: a schema-shape refusal, no longer 422). The container manager checks a name it is given again (**422** `INVALID_CONTAINER_NAME`), with a copy of the rule of its own, for callers that reach it without the schema: every path it builds from a name is guarded against traversal, and the manager imports no Wisp glue.
 

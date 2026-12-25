@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { containerError, getClient, callUnary, packAny } from './containerManagerConnection.js';
 import { buildOCISpec, OCI_SPEC_TYPE_URL } from './containerManagerSpec.js';
 import { getContainersPath, getContainerDir, getContainerFilesDir, resolveMount } from './containerPaths.js';
+import { validateContainerName } from './containerValidation.js';
 import { generateContainerMac, resolveContainerResolvConf } from './containerManagerNetwork.js';
 import { getDefaultBridge } from '../../networking/index.js';
 import { resolveDeviceSpecs } from './containerDeviceNode.js';
@@ -29,9 +30,7 @@ export const RUNTIME_NAME = 'io.containerd.runc.v2';
  * containers directory already has the name.
  */
 export async function assertContainerNameAvailable(name) {
-  if (!name || typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/.test(name)) {
-    throw containerError('INVALID_CONTAINER_NAME', 'Container name must be alphanumeric (with . _ -), 1-63 chars');
-  }
+  validateContainerName(name);
   try {
     await callUnary(getClient('containers'), 'get', { id: name });
     throw containerError('CONTAINER_EXISTS', `Container "${name}" already exists`);
@@ -59,12 +58,7 @@ export async function assertContainerNameAvailable(name) {
  */
 export async function createContainer(spec, onStep) {
   const { name } = spec;
-  if (!name || typeof name !== 'string') {
-    throw containerError('INVALID_CONTAINER_NAME', 'Container name is required');
-  }
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/.test(name)) {
-    throw containerError('INVALID_CONTAINER_NAME', 'Container name must be alphanumeric (with . _ -), 1-63 chars');
-  }
+  validateContainerName(name);
 
   onStep?.({ step: 'validating' });
 

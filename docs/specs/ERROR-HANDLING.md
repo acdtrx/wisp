@@ -407,8 +407,11 @@ the detail naming the part and the first field that fails (above).
 
 A VM or container name is a path segment: letters, digits, dots, hyphens and
 underscores, a leading letter or digit, no `..`, at most 128 characters for a VM and 63
-for a container, and used as sent, never trimmed. The same schema checks a name in a URL, a body (a create, a
-rename, a backup's and a restore's names) and an MCP tool's arguments, so a name that
+for a container, and used as sent, never trimmed. A container's name is held to
+containerd's rule for an id as well: no `.`, `_` or `-` at its end, and no two together
+([CONTAINERS.md → Name validation](CONTAINERS.md#name-validation)). The same schema
+checks a name in a URL, a body (a create, a rename, a backup's and a restore's names)
+and an MCP tool's arguments, so a name that
 breaks it is **400** `VALIDATION_FAILED`. The managers check a name they are given again
 (`INVALID_VM_NAME`, `INVALID_CONTAINER_NAME`, 422), for callers that reach them without a
 schema, and every path a manager builds from a name or a backup's timestamp is checked

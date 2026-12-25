@@ -5,8 +5,8 @@
  */
 
 /*
- * A workload name is a path segment under its directory (docs/specs/VM-MANAGEMENT.md,
- * docs/specs/CONTAINERS.md): letters, digits, dots, hyphens and underscores,
+ * A VM's name is a path segment under its directory (docs/specs/VM-MANAGEMENT.md):
+ * letters, digits, dots, hyphens and underscores,
  * a leading letter or digit (so never `.` or `..`), no `..` anywhere, used
  * verbatim (never trimmed, so surrounding whitespace is refused).
  */
@@ -14,7 +14,14 @@ const WORKLOAD_NAME_PATTERN = '^(?!.*\\.\\.)[a-zA-Z0-9][a-zA-Z0-9._-]*$';
 
 export const vmNameSchema = { type: 'string', maxLength: 128, pattern: WORKLOAD_NAME_PATTERN };
 
-export const containerNameSchema = { type: 'string', maxLength: 63, pattern: WORKLOAD_NAME_PATTERN };
+/**
+ * A container's name is also its id in containerd, which takes letters and
+ * digits with single `.`, `_` or `-` between them (its identifiers package):
+ * none at an end, no two together (docs/specs/CONTAINERS.md, Name validation).
+ */
+const CONTAINER_NAME_PATTERN = '^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$';
+
+export const containerNameSchema = { type: 'string', maxLength: 63, pattern: CONTAINER_NAME_PATTERN };
 
 /**
  * The host bridge a container joins, or null: a network interface name as the
@@ -29,7 +36,7 @@ export const runIdSchema = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d
  * A runner's name: a container's rules, at most 40 characters, so that
  * `<runner>-<run>` fits a DNS label (docs/specs/RUNNERS.md, The runner).
  */
-export const runnerNameSchema = { type: 'string', maxLength: 40, pattern: WORKLOAD_NAME_PATTERN };
+export const runnerNameSchema = { type: 'string', maxLength: 40, pattern: CONTAINER_NAME_PATTERN };
 
 /** A run's name: two lowercase words joined by a hyphen (`brave-otter`). */
 export const runNameSchema = { type: 'string', maxLength: 21, pattern: '^[a-z]+-[a-z]+$' };

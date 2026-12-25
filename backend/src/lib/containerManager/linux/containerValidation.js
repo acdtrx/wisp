@@ -8,7 +8,8 @@
 import { containerError } from './containerManagerConnection.js';
 
 const CONTAINER_NAME_MAX_LEN = 63;
-const CONTAINER_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
+/** containerd's rule for an id: letters and digits, with single `.`, `_` or `-` between them. */
+const CONTAINER_NAME_REGEX = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
 
 export function validateContainerName(name) {
   if (name == null || typeof name !== 'string') {
@@ -27,13 +28,10 @@ export function validateContainerName(name) {
       `Container name must be at most ${CONTAINER_NAME_MAX_LEN} characters`,
     );
   }
-  if (name.includes('..') || name.includes('/') || name.includes('\\')) {
+  if (!CONTAINER_NAME_REGEX.test(name)) {
     throw containerError(
       'INVALID_CONTAINER_NAME',
-      'Container name cannot contain .. or path separators',
+      'Container name must be letters and digits, with single . _ or - between them',
     );
-  }
-  if (!CONTAINER_NAME_REGEX.test(name)) {
-    throw containerError('INVALID_CONTAINER_NAME', 'Invalid container name format');
   }
 }
