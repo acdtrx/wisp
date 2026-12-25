@@ -1,19 +1,27 @@
 /*
  * A create and a restore as new that fail after they wrote container.json, with
- * containerd's clients faked: it holds the image and refuses the rest.
+ * containerd's clients faked: it holds the image and refuses the rest. The host
+ * has no bridge here (node --test --experimental-test-module-mocks), so nothing
+ * of the machine the test runs on decides where the create fails.
  */
-import { after, beforeEach, test } from 'node:test';
+import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { containerState } from './containerManagerConnection.js';
-import { setContainerManagerConfig } from './containerPaths.js';
-import { subscribeContainerConfigWrite } from './containerManagerConfigIo.js';
-import { createContainer } from './containerManagerCreate.js';
-import { restoreContainerBackup } from './containerManagerBackup.js';
+import * as networking from '../../networking/index.js';
+
+mock.module(new URL('../../networking/index.js', import.meta.url).href, {
+  exports: { ...networking, getDefaultBridge: async () => null },
+});
+
+const { containerState } = await import('./containerManagerConnection.js');
+const { setContainerManagerConfig } = await import('./containerPaths.js');
+const { subscribeContainerConfigWrite } = await import('./containerManagerConfigIo.js');
+const { createContainer } = await import('./containerManagerCreate.js');
+const { restoreContainerBackup } = await import('./containerManagerBackup.js');
 
 const NOT_FOUND = 5;
 const UNKNOWN = 2;

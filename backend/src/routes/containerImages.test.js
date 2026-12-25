@@ -1,7 +1,7 @@
 /*
  * What uses each image reaches both readers alike: GET /api/containers/images and MCP's
- * list_images, through the real app, with lib/containerImages.js mocked (node --test
- * --experimental-test-module-mocks).
+ * list_images, through the real app, with lib/containerImages.js and the container
+ * list mocked (node --test --experimental-test-module-mocks): no host is behind them.
  */
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import Fastify from 'fastify';
+
+import * as containerManager from '../lib/containerManager/index.js';
 
 const READ_TOKEN = 'wisp_read_container-images-test-token';
 
@@ -35,6 +37,13 @@ const IMAGES = [
 mock.module(new URL('../lib/containerImages.js', import.meta.url).href, {
   exports: { listImagesWithUsers: async () => IMAGES, subscribeImageListChange: () => () => {} },
 });
+// list_images reads the containers too, for the updates it names.
+mock.module(new URL('../lib/containerManager/index.js', import.meta.url).href, {
+  exports: {
+    ...containerManager,
+    listContainers: async () => [{ name: 'web', image: 'localhost/app:2', updateAvailable: true }, { name: 'db', image: 'localhost/app:1' }],
+  },
+});
 
 let app;
 
@@ -58,5 +67,7 @@ test('the image list and list_images carry the same usedBy: its users, none, or 
     method: 'POST', url: '/mcp', headers,
     payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_images', arguments: {} } },
   });
-  assert.deepEqual(mcp.json().result.structuredContent.images, IMAGES);
+  const { images, updatesAvailable } = mcp.json().result.structuredContent;
+  assert.deepEqual(images, IMAGES);
+  assert.deepEqual(updatesAvailable, [{ container: 'web', image: 'localhost/app:2' }]);
 });
