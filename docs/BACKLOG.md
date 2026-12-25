@@ -241,6 +241,15 @@ lower open-files limit didn't change it. Cause unknown (capabilities, seccomp, t
 container's DNS?). Found while building a test share in the command-acks milestone 5 run,
 2026-11-16. **Revisit trigger:** a user running a file server in a container.
 
+**Old versions of an uploaded image pile up.** Every `wisp images push` under a new tag
+adds an image, and nothing removes an old one: on wisp.local `localhost/banco` held six
+versions with one in use (2026-12-25). The idea discussed: after an upload, remove the
+older versions of that image that no container or runner uses, keeping the two newest
+unused ones for a rollback; only under `localhost/`, at an upload, with no timer. The
+user's direction (2026-12-25): the library first groups an image's versions and marks
+the ones in use, and cleaning is by hand. **Revisit trigger:** cleaning by hand becomes a
+chore, or the versions fill the disk.
+
 **Image updates do not show what they changed.** After *Update all*, or the hourly
 check, nothing says which images were updated, and how many containers a check flagged
 reaches only the tab that ran it, from its job's result (`ImageLibrary.jsx`): a reload,
