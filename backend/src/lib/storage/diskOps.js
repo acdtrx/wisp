@@ -308,9 +308,11 @@ export async function makeDiskImageGroupWritable(filePath) {
 export async function resizeDisk(filePath, newSizeGB, { format } = {}) {
   try {
     await access(filePath, constants.W_OK);
-  } catch {
-    /* missing or not writable */
-    throw createAppError('DISK_NOT_FOUND', `Disk image not found or not writable: ${filePath}`);
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+      throw createAppError('DISK_NOT_FOUND', `Disk image not found: ${filePath}`);
+    }
+    throw createAppError('DISK_NOT_WRITABLE', `Wisp cannot write the disk image ${filePath}`, err.message);
   }
 
   const info = await inspectDiskImage(filePath, { format });

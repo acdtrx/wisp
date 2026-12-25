@@ -23,6 +23,11 @@ test('the raw cause follows the message, unless the message already says it', ()
   assert.equal(errorBody(createAppError('RESIZE_FAILED', 'Failed: boom', 'boom')).detail, 'Failed: boom');
 });
 
+test('an image Wisp cannot write answers 422, as one that is missing does', () => {
+  assert.equal(errorStatus('DISK_NOT_WRITABLE'), 422);
+  assert.equal(errorStatus('DISK_NOT_FOUND'), 422);
+});
+
 test('an error without a code from the table is INTERNAL_ERROR, its message kept', () => {
   const errno = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
   assert.deepEqual(errorBody(errno), { error: 'INTERNAL_ERROR', detail: 'EACCES: permission denied' });
