@@ -244,6 +244,7 @@ Each code a client can receive, with its status.
 | `RESIZE_FAILED` | 422 | The disk resize failed |
 | `CONVERT_FAILED` | 422 | The disk image conversion failed |
 | `DISK_NOT_FOUND` | 422 | The VM has no disk in that slot, or the image file is missing |
+| `DISK_NOT_WRITABLE` | 422 | Wisp cannot write the disk image |
 | `DISK_FORMAT_UNSUPPORTED` | 422 | The disk image format is not supported |
 | `DISK_IMAGE_UNSAFE` | 422 | The disk image has a backing file or data file outside the allowed roots |
 | `USB_ATTACH_FAILED` | 422 | The USB device could not be attached |

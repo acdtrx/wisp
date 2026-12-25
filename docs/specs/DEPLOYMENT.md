@@ -106,9 +106,10 @@ The one list of steps the install and every update run, by path from the install
 Afterwards the host has:
 
 - the packages Wisp uses (Node.js and containerd 2 from their vendors' signed apt repos; the list: `docs/TECH-STACK.md`);
-- the deploy user in the libvirt, kvm, input and containerd groups;
+- the deploy user in the libvirt, kvm, input and containerd groups, and in the group libvirt runs QEMU under where that is another;
 - Wisp's directories under `/var/lib/wisp` and `/mnt/wisp`;
 - libvirt with its default NAT network not autostarting;
+- every disk image a VM definition names group-writable, mode `0660`, and a stopped VM's back with the deploy user ([VM-MANAGEMENT.md § Disk provisioning](VM-MANAGEMENT.md#disk-provisioning));
 - containerd with Wisp's namespace;
 - the CNI plugins, with `cni-dhcp.service`; the downloaded tarball is checked against a SHA-256 pinned in the setup script, per architecture, not against the `.sha256` beside it in the same release;
 - the container DNS stub (below);
