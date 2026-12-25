@@ -74,5 +74,9 @@ QEMU_GROUP="$(getent group "$QEMU_GID" | cut -d: -f1)" || fail "the group libvir
 if ! in_group "$DEPLOY_USER" "$QEMU_GROUP"; then
   usermod -aG "$QEMU_GROUP" "$DEPLOY_USER"
   changed "$DEPLOY_USER added to $QEMU_GROUP"
+  # Setup run by hand: an install and an update stop Wisp first and start it after.
+  if systemctl is-active --quiet wisp.service; then
+    echo "  Wisp is running and joins $QEMU_GROUP at its next start: restart it (scripts/wispctl.sh svc restart), or it cannot read a running VM's disk"
+  fi
 fi
 step_done
