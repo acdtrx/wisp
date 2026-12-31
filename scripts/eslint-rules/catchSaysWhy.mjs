@@ -39,7 +39,7 @@ export default {
     type: 'problem',
     docs: { description: 'A catch that drops its error says why in a comment' },
     messages: {
-      silent: 'This catch drops its error: log it, show it, rethrow it, or say in a comment here why dropping it is right (CODING-RULES §5).',
+      silent: 'This catch drops its error: log it, show it, rethrow it, or say in a comment here why dropping it is right.',
       noReason: 'This catch drops its error and its comment gives no reason: say why dropping it is right ("ignore" and "best effort" are not reasons).',
     },
     schema: [],

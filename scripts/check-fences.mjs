@@ -487,9 +487,9 @@ async function migrationsRunElsewhere() {
     const lines = withoutComments(rel, raw.toString('utf8')).split('\n');
     lines.forEach((text, i) => {
       if (!rel.startsWith('backend/src/') && RUNNER_NAME.test(text)) {
-        found.push(`${rel}:${i + 1} — names the state-migration runner: only the backend runs migrations, at its start (CODING-RULES §16)`);
+        found.push(`${rel}:${i + 1} — names the state-migration runner: only the backend runs migrations, at its start (docs/specs/UPDATES.md, State migrations)`);
       } else if (!MIGRATIONS_DIR_USERS.has(rel) && MIGRATIONS_DIR_REF.test(text)) {
-        found.push(`${rel}:${i + 1} — reaches for the migrations directory: only the backend's runner loads migrations (CODING-RULES §16)`);
+        found.push(`${rel}:${i + 1} — reaches for the migrations directory: only the backend's runner loads migrations (docs/specs/UPDATES.md, State migrations)`);
       }
     });
   }
@@ -523,12 +523,12 @@ async function main() {
     const viaOutbound = 'outbound HTTP, which goes through lib/outbound: ssrfSafeFetch, or fetchOperatorEndpoint for an endpoint only the operator sets';
     if (notAFetchHelper && !isExcepted('fetch')) {
       for (const m of code.matchAll(GLOBAL_FETCH)) {
-        violations.push(`${fileRel}:${lineAt(m.index)} fetch — the global fetch is ${viaOutbound} (CODING-RULES §7)`);
+        violations.push(`${fileRel}:${lineAt(m.index)} fetch — the global fetch is ${viaOutbound} (docs/ARCHITECTURE.md, Boundaries)`);
       }
     }
     if (notAFetchHelper && !isExcepted('WebSocket')) {
       for (const m of code.matchAll(WEBSOCKET_CLIENT)) {
-        violations.push(`${fileRel}:${lineAt(m.index)} WebSocket — a WebSocket client is ${viaOutbound} (CODING-RULES §7)`);
+        violations.push(`${fileRel}:${lineAt(m.index)} WebSocket — a WebSocket client is ${viaOutbound} (docs/ARCHITECTURE.md, Boundaries)`);
       }
     }
     if (!fileRel.startsWith(BASE_DIR) && !isExcepted('emitter')) {
@@ -548,7 +548,7 @@ async function main() {
     }
     if (outsideFetchHome && !OPERATOR_FETCH_USERS.has(fileRel) && !isExcepted('fetchOperatorEndpoint')) {
       for (const m of code.matchAll(OPERATOR_FETCH)) {
-        violations.push(`${fileRel}:${lineAt(m.index)} fetchOperatorEndpoint — only lib/oidc.js uses the operator fetch, which allows private addresses: every other URL goes through ssrfSafeFetch (CODING-RULES §9)`);
+        violations.push(`${fileRel}:${lineAt(m.index)} fetchOperatorEndpoint — only lib/oidc.js uses the operator fetch, which allows private addresses: every other URL goes through ssrfSafeFetch (docs/PRODUCTION.md, Security)`);
       }
     }
     for (const found of importsOf(code)) {
@@ -562,7 +562,7 @@ async function main() {
       }
       const report = (why) => {
         if (EXCEPTIONS.some((e) => e.file === fileRel && e.specifier === specifier)) return;
-        violations.push(`${fileRel}:${line} ${specifier} — ${why} (CODING-RULES §7)`);
+        violations.push(`${fileRel}:${line} ${specifier} — ${why} (docs/ARCHITECTURE.md, Boundaries)`);
       };
 
       if (fileRel.startsWith(SHARED)) {
