@@ -41,6 +41,42 @@ trial came to about a quarter of their length; that is what happened, and no tar
   points there.
 - `npm run check` passes.
 
+## Rule files
+
+The old files mix the earlier template's text with Wisp's own ("Applied:" lines,
+`[PROJECT]` marks). The template's present text replaces the earlier one, as written in
+`~/projects/claude-template` (`template/`, `optional/`, and `stacks/node-webapp/` for the
+shape of the two stack files). `AGENTS.md` and `CLAUDE.md` are done.
+
+Wisp's own text stays where Wisp does something the shared rules do not say and the code
+does not show, or departs from a shared rule. A check that fails shows a rule; so does
+the one helper every caller uses. What stays goes in the file its kind belongs to, said
+once, in the imperative, in the shortest wording that keeps the meaning, with no section
+number, no "Applied:" and no date.
+
+- `docs/CODING-RULES.md` — the template's text, then Wisp's language rules (JavaScript,
+  Go, shell) and the template's Prompts section, which Wisp takes for its MCP text.
+- `docs/FRONTEND-RULES.md` — the template's text, then Wisp's design: its tokens,
+  typefaces and screens.
+- `docs/PRODUCTION.md` — the template's Security text; Wisp's Backups and Deploys stay
+  its own.
+- `docs/TECH-STACK.md` — what Wisp is built with: runtimes, frameworks, libraries, tools,
+  formats, the checks, how a library is added, the dependency inventory. It says what is
+  used, and the code says how each piece is configured.
+- `docs/ARCHITECTURE.md` — the parts and what flows between them, one level above the
+  code: how it runs, where state lives, the subsystems and their boundaries, the repo
+  layout, data flow and transport.
+- `README.md` — what Wisp is, how to install and run it, and the development commands
+  the earlier `AGENTS.md` held (`git show main:AGENTS.md`, Project Facts).
+- `docs/BACKLOG.md` — the template's header, and each open entry as a bolded title and a
+  sentence. Every entry is the user's and stays; one whose work the code shows done goes.
+- `docs/reviews/` goes: git holds what was.
+- `docs/wisp.md` is the user's and is left as it is. The report proposes what it should
+  gain or lose.
+
+The report also lists each rule of Wisp's that was left out, with where the code shows
+it, and each that moved, with where to.
+
 ## Working in this tree
 
 Several agents work here at once: change only the files you were given, and leave the
