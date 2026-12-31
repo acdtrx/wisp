@@ -1,20 +1,37 @@
 # Deployment
 
-Installing Wisp, what setup makes of the host, and running it. Wisp runs on the host itself, never in a container: one systemd service, whose Node process serves the API and the built pages. An update from the UI is [UPDATES.md](UPDATES.md)'s; it runs the same setup.
+Installing Wisp, what setup makes of the host, and running it. Wisp runs on the host
+itself, never in a container: one systemd service, whose Node process serves the API and
+the built pages. An update from the UI is [UPDATES.md](UPDATES.md)'s; it runs the same
+setup.
 
 ## Supported hosts
 
-- **Debian or Ubuntu**, or a derivative that names one in `ID_LIKE`, with **systemd 254 or later**, which the unit's restart backoff needs.
-- **The network run by netplan** with the networkd renderer, and an IPv4 default route, whose interface is the uplink. This holds for a host that has its bridge already, and at every update.
-- **A bridge on the uplink**, which every VM and container joins. When the uplink is a bridge, setup uses it and leaves the network alone. Otherwise setup makes `br0`, on a plain Ethernet interface with DHCP or a static address, defined on its own. For any other uplink the operator makes the bridge with netplan and setup uses it.
-- **KVM is optional.** Without `/dev/kvm` setup sets up everything all the same, so turning virtualization on later needs no second run. Its last lines say that VMs cannot run and how to turn it on.
+- **Debian or Ubuntu**, or a derivative that names one in `ID_LIKE`, with **systemd 254 or
+  later**, which the unit's restart backoff needs.
+- **The network run by netplan** with the networkd renderer, and an IPv4 default route,
+  whose interface is the uplink. This holds for a host that has its bridge already, and at
+  every update.
+- **A bridge on the uplink**, which every VM and container joins. When the uplink is a
+  bridge, setup uses it and leaves the network alone. Otherwise setup makes `br0`, on a
+  plain Ethernet interface with DHCP or a static address, defined on its own. For any
+  other uplink the operator makes the bridge with netplan and setup uses it.
+- **KVM is optional.** Without `/dev/kvm` setup sets up everything all the same, so
+  turning virtualization on later needs no second run. Its last lines say that VMs cannot
+  run and how to turn it on.
 
-**A refusal names what was found, with its code.** What it leaves depends on what was running:
+**A refusal names what was found, with its code.** What it leaves depends on what was
+running:
 
-- **An install or a manual upgrade** refuses before it changes anything, so a Wisp that runs keeps running its release.
-- **Setup checks again** once the new release is copied, before its own first change. A refusal there (`NETWORK_CHANGED_SINCE_ASKED` among them) leaves Wisp stopped with the new release in place, and the install is run again.
-- **An update** meets the refusals only there, with Wisp stopped and the new release copied, and rolls back: the host stays on its release until the cause is fixed.
-- `NETWORK_CHANGED_SINCE_PLAN` comes last, from the bridge step before it changes the network, with the rest of setup done.
+- **An install or a manual upgrade** refuses before it changes anything, so a Wisp that
+  runs keeps running its release.
+- **Setup checks again** once the new release is copied, before its own first change. A
+  refusal there (`NETWORK_CHANGED_SINCE_ASKED` among them) leaves Wisp stopped with the
+  new release in place, and the install is run again.
+- **An update** meets the refusals only there, with Wisp stopped and the new release
+  copied, and rolls back: the host stays on its release until the cause is fixed.
+- `NETWORK_CHANGED_SINCE_PLAN` comes last, from the bridge step before it changes the
+  network, with the rest of setup done.
 
 `npm run check` keeps this table and the codes the scripts print in step.
 
@@ -57,14 +74,24 @@ cd wisp
 ./scripts/install.sh [install-dir] [--server-name NAME]
 ```
 
-From a development machine, `scripts/push.sh user@host /opt/wisp` stages the same tarball and runs the same installer on the host. Hosts never build; a fresh one needs only ssh, sudo and `tar`.
+From a development machine, `scripts/push.sh user@host /opt/wisp` stages the same tarball
+and runs the same installer on the host. Hosts never build; a fresh one needs only ssh,
+sudo and `tar`.
 
-- The install folder is `/opt/wisp` unless named. It is missing, empty or a Wisp install, and apart from Wisp's data folders.
-- **Everything is asked before anything changes**, and only what is missing: sudo's password, a server name and a Wisp password, and one confirmation when a bridge has to be made. Declining the bridge ends the install with nothing changed.
-- **With no terminal**, sudo must need no password, the Wisp password is one line on stdin, the server name is `--server-name` or the host's name, and the bridge is made without asking.
-- After the questions it works to the end by itself: a dropped connection or Ctrl-C stops only the following of its log.
-- **An install has no rollback.** When it fails, Wisp is stopped with the new release in place; run the install again.
-- The log is `/tmp/wisp-install.<id>.log`. It goes after a success that was followed to the end, and is kept and named otherwise.
+- The install folder is `/opt/wisp` unless named. It is missing, empty or a Wisp install,
+  and apart from Wisp's data folders.
+- **Everything is asked before anything changes**, and only what is missing: sudo's
+  password, a server name and a Wisp password, and one confirmation when a bridge has to
+  be made. Declining the bridge ends the install with nothing changed.
+- **With no terminal**, sudo must need no password, the Wisp password is one line on
+  stdin, the server name is `--server-name` or the host's name, and the bridge is made
+  without asking.
+- After the questions it works to the end by itself: a dropped connection or Ctrl-C stops
+  only the following of its log.
+- **An install has no rollback.** When it fails, Wisp is stopped with the new release in
+  place; run the install again.
+- The log is `/tmp/wisp-install.<id>.log`. It goes after a success that was followed to
+  the end, and is kept and named otherwise.
 - One install, update or setup runs at a time (`/run/wisp.lock`).
 
 ## Setup
@@ -73,33 +100,57 @@ From a development machine, `scripts/push.sh user@host /opt/wisp` stages the sam
 sudo <install-dir>/scripts/linux/setup/common-steps.sh <install-dir> <deploy-user>
 ```
 
-The one list of steps that an install and every update run, and the repair for a host that lost a piece. The steps are in that script.
+The one list of steps that an install and every update run, and the repair for a host that
+lost a piece. The steps are in that script.
 
-- Each step checks first and changes only what is missing, so a second run changes nothing. A step that fails ends the run with its name.
-- The first step works out the network's plan and makes the refusals above. The bridge is made last.
+- Each step checks first and changes only what is missing, so a second run changes
+  nothing. A step that fails ends the run with its name.
+- The first step works out the network's plan and makes the refusals above. The bridge is
+  made last.
 - A stop ends setup promptly, but never cuts short the bridge being applied or undone.
 - libvirt's default NAT network is stopped and no longer starts by itself.
-- The disk images in Wisp's VM folder become group-writable for the hypervisor's group, and a stopped VM's return to the deploy user ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#disk-image-modes)). One that cannot be changed is named and left.
+- The disk images in Wisp's VM folder become group-writable for the hypervisor's group,
+  and a stopped VM's return to the deploy user
+  ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#disk-image-modes)). One that cannot be changed is
+  named and left.
 
-**The container DNS stub** is a dummy device, `wisp-dns0`, defined in `/etc/netplan/90-wisp-dns0.yaml`, so it exists at every boot before Wisp starts. Why it is there: [CONTAINERS-NETWORK.md](CONTAINERS-NETWORK.md#local-dns-mdns). Setup brings it up without `netplan apply`, and reloads networkd only when nothing less works, since a reload reconfigures every link and the bridge's DHCP lease with it.
+**The container DNS stub** is a dummy device, `wisp-dns0`, defined in
+`/etc/netplan/90-wisp-dns0.yaml`, so it exists at every boot before Wisp starts. Why it is
+there: [CONTAINERS-NETWORK.md](CONTAINERS-NETWORK.md#local-dns-mdns). Setup brings it up
+without `netplan apply`, and reloads networkd only when nothing less works, since a reload
+reconfigures every link and the bridge's DHCP lease with it.
 
 ## The bridge
 
 **What it keeps.**
 
-- `br0` takes the uplink's hardware address and its whole addressing. On DHCP it sends the same client identifier, so the host keeps its lease; a static address moves with its routes, gateways and name servers. The uplink becomes its port, with its link settings.
+- `br0` takes the uplink's hardware address and its whole addressing. On DHCP it sends the
+  same client identifier, so the host keeps its lease; a static address moves with its
+  routes, gateways and name servers. The uplink becomes its port, with its link settings.
 - IPv6 addresses learned from DHCPv6 or router advertisements can change.
-- The bridge has the uplink's MTU set on itself, so a port that joins with another MTU does not lower it.
+- The bridge has the uplink's MTU set on itself, so a port that joins with another MTU
+  does not lower it.
 
-**One definition.** The bridge and its port are in the operator's own netplan file, the one that defined the uplink, and nowhere else, so later edits there still count. netplan rewrites that file whole: comments and key order are lost. With a DUID identity, one networkd drop-in beside it holds what netplan has no key for.
+**One definition.** The bridge and its port are in the operator's own netplan file, the
+one that defined the uplink, and nowhere else, so later edits there still count. netplan
+rewrites that file whole: comments and key order are lost. With a DUID identity, one
+networkd drop-in beside it holds what netplan has no key for.
 
-**Checked, or undone.** After the apply the step checks that the bridge holds what the uplink held. A failed check or a stop puts the original back and applies it, and the step says whether the uplink has its addresses again. Then it waits for the container DNS stub, which an apply can drop. When the stub does not come back, the step fails but the bridge stays: `networkctl reconfigure wisp-dns0`.
+**Checked, or undone.** After the apply the step checks that the bridge holds what the
+uplink held. A failed check or a stop puts the original back and applies it, and the step
+says whether the uplink has its addresses again. Then it waits for the container DNS stub,
+which an apply can drop. When the stub does not come back, the step fails but the bridge
+stays: `networkctl reconfigure wisp-dns0`.
 
-**The client identifier before systemd 257** is read from networkd's own lease record, `/run/systemd/netif/leases/`, because `networkctl` leaves it out of its JSON there.
+**The client identifier before systemd 257** is read from networkd's own lease record,
+`/run/systemd/netif/leases/`, because `networkctl` leaves it out of its JSON there.
 
-**The original is kept** in `/var/lib/wisp/network-before-bridge/<UTC time>/etc/netplan/` before the first change, and stays after a success.
+**The original is kept** in `/var/lib/wisp/network-before-bridge/<UTC time>/etc/netplan/`
+before the first change, and stays after a success.
 
-**A step that was killed** (a power cut) is not resumed: the next run plans from the host as it finds it. A bridge left half made is refused with `NETPLAN_NOT_APPLIED`, whose row says what to run.
+**A step that was killed** (a power cut) is not resumed: the next run plans from the host
+as it finds it. A bridge left half made is refused with `NETPLAN_NOT_APPLIED`, whose row
+says what to run.
 
 **A host left unreachable** is put back at the console, as root:
 
@@ -112,9 +163,12 @@ The next run of setup makes the bridge again.
 
 ## Manual upgrade
 
-Run the new release's installer over the install, from its tarball or with `scripts/push.sh`. It asks only for what is missing, keeps `config/`, runs setup and restarts Wisp; the workloads keep running.
+Run the new release's installer over the install, from its tarball or with
+`scripts/push.sh`. It asks only for what is missing, keeps `config/`, runs setup and
+restarts Wisp; the workloads keep running.
 
-A host on v2.8.0-beta.1 or older comes to a later release this way, once ([README](../../README.md#updating)).
+A host on v2.8.0-beta.1 or older comes to a later release this way, once
+([README](../../README.md#updating)).
 
 ## Operating Wisp
 
@@ -123,22 +177,41 @@ A host on v2.8.0-beta.1 or older comes to a later release this way, once ([READM
 <install-dir>/scripts/wispctl.sh password --force              # set a new password
 ```
 
-- `svc start` and `svc restart` wait until Wisp is ready, and print its last log lines when it fails.
-- The unit is `wisp.service`, rendered by setup from `systemd/linux/`. When it counts as started, and how a failed start is retried: [UPDATES.md](UPDATES.md#health-gated-start).
-- **It listens on every IPv4 address of the host**, on `WISP_PORT` (8080), in plain HTTP. A proxy in front does not close that port. Setting up a proxy: [CONFIGURATION.md](CONFIGURATION.md#reverse-proxy--https-trustedproxies).
+- `svc start` and `svc restart` wait until Wisp is ready, and print its last log lines
+  when it fails.
+- The unit is `wisp.service`, rendered by setup from `systemd/linux/`. When it counts as
+  started, and how a failed start is retried: [UPDATES.md](UPDATES.md#health-gated-start).
+- **It listens on every IPv4 address of the host**, on `WISP_PORT` (8080), in plain HTTP.
+  A proxy in front does not close that port. Setting up a proxy:
+  [CONFIGURATION.md](CONFIGURATION.md#reverse-proxy--https-trustedproxies).
 - An update's own steps are in `journalctl -u wisp-updater.service`.
-- The pages and the login load without a session; the API asks for one. A path that is no file answers the app's page, so a deep link survives a refresh, except under `/api`, `/ws`, `/assets/` and `/vendor/`, where a miss is a 404.
+- The pages and the login load without a session; the API asks for one. A path that is no
+  file answers the app's page, so a deep link survives a refresh, except under `/api`,
+  `/ws`, `/assets/` and `/vendor/`, where a miss is a 404.
 
 ## Development
 
-The backend and the Vite dev server run on the same machine; the commands are in the [README](../../README.md). In development the backend listens on `127.0.0.1` only and lets the dev server's origin in. On macOS it runs stub managers, so what touches libvirt, containerd or the network is verified on a Linux host through `scripts/push.sh`.
+The backend and the Vite dev server run on the same machine; the commands are in the
+[README](../../README.md). In development the backend listens on `127.0.0.1` only and lets
+the dev server's origin in. On macOS it runs stub managers, so what touches libvirt,
+containerd or the network is verified on a Linux host through `scripts/push.sh`.
 
 ## The helpers
 
-The backend is unprivileged. What needs root goes through the `wisp-*` scripts of `backend/scripts/`, whose headers state their calls and rules.
+The backend is unprivileged. What needs root goes through the `wisp-*` scripts of
+`backend/scripts/`, whose headers state their calls and rules.
 
-- Setup installs each at `/usr/local/bin/<name>` with one sudo rule for the deploy user. The backend calls it there and nowhere else, through one runner (`lib/base/privileged.js`), with `sudo -n` and a time bound.
-- **Every `wisp-*` name in `/usr/local/bin` and `/etc/sudoers.d` is setup's.** Each run installs this release's set and removes any other, a file of your own with that prefix included. So a rollback also removes what the failed release added.
-- `wisp-updater` is installed with them, but `wisp-updater.service` runs it, not the backend.
-- **When one does not work**, the error says whether it is missing, refused by sudo, failed (with its own line) or ran out of time. Missing or refused: run [setup](#setup). By hand, as the deploy user: `sudo -n /usr/local/bin/wisp-dmidecode`.
-- When containers get no network, check too that `/opt/cni/bin/bridge` and `/opt/cni/bin/dhcp` exist, that `cni-dhcp.service` is active and that the container's bridge exists on the host.
+- Setup installs each at `/usr/local/bin/<name>` with one sudo rule for the deploy user.
+  The backend calls it there and nowhere else, through one runner
+  (`lib/base/privileged.js`), with `sudo -n` and a time bound.
+- **Every `wisp-*` name in `/usr/local/bin` and `/etc/sudoers.d` is setup's.** Each run
+  installs this release's set and removes any other, a file of your own with that prefix
+  included. So a rollback also removes what the failed release added.
+- `wisp-updater` is installed with them, but `wisp-updater.service` runs it, not the
+  backend.
+- **When one does not work**, the error says whether it is missing, refused by sudo,
+  failed (with its own line) or ran out of time. Missing or refused: run [setup](#setup).
+  By hand, as the deploy user: `sudo -n /usr/local/bin/wisp-dmidecode`.
+- When containers get no network, check too that `/opt/cni/bin/bridge` and
+  `/opt/cni/bin/dhcp` exist, that `cni-dhcp.service` is active and that the container's
+  bridge exists on the host.

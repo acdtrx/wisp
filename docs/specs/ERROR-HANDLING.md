@@ -1,6 +1,8 @@
 # Error handling
 
-One error path across the stack: code throws a coded error, one handler answers it, one table (`backend/src/lib/errorCodes.js`) gives each code its status, and every channel carries the same body.
+One error path across the stack: code throws a coded error, one handler answers it, one
+table (`backend/src/lib/errorCodes.js`) gives each code its status, and every channel
+carries the same body.
 
 ## The error body
 
@@ -8,33 +10,54 @@ One error path across the stack: code throws a coded error, one handler answers 
 { "error": "VM_NOT_FOUND", "detail": "VM \"web\" not found" }
 ```
 
-- **`error`** is the stable code, always one of the [codes](#codes). A client branches on it, never on the text.
-- **`detail`** is the text for a person, always there: Wisp's message, then the raw cause when it adds something (`Failed to resize disk: qemu-img: …`), 500 characters at most.
-- **The cause is redacted, the message is not.** The message is Wisp's own words and names what the operator needs, such as a path they typed. The cause comes from a tool or library, so its absolute paths become `<path>` and its UUIDs `<uuid>`. The server log keeps the whole error.
-- **What counts as Wisp's own words is the mark an error factory puts on what it builds**, not the code. An error built by hand is all cause, even with a valid code.
+- **`error`** is the stable code, always one of the [codes](#codes). A client branches on
+  it, never on the text.
+- **`detail`** is the text for a person, always there: Wisp's message, then the raw cause
+  when it adds something (`Failed to resize disk: qemu-img: …`), 500 characters at most.
+- **The cause is redacted, the message is not.** The message is Wisp's own words and names
+  what the operator needs, such as a path they typed. The cause comes from a tool or
+  library, so its absolute paths become `<path>` and its UUIDs `<uuid>`. The server log
+  keeps the whole error.
+- **What counts as Wisp's own words is the mark an error factory puts on what it builds**,
+  not the code. An error built by hand is all cause, even with a valid code.
 
 **Every channel** carries this body:
 
 - HTTP, with the code's status.
 - A job's last event, `{ step: "error", error, detail }`.
 - A stream's error frame, in place of the frame's payload.
-- A failed MCP tool call, as its JSON text and its `structuredContent` ([MCP.md](MCP.md)). JSON-RPC's own errors keep their protocol's shape.
+- A failed MCP tool call, as its JSON text and its `structuredContent` ([MCP.md](MCP.md)).
+  JSON-RPC's own errors keep their protocol's shape.
 
 ## Where errors come from
 
-- **Routes throw and one handler answers.** No route builds an error body or picks a status. The framework's own refusals (a schema violation, a body too large, an unknown route) go through the same handler and get codes of Wisp's.
+- **Routes throw and one handler answers.** No route builds an error body or picks a
+  status. The framework's own refusals (a schema violation, a body too large, an unknown
+  route) go through the same handler and get codes of Wisp's.
 - An error with no code in the table is `INTERNAL_ERROR`.
-- **400 is a verdict on the request's shape and 422 on what it asks**: a well-formed request that cannot be carried out.
-- **401 is about who is asking, never about the request**: a missing or expired session, an unknown token, or a wrong password at login. A wrong current password, sent with a good session, is 422 ([AUTH.md](AUTH.md#losing-the-session)).
-- **An unknown path** is `ROUTE_NOT_FOUND` under `/api`, `/ws`, `/assets/` and `/vendor/`. In production every other one serves the app's page. The decoded path decides, so `/%61pi/nope` is an API miss.
-- **"Absent" is only what containerd says is absent.** A check that a name is free or an image is local never takes an unreachable or silent containerd for a "no": it fails with `NO_CONTAINERD` or `CONTAINERD_ERROR`, and nothing is written.
-- `wisp-config.json` broken by hand while Wisp runs makes settings reads and writes answer `CONFIG_INVALID` until it is fixed.
-- **A write that fails midway** (a full disk, a name already taken) fails its job or its request, never the process.
-- A request's 5xx is logged as an error, with the whole error. Its 4xx is logged as a warning when it has a raw cause, and otherwise not at all. A failed job is always logged: a warning for a 4xx code, an error for the rest. A failed MCP call is a warning.
+- **400 is a verdict on the request's shape and 422 on what it asks**: a well-formed
+  request that cannot be carried out.
+- **401 is about who is asking, never about the request**: a missing or expired session,
+  an unknown token, or a wrong password at login. A wrong current password, sent with a
+  good session, is 422 ([AUTH.md](AUTH.md#losing-the-session)).
+- **An unknown path** is `ROUTE_NOT_FOUND` under `/api`, `/ws`, `/assets/` and `/vendor/`.
+  In production every other one serves the app's page. The decoded path decides, so
+  `/%61pi/nope` is an API miss.
+- **"Absent" is only what containerd says is absent.** A check that a name is free or an
+  image is local never takes an unreachable or silent containerd for a "no": it fails with
+  `NO_CONTAINERD` or `CONTAINERD_ERROR`, and nothing is written.
+- `wisp-config.json` broken by hand while Wisp runs makes settings reads and writes answer
+  `CONFIG_INVALID` until it is fixed.
+- **A write that fails midway** (a full disk, a name already taken) fails its job or its
+  request, never the process.
+- A request's 5xx is logged as an error, with the whole error. Its 4xx is logged as a
+  warning when it has a raw cause, and otherwise not at all. A failed job is always
+  logged: a warning for a 4xx code, an error for the rest. A failed MCP call is a warning.
 
 ## Codes
 
-Each code a client can receive, with its status. `npm run check` holds this section and the code's table in step.
+Each code a client can receive, with its status. `npm run check` holds this section and
+the code's table in step.
 
 | Code | Status | Meaning |
 |------|--------|---------|
@@ -229,7 +252,8 @@ Each code a client can receive, with its status. `npm run check` holds this sect
 
 ### Internal codes
 
-Thrown, but never sent to a client: each is caught where it is thrown, or stops the start before the port opens.
+Thrown, but never sent to a client: each is caught where it is thrown, or stops the start
+before the port opens.
 
 | Code | Status | Where it ends |
 |------|--------|---------------|
@@ -257,53 +281,82 @@ Thrown, but never sent to a client: each is caught where it is thrown, or stops 
 
 ## Request validation
 
-One validator checks every route's params, query and body, and every MCP tool's arguments, against a JSON Schema. What it refuses is `VALIDATION_FAILED`, the detail naming the part and the first field that fails (`body/vlanId must be number`).
+One validator checks every route's params, query and body, and every MCP tool's arguments,
+against a JSON Schema. What it refuses is `VALIDATION_FAILED`, the detail naming the part
+and the first field that fails (`body/vlanId must be number`).
 
-- **An unknown key is refused, never dropped** (`body: unknown key "x"`). A route that declares no query or body takes none, though a command without a body accepts an empty object.
-- **A JSON body is not coerced**: `"22"` is not a number. A query and path params arrive as text and are coerced to the type their schema names.
+- **An unknown key is refused, never dropped** (`body: unknown key "x"`). A route that
+  declares no query or body takes none, though a command without a body accepts an empty
+  object.
+- **A JSON body is not coerced**: `"22"` is not a number. A query and path params arrive
+  as text and are coerced to the type their schema names.
 - A key left out takes its schema's default, where there is one.
-- A route's own 4xx codes are for what a schema cannot say: a name of blanks only, a duplicate, an id that names nothing.
-- `npm run check` fails a route whose schemas are missing or leave an object open. One that must take keys it does not list (an app's config, a map) is marked `openOnPurpose`.
+- A route's own 4xx codes are for what a schema cannot say: a name of blanks only, a
+  duplicate, an id that names nothing.
+- `npm run check` fails a route whose schemas are missing or leave an object open. One
+  that must take keys it does not list (an app's config, a map) is marked `openOnPurpose`.
 
 ### Name validation
 
-- A VM's, a container's and a runner's name is a path segment, used as sent and never trimmed. The rules are the shared schemas' (`backend/src/lib/validation.js`), the same in a URL, a body and an MCP argument, so a bad name is `VALIDATION_FAILED`.
-- A container's name is also its id in containerd, and is held to containerd's rule for one ([CONTAINERS.md](CONTAINERS.md#name-validation)).
-- **The managers check a name again** (`INVALID_VM_NAME`, `INVALID_CONTAINER_NAME`), for callers without a schema. Every path built from a name or a backup's timestamp is checked where it is built: one segment, staying below its directory, else `PATH_NOT_ALLOWED`.
+- A VM's, a container's and a runner's name is a path segment, used as sent and never
+  trimmed. The rules are the shared schemas' (`backend/src/lib/validation.js`), the same
+  in a URL, a body and an MCP argument, so a bad name is `VALIDATION_FAILED`.
+- A container's name is also its id in containerd, and is held to containerd's rule for
+  one ([CONTAINERS.md](CONTAINERS.md#name-validation)).
+- **The managers check a name again** (`INVALID_VM_NAME`, `INVALID_CONTAINER_NAME`), for
+  callers without a schema. Every path built from a name or a backup's timestamp is
+  checked where it is built: one segment, staying below its directory, else
+  `PATH_NOT_ALLOWED`.
 
 ### Path policy for VM disks and ISOs
 
-A path outside the allowed places is `PATH_NOT_ALLOWED` ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#allowed-paths)).
+A path outside the allowed places is `PATH_NOT_ALLOWED`
+([VM-MANAGEMENT.md](VM-MANAGEMENT.md#allowed-paths)).
 
 ### Filename validation
 
-A library file's name is a bare file name: no separator, no `..`, no leading dot. Else it is `INVALID_FILENAME`.
+A library file's name is a bare file name: no separator, no `..`, no leading dot. Else it
+is `INVALID_FILENAME`.
 
 ## In the client
 
-Every failure is one object, an `ApiError` with the status, the code and the detail (`frontend/src/api/errors.js`). How long an error stays and how it is dismissed: [FRONTEND-RULES.md](../FRONTEND-RULES.md), Errors.
+Every failure is one object, an `ApiError` with the status, the code and the detail
+(`frontend/src/api/errors.js`). How long an error stays and how it is dismissed:
+[FRONTEND-RULES.md](../FRONTEND-RULES.md), Errors.
 
 ### Client codes
 
-The client gives the errors it makes itself codes of its own, `CLIENT_CODES` in the same file. The server never sends them.
+The client gives the errors it makes itself codes of its own, `CLIENT_CODES` in the same
+file. The server never sends them.
 
 ### Where an error shows
 
-- A workload's action error shows in a bar under the page's header, on every tab, until it is dismissed or the next action on that workload begins.
+- A workload's action error shows in a bar under the page's header, on every tab, until it
+  is dismissed or the next action on that workload begins.
 - A card's error shows in the card, under its header, and a job's in its progress area.
-- An error thrown while drawing the page ends in one boundary for the whole app ([UI.md](UI.md#render-error-screen)).
+- An error thrown while drawing the page ends in one boundary for the whole app
+  ([UI.md](UI.md#render-error-screen)).
 
 ### Stream refusals
 
-- **A 4xx with Wisp's error body ends a stream.** Asking again would get the same answer, so the caller gets the error and the client does not reconnect. A lost session goes to the login page instead.
-- **Anything else reconnects with backoff**: a 5xx, a dropped connection, and a 4xx without that body, which is a proxy's answer and not Wisp's.
+- **A 4xx with Wisp's error body ends a stream.** Asking again would get the same answer,
+  so the caller gets the error and the client does not reconnect. A lost session goes to
+  the login page instead.
+- **Anything else reconnects with backoff**: a 5xx, a dropped connection, and a 4xx
+  without that body, which is a proxy's answer and not Wisp's.
 - A job's progress stream that answers 404 is `JOB_GONE` to whoever waits for the job.
-- The events stream never ends silently: its refusal shows in the top bar, where the host stats are.
+- The events stream never ends silently: its refusal shows in the top bar, where the host
+  stats are.
 
 ### Stream error frames
 
-An error frame never replaces the data. The client keeps the last good payload and shows the error beside it until a good frame comes.
+An error frame never replaces the data. The client keeps the last good payload and shows
+the error beside it until a good frame comes.
 
 ### Stale responses
 
-Every record a view shows is read through one cache (`frontend/src/store/recordCache.js`). A view never shows an older answer after a newer one, and a failed read that a newer one replaced shows nothing. A failed read keeps the data already shown. A page shows only what its URL names, so a slow answer for the previous workload never reaches the present one. The record's own not-found means it is gone, not that the read failed.
+Every record a view shows is read through one cache (`frontend/src/store/recordCache.js`).
+A view never shows an older answer after a newer one, and a failed read that a newer one
+replaced shows nothing. A failed read keeps the data already shown. A page shows only what
+its URL names, so a slow answer for the previous workload never reaches the present one.
+The record's own not-found means it is gone, not that the read failed.

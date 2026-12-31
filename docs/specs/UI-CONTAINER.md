@@ -1,22 +1,33 @@
 # UI: the container page
 
-What a container's page shows and how each thing on it is changed. What every workload page shares, its layout, states and phone form included, is in [UI.md](UI.md#workload-pages).
+What a container's page shows and how each thing on it is changed. What every workload
+page shares, its layout, states and phone form included, is in
+[UI.md](UI.md#workload-pages).
 
 ## The page
 
-- **The header** has the container's icon, name and state, the tabs Overview, Logs and Console, and its actions: Start, or Stop and Restart. The More menu has Kill, Rename, Change icon, Back up now, Delete, and Eject on an app container.
-- "Restart to apply" shows while a saved change waits for the next start. While a restart is scheduled, the header counts down to it, and Stop cancels it.
-- **While a job runs on the container, every change is off and says which job.** Kill alone stays on during a stop.
-- **The figures**, while it runs: the address, the local name and the uptime, then CPU and memory. They come from the stats stream, since the address and the name are there only after the start.
+- **The header** has the container's icon, name and state, the tabs Overview, Logs and
+  Console, and its actions: Start, or Stop and Restart. The More menu has Kill, Rename,
+  Change icon, Back up now, Delete, and Eject on an app container.
+- "Restart to apply" shows while a saved change waits for the next start. While a restart
+  is scheduled, the header counts down to it, and Stop cancels it.
+- **While a job runs on the container, every change is off and says which job.** Kill
+  alone stays on during a stop.
+- **The figures**, while it runs: the address, the local name and the uptime, then CPU and
+  memory. They come from the stats stream, since the address and the name are there only
+  after the start.
 - Delete asks first, and offers to keep the files.
 
 ## The lock
 
-The name, the bridge and the MAC change only while the container is stopped: Rename and the Network group's Edit are off otherwise, and say to stop it first. Everything else can be changed while it runs.
+The name, the bridge and the MAC change only while the container is stopped: Rename and
+the Network group's Edit are off otherwise, and say to stop it first. Everything else can
+be changed while it runs.
 
 ## Groups
 
-In this order. An app container shows its app's groups first, and neither Environment nor Storage, because the app owns both.
+In this order. An app container shows its app's groups first, and neither Environment nor
+Storage, because the app owns both.
 
 | Group | Shows | Changed by |
 |---|---|---|
@@ -29,9 +40,13 @@ In this order. An app container shows its app's groups first, and neither Enviro
 | **Advanced** | Command, whether it runs as root, the shared GPU (not on an app that sets it) | Edit |
 
 - A form sends only what was changed.
-- Adding a service offers the image's ports that are not announced yet, and suggests the type for a known port.
-- **A secret is write-only.** Its field starts empty, and left empty keeps what is stored. A secret file is never opened: its row says whether it is set, and offers to replace or, after a confirm, clear it.
-- **What deletes data on this host asks first and names it.** A memory folder, or a mount on a host mount, is removed without asking, since its data stays or was never kept.
+- Adding a service offers the image's ports that are not announced yet, and suggests the
+  type for a known port.
+- **A secret is write-only.** Its field starts empty, and left empty keeps what is stored.
+  A secret file is never opened: its row says whether it is set, and offers to replace or,
+  after a confirm, clear it.
+- **What deletes data on this host asks first and names it.** A memory folder, or a mount
+  on a host mount, is removed without asking, since its data stays or was never kept.
 
 ## App containers
 
@@ -42,18 +57,31 @@ In this order. An app container shows its app's groups first, and neither Enviro
 | Jellyfin | Libraries | Published address, with a switch for the GPU |
 | Tiny Samba | Shares; Users | Server |
 
-- **A row is saved by itself but sent with the whole app config**, so one change runs at a time: the app's other rows and switches are off meanwhile.
-- Caddy's sites show their full name once Wisp holds a certificate. Its **Certificate** card has the domain and the date it is valid until, or says that no site is served without one, and leads to Host → App Config, where it is set up.
-- Removing a Samba share kept on this host asks first, as does moving one to a host mount. A Samba user who is the only one of some share cannot be removed. Renaming a user keeps their access.
+- **A row is saved by itself but sent with the whole app config**, so one change runs at a
+  time: the app's other rows and switches are off meanwhile.
+- Caddy's sites show their full name once Wisp holds a certificate. Its **Certificate**
+  card has the domain and the date it is valid until, or says that no site is served
+  without one, and leads to Host → App Config, where it is set up.
+- Removing a Samba share kept on this host asks first, as does moving one to a host mount.
+  A Samba user who is the only one of some share cannot be removed. Renaming a user keeps
+  their access.
 - A renamed Zot or Samba user needs a new password.
 
 ## Logs
 
 One run at a time, followed as lines arrive.
 
-- **The run picker** lists the runs, newest first, with when each started, how long it ran and its exit code. The dot beside it is green for a run that is on, red for one that ended with an error, grey otherwise. While the newest run is picked, the tab goes on to the next one when it starts.
-- A filter, **Clear**, **Mark** (a line of your own, to find a moment again), **Download** (the run's whole log) and **Auto-scroll**, which stops when you scroll up. Clear and Mark touch only what is on screen.
+- **The run picker** lists the runs, newest first, with when each started, how long it ran
+  and its exit code. The dot beside it is green for a run that is on, red for one that
+  ended with an error, grey otherwise. While the newest run is picked, the tab goes on to
+  the next one when it starts.
+- A filter, **Clear**, **Mark** (a line of your own, to find a moment again), **Download**
+  (the run's whole log) and **Auto-scroll**, which stops when you scroll up. Clear and
+  Mark touch only what is on screen.
 
 ## New container
 
-A name, and an image or one of the apps, which fills in its image. The image is typed, or picked from the image library and then taken as it is listed. The container is made stopped, so it can be set up before its first start. Its page opens when it is ready, if the user is still on the form; the create goes on either way.
+A name, and an image or one of the apps, which fills in its image. The image is typed, or
+picked from the image library and then taken as it is listed. The container is made
+stopped, so it can be set up before its first start. Its page opens when it is ready, if
+the user is still on the form; the create goes on either way.
