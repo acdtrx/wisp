@@ -1,48 +1,45 @@
-# Wisp — Project Description
+# Wisp
 
-The product philosophy: what Wisp is, for whom, and the boundaries that bind
-design decisions. What exists and how it behaves lives in [`docs/specs/`](specs/)
-— this file deliberately tracks intent, not the feature list.
+Why Wisp exists, who uses it, where it runs, and the principles its design keeps. What it
+does is in [`docs/specs/`](specs/).
 
-## What is Wisp?
+## What it is
 
-Wisp is a single-host workload management web application. It runs as a service on a Linux server and is accessed via a web browser from any machine on the same network. It manages QEMU/KVM virtual machines on the local host through the libvirt hypervisor interface, and OCI containers on the same host via containerd.
+Wisp manages the workloads of one Linux server from a web browser: QEMU/KVM virtual
+machines through libvirt, OCI containers on containerd, and runners, which are images run
+on demand to their end. It exists so that one person can run a home or small-office
+server without a cluster manager's weight and without a terminal.
 
-## Who is it for?
+## Who uses it
 
-Wisp targets homelab users, prosumers, and small-team administrators who need a clean, modern web interface for managing VMs and containers on a single physical server. It is simple enough for occasional users while providing the power and flexibility expected by experienced virtualization users.
+- **One operator**: a homelab user, a prosumer or the administrator of a small team,
+  occasional or experienced. There is one identity; single sign-on is another way for
+  that same person to sign in.
+- **The operator's programs**: coding agents and scripts, through the MCP endpoint, the
+  `wisp` CLI and API tokens, each with a scope the operator gave it.
 
-## Primary Goals
+## Where it runs
 
-- **Minimal, uncluttered UI** — every screen earns its elements; no visual clutter.
-- **Full VM lifecycle management** — create, start, stop, reboot, suspend, resume, delete, back up, and restore (as a new VM) virtual machines.
-- **Container lifecycle** — create, configure, start, stop, and manage containers on containerd (bridge networking, mounts, logs), including app containers with dedicated configuration UIs.
-- **In-browser consoles** — VNC graphical console for VMs and an interactive shell for containers, with no client software required.
-- **Self-contained** — no CDN-linked assets at runtime. All JavaScript, CSS, and libraries are bundled or vendored and served locally. The application is fully functional with zero internet access on the server after installation.
-- **Single-host scope** — manages VMs and containers on the machine where it is installed. No clustering, live migration, or multi-host orchestration.
+On the server it manages: a Debian or Ubuntu host, as a systemd service, never in a
+container. It is reached from the same network, from a desktop browser and from a phone.
 
-## Design Philosophy
+## Principles
 
-Product-level principles; the coding side — naming, dependency discipline,
-integration boundaries, async patterns, shared components — is
-[`docs/CODING-RULES.md`](CODING-RULES.md).
-
-- **Features earn their place.** Wisp grows reluctantly: capabilities are added when a real need is observed, not to match other dashboards. Deferred ideas live in [`docs/BACKLOG.md`](BACKLOG.md), each with the trigger that would revisit it.
-- **Appliance, not project.** Installing, updating, and running Wisp never requires manual server surgery: setup scripts, self-update from releases, a single systemd service. Fixes land in the app or its install pipeline.
-- **The server runs complete on its own.** The browser is a window onto it: a refresh, a second device, or no client at all leaves the server's state and running operations unaffected.
-
-## Capabilities
-
-At the intent level: full VM lifecycle with backups and restore, cloud-init provisioning, and USB passthrough; containers on containerd, including app containers created from templates with dedicated configuration UIs; an image library; in-browser VNC and shell consoles; host monitoring and hardware inventory; host management (SMB mounts, removable drives, VLAN bridges, power, OS updates); LAN discovery of peer Wisp instances; an MCP endpoint for coding agents; self-update from GitHub Releases. The authority on what exists and how it behaves is [`docs/specs/`](specs/) — one contract doc per area.
-
-## Out of Scope
-
-The following are deliberately not supported:
-
-- **Multi-host management** — no clustering or orchestration; LAN discovery only links to peer instances, each managing its own host.
-- **Live migration.**
-- **Network-backed VM disk storage** (NFS, iSCSI) — VM disks live on local storage. SMB/CIFS mounts exist for backups, container mounts, and file shares; they are not VM disk backends (settled 2026-08-11).
-- **PCI passthrough** (GPU, etc.) — USB passthrough only.
-- **Multi-user accounts and role-based access control** — Wisp is single-user: one operator identity, one password; OIDC SSO is an optional login method for that same identity, not a user system. No LDAP (settled 2026-08-11).
-- **A native or mobile-first app** — the web UI is responsive down to phones (see [`docs/specs/UI.md`](specs/UI.md) § Responsive behavior) but desktop-first: consoles, create flows, and drag-to-organize stay desktop-oriented (settled 2026-08-11).
-- **Docker-based deployment** — Wisp is the platform such pipelines deploy onto; it runs bare-metal under systemd.
+- **Minimal, uncluttered UI.** Every screen earns its elements.
+- **It installs and updates itself.** Installing, updating and running Wisp takes no
+  manual server surgery: setup scripts, self-update from releases, one service. A fix
+  lands in the app or in its install pipeline.
+- **The server runs complete on its own.** The browser is a window onto it: a refresh, a
+  second device or no client at all leaves the server's state and its running operations
+  as they are.
+- **Self-contained.** Every script, style and library is bundled or vendored and served
+  by Wisp, which works in full with no internet access after installation.
+- **A workload is a machine on the LAN.** Each VM, container and run has its own address
+  there, with no NAT and no port mapping between it and the network. A container and a
+  run also get a `.local` name; a VM's guest announces its own.
+- **One host.** Wisp manages the machine it is installed on. Another Wisp on the LAN is a
+  link to follow, and manages its own host.
+- **Local VM disks.** A VM's disks are on the host's own storage. Network shares hold
+  backups, container mounts and files.
+- **Consoles in the browser.** A VM's screen and a container's shell open in the page,
+  with no client software.
