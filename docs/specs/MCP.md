@@ -12,7 +12,7 @@ Wisp serves the Model Context Protocol at **`POST /mcp`**, so that a coding agen
 
 ## Authentication
 
-- `/mcp` takes **API tokens only** ([AUTH.md](AUTH.md)). Cookies are ignored, which leaves nothing for a cross-site request to use.
+- `/mcp` takes **API tokens only** ([AUTH.md](AUTH.md)). Cookies are ignored, which leaves nothing for a cross-site request to use. A 401 carries `WWW-Authenticate: Bearer realm="wisp"`.
 - **The scope is checked per tool**, not on the route: MCP is JSON-RPC over `POST`, so the HTTP method says nothing about a change. Each tool declares the scope it needs, `read` or `agent`; `tools/list` leaves out what the token may not call, and `tools/call` refuses it with `SCOPE_INSUFFICIENT`.
 - **A `read` token can never recover a secret, on either surface it reaches.** Tool output is masked. On the REST API a route is `read` only when its response carries no secret: one that could, such as a mount file's content or a run's output, is `agent` or above.
 
