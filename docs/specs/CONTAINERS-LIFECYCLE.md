@@ -1,79 +1,73 @@
 # Containers — lifecycle
 
-Create, start, stop, rename and delete; the restart policy, the per-container operation lock and what the backend does at its start. Part of [CONTAINERS.md](CONTAINERS.md), which holds what the parts share.
+Create to delete, the restart policy, the operation lock, and what the backend does for containers when it starts. The routes: [API-CONTAINERS.md](API-CONTAINERS.md).
 
-## Container Lifecycle
+## Create and start
 
-1. **Create**: the container is defined in containerd **stopped** — image pulled and unpacked, no network, no task. User configures mounts and settings, then **Start**. Create refuses with **409** `CONTAINER_EXISTS` when the name exists in containerd **or** `<containersPath>/<name>/` already exists (typically `files/` kept by a delete without "delete files") — it never adopts, overwrites, or removes a directory it didn't make (settled 2026-10-16). Any failure after the directory is claimed (pull, snapshot, containerd define, invalid mounts/devices) removes only that directory. To reuse kept files, move `files/<mount>` into another container's mount, or remove the directory to free the name.
-2. **Start** (stopped), in this order: a stopped task left in containerd is removed → the old rootfs snapshot is removed and `imageDigest`/`imagePulledAt` refreshed → mount sources are prepared (each Local backing file/dir is created empty when missing, same as **Init**; Storage sub-paths are created inside their root) → a fresh snapshot is prepared from the current library image → networking is set up (DHCP wait) and the lease persisted → mount sources are resolved again → the log run is allocated → the task is created and started → SRV/TXT services are registered. Any failure after network setup rolls back (task, netns/CNI, snapshot, services).
-   **The task runs the config read at the beginning of the start**, and every `container.json` write during the start merges only what the start owns into the *latest* file: the lease IP/MAC and the refreshed image digest. Once the task has started, `pendingRestart` is set (`since = now`) if a restart-relevant field was saved after the spec was built (an edit saved during the DHCP wait found no task, so nothing else marks it); otherwise a flag the task started after is dropped (settled 2026-11-12). Edits made during the wait are never reverted (settled 2026-10-16).
-3. **Stop**: SIGTERM → Wait 10s → SIGKILL if needed → Delete task
-4. **Kill**: SIGKILL → Wait 5s → Delete task
-5. **Restart**: Stop then Start
-6. **Delete**: Kill task → Tear down networking (only when its network namespace exists) → Remove snapshot → Remove containerd container → Delete files on disk. The delete **stops at the first step that fails**, naming it, and can be run again (settled 2026-11-22): every step passes over what is already gone, and `container.json` is removed **last**, so a container whose delete failed is still listed and can be deleted again. One exception: a network lease that cannot be released (the CNI DHCP daemon down) does not stop the delete. The rest runs and the job ends as failed with `CONTAINER_DELETE_INCOMPLETE`, saying the lease was not released. With `deleteFiles=false` ("keep files") everything in the container directory **except `files/`** is removed (a directory without `container.json` is not a container, so it leaves every list and autostart never retries it); a directory left with an empty or missing `files/` is removed too. The kept `<containersPath>/<name>/files/` blocks re-creating that name until it is moved or removed (see Create). Once the container is gone, its follow-ups (a VM delete's plus its `.local` name; settled 2026-11-20): the `.local` name is withdrawn, and its last backup attempt and section assignment are removed, with or without "keep files". Files written through an idmapped mount by an in-container UID other than the configured one may end up `nobody`-owned on disk — fix on the host (e.g. `sudo rm -rf <path>`) if delete fails with permission errors.
+- **A create leaves the container stopped**, with its image pulled and no network yet, so it can be set up before its first start.
+- **A name is taken when a container or a directory has it**, so files kept by a delete block it until they are moved or removed. A create never adopts, overwrites or removes a directory it did not make. One that fails removes what it made and nothing else.
+- **A start is complete or undone.** The network is set up before the task exists, so a container without a working network fails to start instead of running unreachable. A failure from there on removes the task, the network, the root filesystem and the mDNS services.
+- **The task runs the config as it was when the start began.** What the start itself records (the addresses, the image's digest) is merged into the file as it is by then, so an edit saved during the wait for DHCP is kept, and is flagged as needing a restart.
+- Starting a paused container resumes it.
 
-### Rename
+## Stop, kill and restart
 
-A container's name is its containerd container ID, the directory key under `containersPath`, the netns name, the published `<name>.local` mDNS host, and the URL/SSE channel key. containerd has no Rename API, so a rename deletes the containerd container, creates it under the new name and renames the directory, with the rootfs snapshot dropped along the way: the rootfs is [ephemeral](CONTAINERS.md#ephemeral-rootfs), and the next start prepares it under the new key.
+- A stop sends SIGTERM, then SIGKILL after 10 s. A kill sends SIGKILL at once. A restart is a stop and a start, and starts a container that is stopped.
+- **On a stopped container whose restart is scheduled, a stop and a kill cancel that restart.** With nothing scheduled they are refused.
+- **A kill during a stop makes the stop immediate**: it cuts the stop's wait short instead of being refused as busy, and the stop, still the only command acting on the task, ends as it would.
 
-**Surface:** rename rides on `PATCH /api/containers/:name`. When the request body's `name` differs from the URL segment, the rename runs first and then the rest of the patch is applied under the new name, and the route answers 204. The rename is a step of its own *(settled 2026-11-20)*: the rename, then its follow-ups (below), then the rest under the new name — a failure of the rest answers its error, while the rename and its follow-ups stand; clients follow the new name as *Client effects* below says. There is no separate rename endpoint.
+## Delete
 
-**Preconditions:**
+- **A delete stops at the first step that fails, and can be run again.** It passes over what is already gone and removes `container.json` last, so a container whose delete failed is still listed.
+- A DHCP lease that cannot be given back does not stop it: the rest is removed, and the job fails with `CONTAINER_DELETE_INCOMPLETE`.
+- **Keeping the files** leaves only `files/` in the directory, and nothing when that is empty. The container leaves every list.
+- Its `.local` name, its section and its last backup attempt go with it, files kept or not.
+- A file a container running as root wrote as another user than its mount's owner can be left with an owner the backend cannot delete. It is removed on the host.
 
-- Container must be **stopped** (no running/paused task). Returns **409** `CONTAINER_MUST_BE_STOPPED` otherwise. The rename does not auto-stop: the user stops the container first (an auto-stop would amount to a restart, too much of a side effect for editing a name).
-- New name must pass the [name rules](CONTAINERS.md#name-validation) (1–63 chars, no `..` / path separators).
-- New name must not already exist as a containerd container or as a directory under `containersPath`. Returns **409** `CONTAINER_EXISTS` otherwise.
+## Rename
 
-**What it keeps and leaves:** `uuid` is unchanged, and the run-log files travel with the directory. The directory and `container.json` are only touched after containerd has accepted the new id; a failure before that, or of the directory rename, puts the old containerd record back. What was left under the old name is cleaned up, best-effort: its SRV/TXT services, and a netns left by the last stop — CNI `DEL`, which releases the DHCP lease held under the old container id, then the netns delete.
+containerd has no rename, so a rename makes the container again under the new name and moves its directory.
 
-**Then the follow-ups** (a VM rename's plus its `.local` name; settled 2026-11-20), under the lock, best-effort — logged when one fails, never failing the rename:
+- The container must be stopped. Wisp does not stop it: that would be a restart nobody asked for.
+- containerd takes the new name before the directory moves, and a failure up to there puts the old container back.
+- **The identity stays.** `uuid`, the run logs, the section, the last backup attempt and the data are the same; the `.local` name becomes the new one's. The old name's URLs and streams stop answering, and a client finds the container again by its `uuid`.
+- A rename sent with other changes comes first. When the others fail, the rename stands.
 
-- The section assignment moves from `container:<old>` to `container:<new>` in `settings.assignments`, so a workload in a custom section keeps that section after rename (a stale assignment the new name kept is dropped). The move reaches clients on the `sections` topic.
-- The last backup attempt ([BACKUPS.md → Backup attempt status](BACKUPS.md#backup-attempt-status)) moves to the new name.
-- The old `.local` name is withdrawn and the new one published (a renamed container is stopped, so its next start publishes it).
+## Restart policy
 
-**Client effects (breaking):** the URL `/api/containers/:name/...` and any open SSE / WS channels (stats, logs, container console) under the old name stop responding immediately. The PATCH answers 204 ([API.md](API.md), Command responses). The tab that renamed goes to the new name from its own request; every other tab follows the container's `uuid` to its new name in the `containers` list. The client re-selects under the new name (which restarts the stats SSE) and `replace`-navigates to `/container/<newName>/<tab>`; the moved section assignment arrives on the `sections` topic.
+What happens when the container's main process ends by itself, for whatever reason:
 
-### Restart policy
+| Policy | Exit 0 | Another exit |
+|--------|--------|--------------|
+| `never` | stays stopped | stays stopped |
+| `on-failure` | stays stopped | restarted |
+| `unless-stopped` (the default), `always` | restarted | restarted |
 
-`restartPolicy` decides what happens when a container's **main process exits on its own** — a crash, an OOM kill, a clean exit, a `kill` from inside or from the host (settled 2026-10-16):
+- **A container stopped through Wisp stays stopped**, whatever its policy. The exit is matched to the stop by process id, so an old task's late exit is not taken for a crash of the new one.
+- **`always` is the same as `unless-stopped`.** They differ in Docker only at its start, and in Wisp only `autostart` starts a container at boot, one stopped by hand included. Both names are there because people bring them from Docker.
+- The wait before a restart is 1 s and doubles up to 5 min. A run of a minute or more sets it back to 1 s.
+- While it waits, the container reads as stopped with `scheduledRestart: { attempt, at }`: which restart of the crash loop it is, from 1, and the time it is due, in milliseconds since the epoch. To end a crash loop, stop it or set the policy to `never`.
+- The restart is a normal start. One that finds the container busy, or that fails, is tried again after the next wait. A stop, a kill, a start, a delete, a rename or a restore cancels it.
+- An exit while Wisp is down, or while its connection to containerd is, is not acted on afterwards.
+- containerd's own restart plugin is not used: it brings a container back without its network, its log or a fresh root filesystem.
 
-| Policy | Exit status 0 | Exit status ≠ 0 | Stopped through Wisp |
-|--------|---------------|-----------------|----------------------|
-| `never` | stays stopped | stays stopped | stays stopped |
-| `on-failure` | stays stopped | restarted | stays stopped |
-| `unless-stopped` (default) | restarted | restarted | stays stopped |
-| `always` | restarted | restarted | stays stopped |
+## Per-container operation lock
 
-- **`always` = `unless-stopped`.** Docker's difference — on daemon restart `always` revives containers the user had stopped — is a boot-time behavior, and boot in Wisp belongs to `autostart` alone: every `autostart: true` container that isn't running is started on host boot and on every `wisp` restart, whatever its policy and whether or not it was stopped by hand. The restart policy never starts anything at boot; there is one boot mechanism, not two. Both values stay offered *(settled 2026-10-16)*: the names are Docker's, and people bring them along.
-- **"Stopped through Wisp"** is every exit Wisp itself causes: Stop, Kill, Restart (UI, REST, MCP) and Delete. Those paths note the stop before signalling the task, and the matching `/tasks/exit` is skipped. Matching is by **pid**, so the exit event of the old task arriving after the next start can't be mistaken for a crash of the new one. Rename and in-place restore (which need a stopped container) and a Stop/Kill on a container that is already stopped cancel a pending restart the same way.
-- **Trigger:** containerd's `/tasks/exit` event. Exits of exec'd processes (console sessions) are ignored. Exits that happen while `wisp` is down or the events stream is reconnecting are not replayed (no polling fallback); the container stays stopped until started by hand or by autostart on the next `wisp` start.
-- **Backoff:** 1 s, doubling, capped at 5 min, per container; one pending restart at a time. A run that stayed up for 60 s resets the next delay to 1 s (judged at the exit — a deferred or failed attempt keeps escalating). Every decision is logged.
-- **When the timer fires** it takes the container's [operation lock](#per-container-operation-lock) for the whole attempt. When another operation holds it — a backup, an app-config save, a restore — the attempt is deferred to the next backoff step (logged, never surfaced as an error); Stop, Kill, Start, Delete, Rename and in-place restore cancel the pending restart before they act, so a deferral never revives a container one of them just stopped. With the lock held the state is re-read: a container that was deleted (no `container.json`, including delete-keep-files), switched to `never`, or already started by someone else is left alone. The start is the regular start (fresh rootfs, network, new log run — the crashed run is finalized with its exit code); a failed start is logged and retried on the next backoff step. A user Start during the backoff supersedes the pending restart.
-- **A scheduled restart is visible** *(settled 2026-10-16)*: while the backoff runs the container is stopped, but list and detail responses carry `scheduledRestart: { attempt, at }` (every schedule / cancel / fire refreshes the list, so the `containers` topic follows). The UI shows a `Restarting in N s` badge and keeps **Stop** enabled.
-- **To stop a crash loop:** Stop the container or set the policy to `never`. Stop (or Kill) on a stopped container with a scheduled restart cancels it: the stop job's result carries `restartCancelled: true`, and Kill answers 204 ([API-CONTAINERS.md](API-CONTAINERS.md)); with nothing scheduled it stays **409** `CONTAINER_NOT_RUNNING`.
-- **Not containerd's restart monitor plugin** (`containerd.io/restart.*` labels, used by nerdctl): it restarts the task with containerd's own primitives — no Wisp network setup, no per-run log file, no fresh rootfs — so a container it revived would come up unreachable.
-- The policy is containerManager's, as autostart and the lifecycle calls that mark intent are; it is not Wisp glue.
+One operation at a time changes a container. A second is refused with `CONTAINER_BUSY`, naming the one that runs; it does not wait. The one exception is a kill [during a stop](#stop-kill-and-restart).
 
-### Per-container operation lock
+- **Every command that changes a container's state, record or files takes it**, for the call or for the whole job. A job that creates a container holds the new name's lock, and a rename holds both names'.
+- **It is taken in one place per kind of command**: a job's by the job starter, an instant command's by its function in `lib/containerOperations.js`. The routes, the MCP tools and the backup scheduler call those functions, and no route takes a lock.
+- An upload into a mount holds it from its first byte: a zip until its extract ends, a file until it is in place.
+- **The manager's own work takes it too**, through a function it is given when it is configured, since it cannot import the glue. A policy restart waits its turn again, autostart passes the container over, and the address check looks again a minute later. For that moment a user's command is the one refused.
+- What follows a rename, a delete or a Local DNS change outside the record (the section, the last backup attempt, the `.local` name) is in `lib/workloadFollowUps.js`. It is best-effort: a failure there is logged and does not fail the command.
 
-*(settled 2026-10-16)* Operations on one container are mutually exclusive: each takes an in-memory per-container lock (Wisp glue — the container counterpart of the [per-VM lock](BACKUPS.md#per-vm-operation-lock)) and a second one is refused with **409** `CONTAINER_BUSY` instead of queueing. The message names the running operation (`Container "x" is busy (backup in progress)`), so the UI's action error says what to wait for.
+## When the backend starts
 
-- **Who takes it** *(settled 2026-11-20: one rule for VMs and containers)*: every command that changes a container's state, config or files, for the call or for the whole job. The lock is taken in one place per kind of command: by the job starter for a job, by the instant command's own function for the call — the routes, the MCP tools and the scheduler call those functions, and no route takes a lock itself (`npm run check-fences` fails one that imports it).
-  - **Jobs**, through the job starter, which takes the lock before the job's checks run and answers `CONTAINER_BUSY` at once when it is held ([API.md → Background jobs](API.md#background-jobs)): Start, Stop, Restart, Delete (REST and MCP); backups — manual and scheduled; in-place restore, safety backup included; mount delete; mount data delete; the zip upload and its extract, one hold from the upload's first byte to the end of the extract (settled 2026-11-20: the upload is received in the job's check, under the lock, before the job exists); the MCP `deploy_container` (create, config and start) and `update_container_image` (pull, config and restart). A job that creates a container holds the lock of the name it creates: create (`POST /api/containers`), restore as new and `deploy_container` hold the new name's lock for the whole job.
-  - **Instant commands**, for the call: Kill; every `PATCH /api/containers/:name` (rename, config / env / mount / device edits, `appConfig` saves — a rename also holds the target name); eject (`POST /api/containers/:name/eject`); the row-scoped mount add / edit and service routes; the MCP `update_app_config` tool; and the mount content commands for as long as they write into the container's directory — the file upload from its first byte to the end of the write into the mount's file, the content `PUT` and init.
-  - **A kill during a stop** is that stop made immediate: while a stop job waits out its grace period (it holds the lock for the whole job), Kill does not meet the lock — it cuts the stop's grace period, and the stop job, still the one command acting on the task, kills it at once and ends as it would. So a kill stays possible during a stop, as a VM's force stop does during a guest shutdown; a kill during any other job answers `CONTAINER_BUSY`.
-  - A job's lock is released before its `done`, so an action taken on completion never meets a stale 409.
-- **Manager-side takers:** the restart policy and the backend-start autostart pass live in containerManager, which can't import glue (CODING-RULES §7). They take the same lock through an acquirer the glue hands the manager when it is configured. A busy container defers the policy restart to the next backoff step (see [Restart policy](#restart-policy)) and is skipped by autostart (logged). The `/tasks/exit` handler takes it to finalize the run of a task that exited on its own (a busy container is left to its holder), and the network probe takes it too, for its read and write of `container.json` when a container's addresses changed *(settled 2026-11-12)*, as every other writer of that file runs under the lock. A busy container is retried on the next probe; a user action in that window gets the 409 (`network address update in progress`).
-- **Frontend:** while any running job has the container as its `subject` (`GET /api/jobs`) — a backup, an in-place restore, a start, a delete, … — Start, Stop, Kill, Restart, Backup and Delete are disabled in the page's header, the job's title the reason — Kill excepted while the job is a stop, which a kill cuts short (above); anything that still races (an instant edit, another client) surfaces the 409 as the action error. Busy is read from the subject, never from a job's title (settled 2026-11-20).
+In this order, before the port opens:
 
-### Backend process startup (host boot / `wisp` restart)
+1. The configured host mounts are mounted, since a container's mounts may be on them.
+2. A paused container is resumed: its backup was cut short.
+3. Each container with `autostart` that is not running is started. A failure is logged and does not stop the others.
+4. The `.local` names of the running containers are published.
 
-When the Wisp backend process starts, after the libvirt and containerd connection attempts and the mDNS connect, in this order:
-
-1. **Configured mounts** — the startup reconciliation ([STORAGE.md](STORAGE.md)) runs to completion, so Host Mgmt SMB shares and adopted drives are mounted before any autostart container starts (its bind mounts may live on them).
-2. **Stale-pause recovery** — any container whose task is still `paused` is resumed. Wisp has no user-facing pause; tasks are only paused around backup archives, so a paused task at boot means a backup was interrupted by a crash. Runs before autostart so that pass sees accurate states.
-3. **Container autostart** — each container with `autostart: true` that is not already `running` is started while holding its [operation lock](#per-container-operation-lock) (a busy container is skipped and logged). Failures are logged per container and do not block other containers.
-4. **mDNS** — for each running container (including any just started), if `localDns` is true and `network.ip` is set, the `.local` address is registered.
-
-The HTTP server listens **after** these steps.
+A container keeps running while Wisp restarts.

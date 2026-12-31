@@ -1,6 +1,6 @@
 # Containers — configuration
 
-What a container's record holds and what follows from changing it. The fields, their types and their limits are the schema's (`routes/containers.js`) and the manager's validators; this file holds what they do not show.
+What a container's record holds and what follows from changing it. The fields and their types are the schema's (`routes/containers.js`); this file holds what a value must be beyond its type, and what the schema does not show.
 
 ## The record
 
@@ -8,7 +8,8 @@ What a container's record holds and what follows from changing it. The fields, t
 - Every reader goes through the manager's one read, which tells a missing file, an unreadable one and a malformed one apart. Every write is atomic and uses the temp-file suffix the boot cleanup sweeps. Code outside containerManager changes the file through the manager's exports.
 - `uuid` is the container's identity: made at create and at a restore as new, kept by a rename and a restore in place. Clients follow a rename by it.
 - The server owns `uuid`, `createdAt`, `imageDigest`, `imagePulledAt`, `pendingRestart`, `network.ip` and `network.ip6`. `updateAvailable` and `scheduledRestart` are worked out at each read and live only in responses.
-- A memory limit is a limit on RAM: a container uses no swap, with a limit or without one.
+- `cpuLimit` is in cores: `1.5` is one and a half. A memory limit is a limit on RAM: a container uses no swap, with a limit or without one.
+- **`command` replaces the image's entrypoint and cmd together**, unlike Docker's, which keeps the entrypoint. `null` or an empty list runs the image's own.
 - `command` is the process argv, stored as sent. The UI edits it as one shell-quoted line, and formatting then parsing returns every argv unchanged, so a command set through the API survives a UI edit. Only the quoting is a shell's: the argv runs as it is.
 
 ## Runs and logs
@@ -16,20 +17,23 @@ What a container's record holds and what follows from changing it. The fields, t
 - Each task start is a run: one log file and one sidecar with its times, exit code and image digest. The newest runs are kept and older ones go when a new run is allocated.
 - The current run is the one whose sidecar has no end time. It is read from disk each time, so a container mid-run looks the same after a backend restart.
 - Whoever ends a task writes the end time and the exit code together. A task that exits by itself is finalized on its exit event, under the container's operation lock, and only while it is still the container's newest task.
-- The log stream delivers every line of a run once, in order: the history, then the tail from the byte where the history ended. A line reaches the client when it is complete.
+- The log stream delivers every line of a run once, in order: the history, then the tail from the byte where the history ended. A line reaches the client when it is complete, once it has grown past 64 KiB, or, for a last line without a newline, when the run ends. Blank lines are left out.
 
 ## Network
 
-- A container is a port on a host bridge with a DHCP address on the LAN.
-- The MAC is assigned at create, stored, and given to the CNI plugin at every start: it is the DHCP client's identity, so the lease stays with the container across stops and starts.
+How a container gets its address is in [CONTAINERS-NETWORK.md](CONTAINERS-NETWORK.md#networking).
+
+- The MAC is assigned at create, stored, and given to the CNI plugin at every start. One that is set is six pairs of hex digits with colons between them, stored in lowercase.
 - The MAC and the bridge change while the container is stopped. The addresses are written by the backend from what the network gave.
 
 ## Mounts
 
 - A mount is Local (its data under `files/<name>`), Storage (a sub-path of a host mount in `settings.mounts`, [STORAGE.md](STORAGE.md)) or tmpfs (memory only, gone at each stop). Names and container paths are unique within a container.
-- **The manager keeps mount data.** When a Local mount leaves the list, or turns into a Storage one under the same name, the manager keeps `files/<name>` and reports it; the caller deletes it. The generic `PATCH` route deletes it, so for an API caller dropping a Local mount deletes its data, as the row delete does. App flows decide per mount ([CUSTOM-APPS.md](CUSTOM-APPS.md)). `mountRenames` moves the data with the name.
+- **What an entry may hold** (`containerManagerMounts.js`): `name` is one path segment without a leading dot or a `..`, and `containerPath` is absolute. `sourceId`, with a relative `subPath`, is for a directory only, and `secret` for a file only. A tmpfs has a `sizeMiB` up to 2048, 64 by default, and is refused with a `sourceId`, a `subPath`, `readonly`, `secret` or an owner set.
+- **A Local mount's data goes with it.** Removing the mount's row, dropping it from a `PATCH`'s list, or turning it into a Storage mount deletes `files/<name>`. A rename (the row's, or `mountRenames`) moves the data with the name.
+- A save of the whole list in the manager (`updateContainerConfig`) deletes nothing: it reports what was dropped, and its caller deletes it, because an app's save can still be rolled back ([CUSTOM-APPS.md](CUSTOM-APPS.md#live-reload)).
 - Storage data stays where it is through every removal, the container's delete included: it is the user's, outside the container directory.
-- A save creates the backing file or folder of each new mount, so a new row is usable at once.
+- A save creates the backing file or folder of each new Local mount, so a new row is usable at once. A Storage mount's sub-path is made at the start.
 - **A start binds what it resolved.** Bind sources are checked early in a start, then resolved again immediately before the task is created, each against its root, and the OCI spec carries the resolved path. A Storage source must be mounted at both moments. A missing sub-path is created component by component from the resolved root.
 - A zip upload lists and checks every path of the archive before it extracts anything.
 
@@ -42,13 +46,15 @@ What a container's record holds and what follows from changing it. The fields, t
 
 ## Devices
 
+- An entry is `{ type: "gpu", device }`, its `device` a render node, `/dev/dri/renderD<N>`, and a container has at most one. Intel and AMD GPUs work; an NVIDIA one does not, since it needs a toolkit of its own.
 - A device entry gives the container the host's existing device node; the host's driver keeps the device, and several containers and the host share it.
-- The container gets the node, the device-cgroup rule that allows it, and the host's `render` group, whose id is read at every start.
+- The container gets the node, the device-cgroup rule that allows it, and the host's `render` group (`video` on a host without one), whose id is read at every start.
 - A start validates the entry again, because `container.json` can arrive from a backup, and fails when the device is absent. The entry stays, so a lost GPU shows as a failed start.
 
 ## mDNS services
 
-- Services belong to a container with Local DNS on and change through their row routes, live on a running container.
+- A service's `type` is `_<name>._tcp` or `_<name>._udp`, the name in lowercase letters, digits and hyphens (`lib/mdns/serviceTypes.js`). A TXT key has no `=`.
+- Services change through their row routes, live on a running container. Adding and editing one needs Local DNS on; removing one does not.
 - They are published under `<name>.local` once the task has started and its address is known, from the record as it is then. They are withdrawn before the address is freed, and at a task's own exit while that task is still the newest.
 - Publication is best-effort: without avahi the registrations are held and made when it appears.
 
@@ -63,9 +69,9 @@ What a container's record holds and what follows from changing it. The fields, t
 ## Changes that need a restart
 
 - A save writes `container.json` and leaves the running task as it is.
-- What a task takes at its creation (image, command, limits, env, mounts, devices, network, root) reaches it at its next start. A field of that kind added to the record joins `RESTART_FIELDS`.
+- What a task takes at its creation (image, command, limits, env, mounts, devices, network, root) reaches it at its next start. A field of that kind added to the record is added to `restartSignature`.
 - **One rule decides.** Those fields are compared before and after the write, normalized, without a mount's `secret` and the server's addresses; the flag is set when they differ and the container is on. The config save, the mount rows and the start's settle all use it, so re-sending a current value flags nothing.
-- The flag is `pendingRestart: { since }`. It is in force while the task's init process started before `since`. A read reports a flag in force and leaves the file as it is.
+- The flag is `pendingRestart: { since }`. It is in force until a task starts after `since`, so a container stopped with a change waiting keeps it. A read reports a flag in force and leaves the file as it is.
 - Every task start, whoever asks for it, passes through one place that drops a flag the new task postdates and sets a fresh one when a field was saved while the task was starting.
-- An app's save adds its own reasons, about reloading the running app. A container that needs a restart is saved without a reload: the running task lacks what the new files were written for.
+- An app's save adds its own reasons, about reloading the running app ([CUSTOM-APPS.md](CUSTOM-APPS.md#live-reload)).
 - `setContainerPendingRestart` is the manager's setter for code that changes a container some other way: `containerApps` and the state migrations.
