@@ -86,8 +86,7 @@ the stream to the client subscribes like any other consumer.
 
 - **A state event** says that a list or a state is different. A consumer subscribes, then
   reads the state itself, so that it misses nothing. Only a container's network event
-  replays what it last said to a new subscriber; its addresses are in the container's
-  record before it fires.
+  replays what it last said to a new subscriber.
 - **A change cue** says that a record was written: read it again. It fires at every write,
   can come twice for one change, and never replays. A change made outside Wisp to a VM's
   definition sends none.

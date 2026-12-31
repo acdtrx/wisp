@@ -258,7 +258,7 @@ before the port opens.
 | Code | Status | Where it ends |
 |------|--------|---------------|
 | `ABORT_ERR` | — | An OS update step stopped by its caller |
-| `AVAHI_TIMEOUT` | — | An avahi call past its bound; logged and retried by the reconcilers |
+| `AVAHI_TIMEOUT` | — | An avahi call past its bound; logged |
 | `OIDC_CALLBACK_INVALID` | — | The OIDC callback, which redirects to `/login?sso=error` and logs it |
 | `OIDC_DISCOVERY_FAILED` | — | The same |
 | `OIDC_JWKS_FAILED` | — | The same |

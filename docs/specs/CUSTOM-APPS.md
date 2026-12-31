@@ -30,21 +30,8 @@ on. A file the app declared secret is marked secret in the record, so it stays u
 
 ## Backend app module interface
 
-An app is an entry in `appRegistry.js` (its name, default image, module, and
-`requiresRoot` and `defaultServices` where it needs them) and a module:
-
-| The module gives | |
-|---|---|
-| `getDefaultAppConfig({ containerName })` | The config of a container created without one |
-| `validateAppConfig(appConfig, stored)` | The config to store, or `INVALID_APP_CONFIG`; `stored` is `null` at a create |
-| `generateDerivedConfig(appConfig, { certificate })` | `{ env, mounts, mountContents, devices?, appConfig? }` |
-| `getReloadCommand()` | The argv that makes the running app read its files again, or `null` |
-| `maskSecrets(appConfig)` | Optional: the config as answers show it |
-| `getSecretMountNames(appConfig)` | Optional: the file mounts that hold a secret |
-| `getMountRenames(appConfig, stored)` | Optional: `{ "<old mount>": "<new mount>" }` |
-| `requiresRestartForChange(stored, appConfig)` | Optional: whether a reload is not enough |
-| `getPublishedLinks(appConfig, { certificate })` | Optional: [below](#getpublishedlinks) |
-| `derivesDevices`, `usesHostCertificate`, `agentWritableAppConfigFields` | Optional flags |
+An app is an entry in `backend/src/lib/containerApps/appRegistry.js` and a module. That
+file's header lists what an entry and a module provide, and what each returns.
 
 What they have to keep:
 
