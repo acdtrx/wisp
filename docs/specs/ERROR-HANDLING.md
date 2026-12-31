@@ -248,7 +248,7 @@ Thrown, but never sent to a client: each is caught where it is thrown, or stops 
 | `SMART_INVALID_JSON` | — | The same |
 | `SMART_READ_FAILED` | — | The same: the helper failed, and its error line says why (smartctl not installed, no answer, past its limit) |
 | `RUNTIME_ENV_INVALID` | — | The start: `config/runtime.env` fails its strict read |
-| `CONFIG_PATH_NOT_ALLOWED` | — | The start: an installed Wisp is given `WISP_CONFIG_PATH`, which is for development and tests ([CONFIGURATION.md → Password Storage](CONFIGURATION.md#password-storage)) |
+| `CONFIG_PATH_NOT_ALLOWED` | — | The start: an installed Wisp is given `WISP_CONFIG_PATH`, which is for development and tests ([CONFIGURATION.md → Optional `config/runtime.env`](CONFIGURATION.md#optional-configruntimeenv)) |
 | `DEFAULT_BRIDGE_INVALID` | — | The start: `WISP_DEFAULT_BRIDGE` names no host bridge |
 | `MIGRATION_SETUP` | — | The start: a state migration file is malformed |
 | `MIGRATION_FAILED` | — | The start: a state migration failed |

@@ -1,174 +1,47 @@
-# Host Monitoring
+# Host monitoring
 
-Wisp provides real-time monitoring of host system resources and per-VM statistics, streamed to the frontend via Server-Sent Events (SSE).
-
-## Data update policy
-
-**All data that updates over time in the app is pushed from the server via SSE** — no repeated GET requests (polling) for live metrics. Host stats (CPU, memory, disk I/O, net I/O, per-core usage, temperature, power, load average, pending updates), VM list, and per-VM stats each have a dedicated SSE stream. One-time or on-demand GET is used only for static or user-triggered data (e.g. `GET /api/host/hardware`, `GET /api/host` for the Software section, settings).
+What the host's figures mean, what its hardware page holds, and how OS updates work. The payload of the live figures and when each is `null`: [API.md](API.md#stats-topic-payload). The hardware's fields are the schema's (`backend/src/routes/host.js`).
 
 ## Host Stats
 
-### What is measured
+- They are read from `/proc` and `/sys`, by Wisp alone. Rates and percentages are between two reads: the stream's, 5 s apart, or a one-off request's own two.
+- **Memory in use** is the total less what is available, so caches do not count.
+- **CPU temperature** is the package sensor's, before a generic ACPI one.
+- **CPU power** is Intel's RAPL only. Its files are root's, so setup adds a udev rule that lets the deploy user read them at every boot.
+- **Network throughput is traffic over the wire**: the physical NICs only. Bridges, VLANs, bonds and guests' interfaces carry bytes a NIC has counted already, and traffic between guests on one bridge is not in it; a workload's own stats show that. A bond counts through its members.
+- **`thermalZones`** lists every readable sensor once: where the kernel shows one in two places, its thermal zone is kept. `pciAddress` is the device nearest the sensor, which is how the hardware page gives a device its temperature.
+- **Allocated vCPUs and memory** are those of running VMs.
+- `runningRuns` counts the runs Wisp follows, starting ones included ([RUNNERS.md](RUNNERS.md)).
+- `rebootRequired` and `rebootReasons` are the distribution's own mark, and the packages that set it.
+- A sensor that cannot be read is no value, logged once and not at every tick.
+- **Each tick asks libvirt one cheap question**, so a libvirtd that stopped is noticed while a tab is open, and libvirt's events are taken up again after it restarts. The VM list itself is read only when libvirt announces a change or after a failed call.
 
-Host metrics are read directly from the Linux `/proc` and `/sys` filesystems — no third-party monitoring library. Rates and percentages are deltas between two reads: the stream's, every 5 seconds; a one-off read's (`GET /api/host/stats`), its own two, about 250 ms apart. Temperature and power are `null` when unavailable (e.g. non-Linux, VM, or no sysfs support).
+## VM stats
 
-- **CPU usage %**, aggregate and per core, and the load average (1, 5, 15 min).
-- **Memory usage %** is (Total - Available) / Total; buffers, cached and swap are reported too.
-- **CPU temperature** is the primary CPU sensor: package/CPU sensors are preferred over generic ACPI.
-- **CPU power (watts)** is Intel RAPL only, best-effort: not available on AMD or in VMs. The RAPL file is often root-only, so setup grants the deploy user read access with a udev rule that sets group read at every boot (a direct `setfacl`/`chmod` on sysfs would not survive a reboot).
-- **Disk I/O** and **network I/O** in MB/s.
+A VM's figures: [API-VMS.md](API-VMS.md). What keeps their stream cheap:
 
-**Host network throughput** (settled 2026-10-16) is the host's traffic over the wire: bytes through its physical NICs — the interfaces with a sysfs `device` link (PCI/USB/virtio NICs, Wi-Fi). Virtual interfaces (bridges, bonds, VLANs, `vnet*`/tap, `veth*`, the `wisp-dns0` dummy, `lo`) are excluded: they carry bytes a physical NIC already counted. A bond's slaves are physical and counted; the bond itself is not. Traffic that never touches a wire (VM↔VM on one bridge, host↔guest) is not part of this number — per-VM and per-container stats show it.
+- A VM that is off costs no libvirt call.
+- A running one costs one call a tick, without the memory balloon's figures, which take a round trip to QEMU; so the stream carries no memory use.
 
-### VM allocation totals
+## Hardware
 
-In addition to host-level metrics, the stats include aggregate allocation across **running VMs only**:
+`GET /api/host/hardware`, read from files; RAM and SMART go through the helpers `wisp-dmidecode` and `wisp-smartctl` ([DEPLOYMENT.md](DEPLOYMENT.md), The helpers).
 
-| Field | Source |
-|-------|--------|
-| Allocated vCPUs | Sum of vCPU count from each active domain |
-| Allocated memory | Sum of memory allocation from each active domain |
-| Running VM count | Number of active domains |
-| Running container count | Number of containers in the running state (from containerd + on-disk configs, same as the workload list) |
-
-The VM list is read from libvirt when libvirt announces a change (start, stop, define, undefine) and on the next ask after a libvirt call failed, never on a healthy tick. Each stats tick asks libvirt **one cheap question** (its version), so that a libvirtd that stopped or restarted is noticed while a tab is open: a failed answer marks the list stale, and the same tick reads it and reports the error. The question also makes libvirt-dbus subscribe to libvirt's events again after a libvirtd restart (settled 2026-11-22). A figure whose list could not be read is `null`, never a guessed 0 (below).
-
-### SSE stream
-
-Host statistics are pushed on the `stats` topic of `GET /api/events` every 5 seconds. The payload: [API.md](API.md#stats-topic-payload). What its fields mean:
-
-- `runningContainers` is the number of containers reported as running (same source as the workload list). It is `null` when the container list could not be read, as `runningVMs`, `cpu.allocated` and `memory.allocatedGB` are when the VM list could not (settled 2026-11-22: a manager does its job or says it could not). The top bar shows "—" for a `null` figure.
-- `runningRuns` is the number of runs that are on, over every runner ([RUNNERS.md](RUNNERS.md)); `null` when it could not be read.
-- A per-tick sensor or counter read that fails is no value, and is logged once per path, not every tick.
-- `cpuTemp` and `cpuPowerWatts` may be `null`.
-- `cpuTempThresholds` contains thresholds for the selected primary CPU sensor as `{ maxC, critC }` (or `null` when unavailable).
-- `thermalZones` includes all readable thermal sensors (`type`, user-facing `label`, `tempC`, `maxC`, `critC`, `pciAddress`). It can be empty when sensors are unavailable. When both sysfs sources expose the same sensor type, the `thermal_zone` entry is kept and the `hwmon` duplicate is left out. For entries sourced from hwmon, `pciAddress` is derived from the resolved `device` symlink path by taking the **last** `dddd:dd:dd.d` segment (so NVMe and other devices nested under a PCI function still map to that function’s BDF); `null` if no PCI segment is found. Thermal zones from `/sys/class/thermal` use `pciAddress: null`.
-- `pendingUpdates` is the count of upgradable packages from a background hourly check (see OS Updates); 0 if check unavailable.
-- `rebootRequired` is `true` when the host needs a reboot to apply pending kernel/system updates. `rebootReasons` is a list of short tags: package names from `/var/run/reboot-required.pkgs`. Detected via `/var/run/reboot-required`.
-
-On macOS (development) the stream has the same shape from what the OS offers: disk and network rates are always 0, `cpuTemp` and `cpuPowerWatts` are `null`, `thermalZones` is empty.
-
-## Per-VM Stats
-
-A running VM's stats: vCPU usage % (CPU time against wall time), disk I/O (read/write MB/s, all block devices), network I/O (rx/tx MB/s, all NICs), uptime (from when the VM started running), the guest's hostname and primary IPv4 or IPv6 address when the guest agent is enabled and answers, and the state.
-
-The backend does not expose RAM used/allocated in the VM stats stream (memory stats would require balloon or guest agent and are not currently implemented).
-
-### SSE stream
-
-`GET /api/vms/:name/stats` returns an SSE stream that pushes every 5 seconds:
-
-- **Running VM:** Full stats object with all metrics
-- **Stopped VM:** Only state information, no resource metrics
-
-**Per-tick libvirt traffic is intentionally minimal.** A VM known not to be running costs no libvirt call. A running VM costs one stats call per tick, narrowed to the CPU, vCPU, interface and block groups — not the balloon group, which forces a qemu-monitor round-trip. The guest agent is asked at most once per 30 s per VM, and only for a VM that has one. A stats call that fails (libvirt gone, or the VM stopped as the tick ran) fails the tick: the stream sends its error frame and the page shows "Figures unavailable: …", never zeros (settled 2026-11-22).
-
-## Color Thresholds
-
-The UI displays stat values with color coding based on utilization level:
-
-| Threshold | Color | Meaning |
-|-----------|-------|---------|
-| < 60% | Green | Normal |
-| 60% – 85% | Amber | Warning |
-| > 85% | Red | Critical |
-
-These thresholds apply to CPU and memory utilization. Disk and network I/O are displayed without color coding (they are throughput values, not utilization percentages).
-
-## Host Info Endpoint
-
-`GET /api/host` provides static host information (not real-time stats):
-
-| Field | Description |
-|-------|-------------|
-| hostname | System hostname |
-| nodeVersion | Node.js version |
-| libvirtVersion | Libvirt version (from DBus) |
-| qemuVersion | QEMU version (from libvirt) |
-| wispVersion | Application version (from package.json) |
-| uptimeSeconds | Host uptime |
-| kernel | Kernel version |
-| canRunVms | Whether the host has `/dev/kvm`, without which no VM starts |
-| osRelease | Linux: `/etc/os-release`. macOS: from the system profiler when it succeeds; otherwise `null` |
-| primaryAddress | Primary network interface IP — first non-internal IPv4, skipping `lo` and the link-local `169.254.0.0/16` range (which includes Wisp's own mDNS DNS forwarder at `169.254.53.53`) |
-
-## Host Hardware Endpoint
-
-`GET /api/host/hardware` returns static or semi-static hardware details for the Host Overview tab. All file reads, except two privileged helpers: `wisp-dmidecode` for RAM and `wisp-smartctl` for disk SMART summaries ([DEPLOYMENT.md](DEPLOYMENT.md), The helpers). No `lspci` subprocess.
-
-| Data | Notes |
-|------|-------|
-| CPU model, cores, threads, MHz, cache, core types (`coreTypes.performance[]`, `coreTypes.efficiency[]`) | `coreTypes` is `null` on non-hybrid CPUs (or kernels that do not expose hybrid sysfs groups). When available, the Host Overview CPU section shows per-core usage split into **Performance cores** and **Efficiency cores**. |
-| Block devices (name, model, size, `rotational`, `pciAddress`, `smart`) | The SMART summary includes health, temperature, power-on hours, NVMe wear/spare fields, and ATA sector-health / SSD-life attributes where parseable. **Reading SMART never spins up a disk** (settled 2026-10-16): a drive in STANDBY/SLEEP is skipped and reported as `overall: "sleeping"` (UI: **Sleeping**) with no error. |
-| Filesystem usage per mount | From the mount table ([STORAGE.md → Mount table](STORAGE.md#mount-table)) + `statfs()`; one row per mount point (when mounts are stacked, the visible topmost one); omits `/proc`, `/sys`, `/dev`, `tmpfs`/`devtmpfs`/`squashfs`, `ip netns` bind mounts under `/run/netns` and `/var/run/netns`, and containerd's task mounts under `/run/containerd/` (a running container's root filesystem): none of these is host storage. **Network shares are left out too** (settled 2026-11-22), by `df -l`'s rule: a mount whose source contains `:` (NFS, sshfs) or starts with `//` (SMB). The list is local storage only, so the server never waits on a share that stopped answering — not in a worker thread or a child process either; a share's state is on the Mounts card, which reads the mount table and never the share. A read that fails leaves its row out and is logged once per path. Sizes follow `df`: `usedBytes` = (`blocks` − `bfree`) × `bsize`; `availBytes` = `bavail` × `bsize` — space an unprivileged writer can still use, excluding the filesystem's root reserve — so `usedBytes + availBytes` can be less than `totalBytes` |
-| Network adapters (name, MAC, speed, state) | |
-| RAM modules (type, size, speed, slot, form factor, manufacturer, voltage) | Empty only when DMI lists no modules (a VM, usually). A read that failed is `memory: null` with `memoryError`, the helper's error line, and Host Overview says "RAM modules could not be read: …" (settled 2026-11-22). A manufacturer a BIOS writes as a raw JEDEC ID in hex (e.g. `80CE000080CE`) is resolved to its name; unrecognised hex codes are passed through as-is. Slot values are sequential numbers (1, 2, 3, …) instead of the verbose dmidecode Locator strings |
-| PCI devices (address, class, vendor/device names, driver) | Vendor/device/class strings resolved from the system's `pci.ids` database; hex fallbacks if the file is missing |
-| System / board / BIOS (`system` object) | `null` for the whole object when DMI sysfs is unavailable |
-
-On Host Overview, a PCI device's temperature comes from the stats stream's `thermalZones`, matched by `pciAddress`; a drive's is its SMART temperature when there is one, else an NVMe drive's reading from `thermalZones`; the motherboard's from the first ACPI `acpitz` zone when present.
-
-On macOS (development) the same shape is filled from the system profiler, and from OS-only data when the profiler fails.
-
-## Host Discovery Endpoints
-
-| Endpoint | Returns |
-|----------|---------|
-| `GET /api/host/bridges` | Network bridge interface names |
-| `GET /api/host/firmware` | Available UEFI firmware file paths |
-| `GET /api/host/usb` | USB devices connected to the host (snapshot) |
-| `GET /api/host/usb/stream` | SSE — same device array as it changes (hotplug) |
-
-## Host Power Endpoints
-
-When `wisp-power` is available (`/usr/local/bin/wisp-power` and its sudoers rule, both installed by setup):
-
-| Endpoint | Action |
-|----------|--------|
-| `POST /api/host/power/shutdown` | Runs `wisp-power shutdown` (host shuts down) |
-| `POST /api/host/power/restart` | Runs `wisp-power reboot` (host reboots) |
-
-Returns 503 `POWER_UNAVAILABLE` if the script is not configured.
+- **`smart.overall`** is `healthy` or `failing`, the disk's own verdict; `warning`, when it gives none and an NVMe disk raises a critical warning; `sleeping`; or `unknown`, also for a disk whose SMART cannot be read, with the reason in `error`.
+- **Reading SMART never wakes a disk**: one that is spun down is `sleeping`.
+- **Filesystems are the host's own**: pseudo filesystems, network namespaces, containerd's mounts and network shares are left out. A share is left out because asking about one that stopped answering blocks for good; its state is on the Storage card. Sizes follow `df`, so used and available can be less than the total.
+- RAM modules: an empty list means the firmware lists none (a VM, usually). A failed read is `null` with the reason in `memoryError`. Slots are numbered in order.
+- Names of PCI devices come from the system's `pci.ids`, with the hex ids when it is missing.
+- A NIC's `state` is the kernel's `operstate` (`up`, `down`, `dormant` and so on), or `unknown`. One whose speed the kernel does not know has none.
 
 ## OS Updates
 
-When `/usr/local/bin/wisp-os-update` is installed:
+`wisp-os-update` runs apt; the routes are in [API-HOST.md](API-HOST.md).
 
-| Endpoint | Action |
-|----------|--------|
-| `POST /api/host/updates/check` | A job ([API.md → Job routes](API.md#job-routes)) whose result is `{ count }` of upgradable packages, and the one route that starts the check (settled 2026-11-20). Internally runs the `list` op. A shared job: a start while one runs, from any trigger (this route, the hourly check), joins it, so concurrent calls coalesce. Updates the cached count, package list, and `updatesLastChecked` timestamp. |
-| `GET /api/host/updates/packages` | Returns `{ packages: [{ name, from, to }], checkedAt }` from the in-memory cache (instant): what the last check (or upgrade) left, `checkedAt` its time, `{ packages: [], checkedAt: null }` before any. It starts no job. Used by the Software tab "View packages" details modal; its refresh runs the check (`POST /api/host/updates/check`) and reads the list again once that job is done. |
-| `POST /api/host/updates/upgrade` | A job that runs `wisp-os-update upgrade`, its output lines as progress, with result `{ ok: true }` on success; resets cached count and package list. |
-
-The `upgrade` action runs `apt-get dist-upgrade -y` (not plain `upgrade`) so kept-back packages that require installing or removing dependencies — kernel-meta ABI jumps, transitional packages — are applied too. The `check`/`list` actions simulate with `apt-get -s dist-upgrade` so the count and package list match exactly what the Upgrade button will do.
-
-**Non-interactive, local config kept (settled 2026-10-16).** The upgrade runs with no terminal, so nothing in the package-manager chain may prompt. The backend closes the helper's stdin, and the helper (not the caller: sudo's `env_reset` drops the environment) sets `DEBIAN_FRONTEND=noninteractive` and `NEEDRESTART_MODE=a` (Ubuntu's needrestart restarts affected services itself instead of asking). Automatic restarts are the user's explicit choice: an upgrade that touches a library or Node itself can restart `wisp.service` once dpkg has finished, so the upgrade job may end in an error (its stream lost) while the backend comes back on the new packages. Config files: a locally modified file is **kept** and the package's new version is left beside it — dpkg conffiles via `--force-confdef --force-confold` (new file as `.dpkg-dist`) and ucf-managed files such as `sshd_config` via `UCF_FORCE_CONFFOLD=1`. Unmodified config files take the new version. Not the maintainer's version (`--force-confnew`): an unattended button press must not silently replace a host's tuned config.
-
-**Timeouts (settled 2026-11-13, CODING-RULES §6).** On inactivity, no total bound, except where noted. `list`: the helper stops an index refresh after **60 s** without output, and bounds the simulated upgrade at a fixed **60 s**, so a step that hangs is killed rather than orphaned holding the lock; the backend stops the helper after **90 s** without its output, which each step's bound ends inside. `upgrade`: stopped after **15 min** without output from apt. A stopped run fails, saying it printed nothing for that long. The check (one shared run) and the upgrade run as server jobs; each upgrade output line is the job's progress.
-
-### Concurrency and lock contention
-
-apt/dpkg serialize their work via lock files, so only one package-manager op can succeed at a time:
-
-- **One check at a time.** A second concurrent check joins the one that runs. `upgrade` is exclusive — any concurrent op returns `409` with code `UPDATE_BUSY`.
-- **External lock detection.** When apt/dpkg is held by another process on the host (e.g. `unattended-upgrades`), `wisp-os-update` exits `75` (EX_TEMPFAIL). The backend translates that to code `UPDATE_BUSY` with HTTP `409`. The UI renders this as a soft "another package manager operation is running" status rather than a red error, prompting the user to retry.
-
-### Caching
-
-The count and the package list of the last check are kept in memory only: a backend restart loses them, and the next hourly check (about 30 s after the backend's start) fills them again. A successful `upgrade` empties them (its time becomes `checkedAt`).
-
-### Stats SSE fields
-
-| Field | Meaning |
-|-------|---------|
-| `pendingUpdates` | Cached upgradable-package count |
-| `updatesLastChecked` | ISO timestamp of the last successful list/check (or `null`) |
-| `updateOperationInProgress` | `true` while a `check`/`list`/`upgrade` subprocess is running — the UI uses this to disable buttons and avoid surprise BUSY errors |
-
-### Error codes
-
-`UPDATE_BUSY` (409) and `UPDATE_CHECK_UNAVAILABLE` (503: the helper is missing, failed, or went silent past its bound): [ERROR-HANDLING.md](ERROR-HANDLING.md#codes).
-
-`wisp-os-update` uses apt (Wisp hosts run Debian or Ubuntu).
-
-A **background hourly check** runs automatically (first check after 30s delay), armed only where the platform can check (not on the macOS dev stub). It starts the same shared `os-update-check` job as the route, through the job starter: it is in the tray and in `GET /api/jobs`. If a check is already running when the timer fires, the tick joins it; while an upgrade runs, the tick is refused (`UPDATE_BUSY`, logged) — the running op's result populates the same caches.
+- **A check** refreshes the index and simulates the upgrade, so the count and the list are what the upgrade will do. It runs 30 s after the start, then hourly, and by request; all of them are one shared job.
+- **An upgrade** is a full one (`dist-upgrade`): packages held back for a dependency, kernels among them, are applied.
+- **Nothing in it asks.** The helper sets the environment for that itself, since sudo drops the caller's. A configuration file changed on the host is kept, with the package's version beside it; an unchanged one is updated.
+- Services an upgrade touches are restarted by the distribution, `wisp.service` among them: the upgrade job can then end in an error while Wisp comes back on the new packages.
+- **One package operation at a time.** A check joins the one that runs, and is refused with `UPDATE_BUSY` during an upgrade. An upgrade is refused with it while either runs. Both fail with it while another process holds apt's lock: the helper exits 75 for it.
+- The count and the list are in memory only: they are gone after a restart until the first check, and an upgrade empties them. `pendingUpdates` is `0` when nothing is known too: `updatesLastChecked` is `null` then, which tells unknown from none.
+- The helper bounds each of its steps, and the backend's own bound sits above them, so a step that hangs is ended by the helper that holds the lock and is never orphaned. A bound added on either side keeps that order. The numbers are in `wisp-os-update` and `osUpdates.js`. An upgrade has no total bound: it is stopped after a quarter of an hour without output.
