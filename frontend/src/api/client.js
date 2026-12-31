@@ -6,7 +6,7 @@ import { ApiError, CLIENT_CODES, errorFromBody, errorText, isSessionLost } from 
 // it here and echo it as `X-CSRF-Token` on state-changing requests
 // (double-submit). On a lost session (AUTH_REQUIRED / AUTH_INVALID) we
 // redirect to /login. Multi-tab sync is done via a localStorage `wisp_logout`
-// flag the authStore writes on logout.
+// flag `broadcastLogout` writes.
 const CSRF_COOKIE = 'wisp_csrf';
 const CSRF_HEADER = 'X-CSRF-Token';
 const LOGOUT_SIGNAL_KEY = 'wisp_logout';

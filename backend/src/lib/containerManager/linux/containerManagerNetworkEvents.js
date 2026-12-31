@@ -6,8 +6,9 @@
  *
  * `ip` is the DHCP IPv4; `ip6` is the kernel-SLAAC global IPv6, null when the LAN
  * advertises no prefix. It fires only when one of the three differs from the last
- * snapshot, after the new address is written to container.json (a container
- * another operation holds gets that write at a later probe).
+ * snapshot. A new address is also written to container.json, at this probe or,
+ * for a container another operation holds, at a later one: the event does not
+ * wait for that write.
  *
  * A probe follows every container list change; the 60s timer is for the DHCP
  * renewals and SLAAC changes in the netns, which signal nobody.

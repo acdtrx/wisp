@@ -100,10 +100,13 @@ function syncInert() {
  * Hold a layer while `open`.
  * @param {boolean} open
  * @param {{ kind: 'modal'|'drawer'|'popover', ref: { current: HTMLElement|null },
- *           onEscape?: () => void, inertTargets?: () => Element[] }} opts
+ *           onEscape?: () => void, inertTargets?: () => Element[],
+ *           returnFocusTo?: { current: HTMLElement|null } }} opts
  *   kind: a modal and the drawer trap Tab; a modal makes the app root inert.
  *   onEscape: called when Escape reaches this layer on top (absent: Escape is
  *   swallowed, e.g. while a save runs).
+ *   returnFocusTo: where focus goes when the layer closes (absent: to what
+ *   had it when the layer opened).
  */
 export function useLayer(open, { kind, ref, onEscape, inertTargets, returnFocusTo }) {
   const escapeRef = useRef(onEscape);

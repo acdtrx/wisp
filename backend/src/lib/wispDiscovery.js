@@ -170,7 +170,7 @@ export function getDiscoveredPeers() {
 }
 
 /**
- * Notify on any peer-list change. No replay — the SSE route sends its own
- * initial snapshot (same contract as vmManager.subscribeVMListChange).
+ * Notify on any peer-list change. No replay: a subscriber reads the list itself
+ * (same contract as vmManager.subscribeVMListChange).
  */
 export const subscribeDiscoveredPeersChange = peersChange.subscribe;

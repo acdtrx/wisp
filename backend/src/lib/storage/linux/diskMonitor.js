@@ -118,7 +118,7 @@ function readMountsByDevice() {
 }
 
 /**
- * Return `{ partName, sysfsRel }` for a UUID, or null if unresolvable.
+ * Return `{ partName, sysfsBlock }` for a UUID, or null if unresolvable.
  * UUIDs whose /dev target isn't a block device in sysfs are skipped.
  */
 function resolveUuidTarget(uuid) {

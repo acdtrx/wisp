@@ -30,7 +30,7 @@ const INSTALL_DIR = resolve(__dirname, '../../..');
  * Staging directory for downloaded tarballs and extracted release trees. Lives
  * under /var/lib/wisp/ which is created and chowned to the deploy user by
  * scripts/linux/setup/dirs.sh — `/opt` (the typical install dir parent) is
- * root-owned, so we can't stage adjacent to the install dir without sudo.
+ * root-owned, so staging beside the install dir would need sudo.
  */
 const STAGING_ROOT = '/var/lib/wisp/updates';
 /** The updater takes a staged tree by this name only (backend/scripts/wisp-updater, STAGING_PREFIX). */
@@ -402,7 +402,7 @@ export async function removeStagedTrees(root) {
 
 /**
  * Download the latest release tarball + sha256, verify, extract to a staging
- * dir adjacent to the install dir. Returns the staging dir absolute path.
+ * dir under STAGING_ROOT. Returns the staging dir absolute path.
  *
  * Progress callback receives one of:
  *   { step: 'download', received, total }

@@ -34,7 +34,7 @@ const watchers = [];
 /** @type { Set<string> } */
 const watchedBusDirs = new Set();
 
-/** @type { Set<() => void> } */
+/** Fires with no argument when the set of USB devices changes. */
 const devicesChange = createEmitter('[host] USB change', hostLogger);
 
 let debounceTimer = null;

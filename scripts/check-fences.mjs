@@ -153,11 +153,6 @@ const LOCK_MODULES = [`${LIB}/vmOperationLock.js`, `${LIB}/containerOperationLoc
 const CARVED = ['host', 'networking', 'mdns', 'storage'];
 /** Rules 8 and 9: the one home of outbound HTTP. */
 const FETCH_HOME = `${LIB}/outbound/`;
-/**
- * Rule 8: inside that home, the two files that implement its two fetches —
- * the only ones that may call the global fetch, open a WebSocket client or
- * import an HTTP client.
- */
 /** Rule 11: a hand-written emitter's set of handlers. */
 const HANDLER_SET = /(?<![\w$])[\w$]*(?:handlers|listeners|subscribers)\s*[:=]\s*new\s+Set\s*\(/gi;
 const BASE_DIR = `${LIB}/base/`;
@@ -166,6 +161,11 @@ const PRIVILEGED_RUNNER = `${LIB}/base/privileged.js`;
 const SUDO_LITERAL = /(['"`])sudo\1/g;
 /** Rule 12: a console call. */
 const CONSOLE_CALL = /(?<![\w$./-])console\s*(?:\?\.|\.)/g;
+/**
+ * Rule 8: inside lib/outbound/, the two files that implement its two fetches —
+ * the only ones that may call the global fetch, open a WebSocket client or
+ * import an HTTP client.
+ */
 const FETCH_HELPERS = new Set([`${LIB}/outbound/ssrfSafeFetch.js`, `${LIB}/outbound/operatorEndpoint.js`]);
 const GLOBAL_FETCH = /(?<![\w$.])fetch\s*(?:\?\.\s*)?\(|(?<![\w$.])(?:globalThis|global)\s*(?:\?\.\s*|\.\s*)(?:fetch\b|\[\s*(['"`])fetch\1\s*\])|(?<![\w$.])(?:globalThis|global)\s*\[\s*(['"`])fetch\2\s*\]/g;
 const WEBSOCKET_CLIENT = /(?<![\w$.])new\s+(?:[\w$]+\s*(?:\?\.|\.)\s*)*WebSocket\s*\(/g;
