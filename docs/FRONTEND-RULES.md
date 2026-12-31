@@ -9,7 +9,7 @@ How UI code is written, and the project's design.
   theme.
 - Bundle JavaScript, CSS and fonts with the app, or use system defaults.
 - Put one component in each file, and a view's components, styles and tests in one
-  folder.
+  folder. A small component only that file uses may stay in it, unexported.
 - Make every interactive element reachable by keyboard, with an accessible name and
   visible focus.
 
