@@ -6,7 +6,8 @@ Entry point for any coding agent working on this project.
 it runs, the principles its design keeps); `docs/CODING-RULES.md`, how code is written;
 `docs/TECH-STACK.md`, what it is built with; `docs/ARCHITECTURE.md`, its parts and what
 flows between them; `docs/FRONTEND-RULES.md`, how UI code is written and the project's
-design; `docs/PRODUCTION.md`, what facing a network adds.
+design; `docs/PHONE-RULES.md`, what a phone adds; `docs/PRODUCTION.md`, what facing a
+network adds.
 
 Sections marked `[PROJECT]` are the project's own. The rest is shared with the template
 this structure comes from.

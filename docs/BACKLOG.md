@@ -258,3 +258,61 @@ test that depends on timing under load.
 **The import check misreads a name that begins with `import`.** `check-imports` takes
 such a name in an export list or a destructured dynamic import for an import it cannot
 read.
+
+## To verify
+
+Read from the code while the docs were checked against it, and reproduced by no one.
+
+**Restore in place acts on the manifest's name.** The lock, the checks and the safety
+backup use the name in the request, and the restore uses `name` from the backup's
+manifest, so an edited manifest could replace another container.
+
+**Emptying a mount is an `agent` route.** `POST …/mounts/:mountName/init` empties a
+mount's data for an `agent` token while `DELETE …/data` asks for `admin`, and `init` never
+checks `sourceId`, so on a Storage mount it acts on `files/<name>` on the host.
+
+**A bridge a runner uses can be deleted.** `networkBridgeUsage.js` counts VMs and
+containers and not runners.
+
+**A backup to an adopted drive that is not mounted is not refused up front.** Where the
+mount point is writable the backup could land on the host's own disk.
+
+**An MCP tool's example image names a private registry.** The description of
+`deploy_container` (`lib/mcp/tools/containerAgentTools.js`), which every MCP client reads,
+uses a real private host as its example.
+
+**A password with a space at an end is refused at sign-in.** `setPassword` trims and
+`verifyPassword` does not.
+
+**A restore in place can leave two containers with one MAC.** The archived record brings
+its MAC back, which another container may have taken since.
+
+**A Secure Boot VM reads back as plain `uefi`.** Create never writes `secure='yes'`.
+
+**Starting a paused VM fails inside the job.** It ends with `LIBVIRT_ERROR` where the
+request should answer 409.
+
+**An edited VM adapter without `source` gets no default bridge.**
+
+**A `windows-11` VM created without `disk` gets a VirtIO disk.** Its profile asks for
+SCSI.
+
+**The container network panel says the DHCP lease follows the MAC.** It follows the
+container's name (`ContainerNetworkGroup.jsx`).
+
+**An unknown app's page offers saves the server refuses.** The page shows the Environment
+group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metadata.app`.
+
+**A damaged VM backup manifest is called "made by an older Wisp".** `readBackupDomain`
+gives that message whenever `vmName` or `vmBasePath` is missing.
+
+**Light theme: the running colour on the sidebar is 4.40:1.** `status-running` on
+`surface-sidebar` is under the 4.5:1 that `FRONTEND-RULES.md` asks for, and the comment in
+`index.css` that calls muted text the floor is wrong with it.
+
+**Three VM values libvirt or QEMU may refuse.** `cpuMode: "qemu64"` is written in a form
+libvirt refuses, `machineType: "i440fx"` is not a QEMU machine name, and the cloud-init
+network section is written into user-data.
+
+**Three exports nothing reads.** `RESTART_FIELDS` in the container manager,
+`allowCustomImage` in the backend's app registry, and `answerQuery` in the DNS forwarder.

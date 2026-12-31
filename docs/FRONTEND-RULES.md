@@ -15,9 +15,9 @@ How UI code is written, and the project's design.
 
 ## Design `[PROJECT]`
 
-Wisp is made for a desktop browser first. Its pages also work on a phone, all but the
-consoles; what each screen shows, and how it changes at phone widths:
-[`specs/UI.md`](specs/UI.md).
+Wisp is used from a desktop browser and from a phone. The consoles are the one exception
+to [`PHONE-RULES.md`](PHONE-RULES.md): they are desktop only. What each screen shows, and
+how it changes at phone widths: [`specs/UI.md`](specs/UI.md).
 
 ### Look
 
