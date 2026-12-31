@@ -126,7 +126,7 @@ async function _mountSMB(share, mountPath, { username, password, ownerOnly } = {
 }
 
 /**
- * Test SMB connection by mounting to a temp path then unmounting. Uses wisp-mount smb check.
+ * Test SMB connection by mounting to a temp path then unmounting. Uses `wisp-mount smb-check`.
  * @param {string} share - e.g. //server/share
  * @param {{ username?: string, password?: string }} options
  */

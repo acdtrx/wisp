@@ -1,10 +1,8 @@
 /**
  * containerManager-internal path helpers + storage-mount resolver slot.
  *
- * Pushed in via `containerManager.configure({ containersPath, resolveMount })` during boot.
- * Replaces former imports of `lib/config.js` (containersPath) and `lib/settings.js`
- * (getRawMounts) so containerManager carries no Wisp policy dependencies
- * (precondition for eventual lib extraction).
+ * Both come in through `containerManager.configure({ containersPath, resolveMount })`,
+ * so containerManager imports none of Wisp's policy (docs/ARCHITECTURE.md, Boundaries).
  */
 import { join, resolve, sep } from 'node:path';
 import { access, mkdir } from 'node:fs/promises';

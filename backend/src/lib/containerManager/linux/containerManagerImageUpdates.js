@@ -1,6 +1,6 @@
 /**
  * OCI image update check, of every image or of one: pulls it again (containerd
- * skips the layers it has) and counts the containers that run an older one.
+ * skips the layers it has) and counts the containers of an image this check moved.
  * Nothing is stored on them: `updateAvailable` is worked out at each read, from
  * the library digests in the image-meta sidecar. Every check ends by refreshing
  * the sidecar and the container list cache, so every caller shows its result.

@@ -82,7 +82,7 @@ export async function ensureMounts(log) {
 }
 
 /**
- * Every 5 minutes, try again the configured SMB shares that are not mounted:
+ * Every 5 minutes, try again the auto-mount SMB shares that are not mounted:
  * `ensureMounts` tries once, at the start, when the server or the network may
  * not be up. Disks are left to their insertion (`installMountHotplugHandlers`).
  * Returns a stop function for shutdown.

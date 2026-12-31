@@ -84,7 +84,7 @@ fi
 TODAY="$(date +%Y-%m-%d)"
 
 # changelog_retitle check|write: the topmost "## YYYY-MM-DD" heading, which must
-# carry no release suffix yet, becomes "## YYYY-MM-DD (vX.Y.Z)". `check` only
+# carry no release suffix yet, becomes "## <today> (vX.Y.Z)". `check` only
 # parses it and fails as `write` would; `write` changes the file.
 changelog_retitle() {
   node -e '
@@ -166,7 +166,7 @@ done
 echo ""
 
 # Retitle the topmost CHANGELOG heading: "## YYYY-MM-DD" becomes
-# "## YYYY-MM-DD (vX.Y.Z)". A prerelease skips this, so the stable release that
+# "## <today> (vX.Y.Z)". A prerelease skips this, so the stable release that
 # follows takes the whole batch as its notes (docs/specs/UPDATES.md, Tag
 # convention); the release workflow finds no section for a prerelease's tag and
 # writes a one-line note. A dirty CHANGELOG.md is folded into the release commit

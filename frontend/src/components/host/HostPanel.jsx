@@ -76,7 +76,7 @@ export default function HostPanel() {
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Below lg: identity + square power buttons on the first row, the tab strip
         * full-width on a second row (mirrors the workload detail headers). At lg+
-        * everything sits on the single 44px row as before. */}
+        * everything sits on a single 44px row. */}
       <div className="flex shrink-0 flex-wrap items-center border-b border-surface-border bg-surface-card px-4 lg:h-11 lg:flex-nowrap lg:gap-x-4">
         <div className="flex min-h-11 min-w-0 items-center gap-3 lg:min-h-0">
           <div className="relative shrink-0 rounded-lg p-1 text-text-secondary" aria-hidden>

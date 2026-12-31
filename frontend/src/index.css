@@ -38,8 +38,8 @@
   --color-surface-input: #ffffff;
 
   /* Console well — the xterm/noVNC viewport. Dark in *both* themes (a terminal
-     is dark), so it is its own token pair rather than a surface: light keeps the
-     slate the consoles have always used, dark drops to the Dusk input well so it
+     is dark), so it is its own token pair rather than a surface: light keeps a
+     slate, dark drops to the Dusk input well so it
      stops reading as a blue-grey patch in a spruce app. Read from JS by
      ContainerConsole to build the xterm palette — one source of truth. */
   --color-console: #1e293b;
@@ -71,8 +71,7 @@
   /* Native widget chrome — select popups, scrollbars, focus rings, autofill —
      follows the app's theme, not the OS's. Without this a dark app opens white
      dropdown menus and keeps light scrollbars. `light` is stated explicitly so an
-     OS-dark machine viewing the light theme still gets light widgets; it matches
-     the UA default, so light rendering is unchanged. */
+     OS-dark machine viewing the light theme still gets light widgets. */
   color-scheme: light;
 
   /* Elevation. Deliberately *outside* `@theme`: Tailwind resolves a `--shadow-*`

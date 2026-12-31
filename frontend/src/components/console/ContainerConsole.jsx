@@ -17,7 +17,7 @@ const MAX_BACKOFF_MS = 30000;
 /* Close codes from `routes/containerConsole.js`. The session, the name and the
  * PTY size are checked before the upgrade completes, so a refused upgrade (an
  * expired session's 401, a bad name's 400) never gets a close code of its own:
- * the browser reports it as 1006 (see onWsClose). */
+ * the browser reports it as 1006 (see retryAfterAuthCheck). */
 const WS_CLOSE_SESSION_ENDED = 1000;
 const WS_CLOSE_EXEC_FAILED = 4000;
 const WS_CLOSE_ABNORMAL = 1006;

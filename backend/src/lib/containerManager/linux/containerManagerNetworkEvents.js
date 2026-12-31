@@ -27,7 +27,7 @@ import { createEmitter } from '../../base/index.js';
 
 const PERIODIC_INTERVAL_MS = 60_000;
 
-const emittedSnapshots = new Map(); // name -> { state, ip }
+const emittedSnapshots = new Map(); // name -> { state, ip, ip6 }
 
 let reconcileInFlight = false;
 let reconcileQueued = false;

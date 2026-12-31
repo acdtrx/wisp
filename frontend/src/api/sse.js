@@ -217,7 +217,7 @@ export function openStream(url, onFrame, { onDown, endsAt } = {}) {
     }
   }
 
-  /** Called when the app is foregrounded or the network returns — see onResumeOrReconnect.
+  /** Called when the app is foregrounded or the network returns — see onPageEvents.
    *  A job's stream catches up too: the server replays its events on reconnect. */
   function resync() {
     if (closed || parked) return;

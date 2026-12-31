@@ -55,7 +55,8 @@ const indexHtmlPath = resolve(distPath, 'index.html');
 // and the proxy that terminates TLS sets it.
 // The hash is the theme script's in frontend/index.html, inline because it has
 // to run before first paint. Refresh it when that script changes: a stale hash
-// blocks the script, and dark devices flash light on load.
+// blocks the script, and dark devices flash light on load. The page served is the
+// built one: the hash holds because the build copies the script through unchanged.
 //   node -e "const m=require('fs').readFileSync('frontend/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/);console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 const THEME_INIT_SCRIPT_HASH = "'sha256-j2zDGxDR0XLnp4WwmvJ+mV1TOkaJklFtKEh668AC76A='";
 

@@ -243,8 +243,9 @@ function untilAborted(promise, signal) {
 /**
  * The fetch for every URL from user input and every public source; only the
  * OIDC issuer goes through `fetchOperatorEndpoint`. What it refuses and which
- * redirects it follows: docs/specs/IMAGE-LIBRARY.md, SSRF protection. A 3xx it
- * does not follow is the answer.
+ * redirects it follows: docs/specs/IMAGE-LIBRARY.md, SSRF protection. A request
+ * that carries a body or an `Authorization` header follows none: its 3xx is the
+ * answer.
  *
  * Each hop has an Agent of its own, since an Agent's lookup answers one hop's
  * addresses whatever the host. It is closed as soon as the answer's headers are
