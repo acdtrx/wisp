@@ -8,14 +8,12 @@ build/
 __pycache__/
 *.pyc
 
-# noVNC + pako — fetched by scripts/vendor-novnc.sh, which the frontend build runs (see docs/specs/noVNC.md)
+# noVNC + pako — fetched by scripts/vendor-novnc.sh, which the frontend build runs (see docs/specs/CONSOLE.md)
 frontend/public/vendor/
 .env
 *.log
 reports/
-# Security-audit drafts kept private until triaged (may list unpatched findings).
-# Fully-addressed reviews live tracked under docs/reviews/ alongside this.
-# Reversible: `git add -f docs/reviews/2026-07-05/...` to track a redacted copy.
+# Security-audit drafts, kept private: they may list unpatched findings.
 docs/reviews/2026-07-05/
 config/wisp-config.json
 config/runtime.env

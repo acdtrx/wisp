@@ -1,493 +1,260 @@
 # Backlog
 
-Deferred bugs and ideas (see `AGENTS.md`, Scope).
-
-Entry format: a bolded title, what it is in a sentence or two, and the **revisit
-trigger** — the observed condition that would make it worth building (features earn
-their place). Date rulings inline: `(ruled YYYY-MM-DD: wait to see if needed.)`.
-Entries are grouped under headings by area.
+What the user has put off. Each entry is a bolded title and a sentence on what it is.
+Remove an entry in the change that resolves it.
 
 ## Install, setup, updates, helpers
 
-**A download cut by a stop leaves its tarball under `/var/lib/wisp/updates`.** A backend
-stopped while it downloads or unpacks a release leaves `wisp-<version>.tar.gz`, and only a
-new download of the same version removes it; the next download clears every staged tree,
-but not another version's tarball. **Revisit trigger:** a host whose updates folder holds
-an old tarball.
+**A download cut by a stop leaves its tarball.** A release whose download or unpacking a
+stop of Wisp cut short stays as `wisp-<version>.tar.gz` in `/var/lib/wisp/updates` until
+that same version is downloaded again.
 
-**There is no complete uninstall.** Nothing removes what an install put on a host:
-`wisp.service` and `wisp-updater.service`, the `wisp-*` helpers and their sudo rules, the
-container DNS stub's netplan file, the CNI plugins and `cni-dhcp.service`; and nothing
-says what an uninstall keeps (`/var/lib/wisp`, the bridge). `wispctl svc uninstall`, which
-removed `wisp.service` alone, is gone (privileged helpers, milestone 2, 2026-11-22).
-**Revisit trigger:** a user asks to remove Wisp from a host.
+**There is no complete uninstall.** Nothing removes what an install put on a host (the
+units, the helpers and their sudo rules, the container DNS stub's netplan file, the CNI
+plugins and `cni-dhcp.service`), and nothing says what an uninstall would keep.
 
-**Helper hardening leftover.** `/mnt/wisp` is deploy-writable (0775), so `wisp-mount`'s
-realpath + symlink checks can't fully close a race by the deploy user. It needs the
-deploy user, which is root-equivalent anyway (UPDATES.md § Privilege model). **Revisit
-trigger:** the deploy user is separated from root (e.g. signed updates staged by a
-root-owned path).
+**Helper hardening leftover.** `/mnt/wisp` is writable by the deploy user, so
+`wisp-mount`'s path checks can be raced by that user, which matters once the deploy user
+is no longer root's equal.
 
-**OS upgrade runs inside wisp.service.** `wisp-os-update upgrade` (apt/dpkg) is a child of
-the backend, so a Wisp self-update forced past the running-jobs guard (its first step
-stops the service) or a backend crash can kill dpkg mid-upgrade. Fix shape: run it in its
-own oneshot unit started via one fixed sudo rule (like `wisp-updater`). **Revisit
-trigger:** an upgrade is ever interrupted, or OS upgrades become unattended/scheduled.
-(re-review 2026-10-16, P2)
+**An OS upgrade runs inside wisp.service.** A forced self-update or a crash of the
+backend can kill `dpkg` in the middle of an upgrade; a oneshot unit of its own, started
+through one sudo rule as the updater is, would keep it apart.
 
-**Migration history in the UI.** The journal (`journalctl -u wisp-updater`) and the ledger
-(`config/migrations.json`) are the only record of what an update's state migrations
-changed. **Revisit trigger:** the user asks "what did the last update change?"
+**Migration history in the UI.** What an update's state migrations changed shows only in
+the journal and in `config/migrations.json`.
 
-**Back up Wisp's own configuration.** Wisp backs up workloads, but not its `config/`
-(settings, the password hash, the migration ledger; `PRODUCTION.md`, Backups): a host
-whose install is lost is set up again by hand. **Revisit trigger:** a host's configuration
-is lost, or has to be rebuilt by hand.
+**Back up Wisp's own configuration.** `config/` (the settings, the password's hash, the
+migration ledger) is in no backup, so a lost host is set up again by hand.
 
-**containerd's `config.toml` is edited by line.** Setup's containerd step sets the
-socket's group with `sed` on the TOML (staged and written whole since 2026-11-19), and
-the edit sets every `gid =` line, `[ttrpc]`'s and `[debug]`'s too, not only `[grpc]`'s.
-A TOML-aware edit, or a drop-in of Wisp's own if containerd's `imports` reaches one,
-would set only the socket's. **Revisit trigger:** a host whose ttrpc or debug socket
-group matters, or a containerd release whose default configuration the line edit
-misreads.
+**containerd's `config.toml` is edited by line.** Setup's edit sets every `gid =` line,
+those of the ttrpc and debug sockets too, where an edit that understands TOML would set
+only the gRPC socket's.
 
-**ifupdown hosts.** Setup makes the bridge only where netplan runs the network (ruled
-2026-11-20: netplan only for now). A Debian server installed with Debian's own installer
-runs it with ifupdown (`/etc/network/interfaces`) and is refused, with "run the uplink
-with netplan" as the remedy. ifupdown is the next tool to support, ahead of
-NetworkManager and plain systemd-networkd, because it is common across distributions.
-**Revisit trigger:** a Debian server install refused, or a first distribution beyond
-Debian and Ubuntu.
+**ifupdown hosts.** Setup refuses a Debian host whose network ifupdown runs, as Debian's
+own installer leaves it; ifupdown is the next network tool to support, ahead of
+NetworkManager and plain systemd-networkd.
 
 ## Networking: addresses, DHCP, mDNS, bridges
 
-**Two containers of the same name on two Wisp hosts get the same address.** The backend
-passes the container's name as the CNI container ID, and the CNI `dhcp` plugin builds its
-DHCP client identity from that ID, the network's name (`wisp-bridge` on every host) and
-the interface's, not from the MAC. Two Wisp hosts on one LAN, each with a container of
-the same name, then present the same identity, and the DHCP server gives both the same
-address, each with its own MAC (seen 2026-11-20 and 2026-11-23 on nested test hosts and
-tini). A per-host part in the ID (the host's name or machine ID) would keep them apart;
-the lease of each existing container would change once. **Revisit trigger:** a user with
-two hosts, or a host and its backup, running a container of the same name.
+**Two containers of the same name on two Wisp hosts get the same address.** The DHCP
+client identity comes from the container's name, not its MAC, so on one LAN both are
+given one address; a part of the host's own in the CNI container ID would keep them
+apart, at the cost of one new lease for each container.
 
-**A container's DHCP lease is never released to the LAN's server.** At every CNI DEL
-the `cni-dhcp` daemon logs "releasing lease", then "failed to release DHCP lease: unable
-to get interface information: route ip+net: no such network interface", and no
-DHCPRELEASE leaves the host: it drops the lease from its own state, and the LAN's server
-keeps it until it expires. Seen on tini's journal for every container delete on
-2026-11-22, the release before this feature and with it (found building the privileged
-helpers, milestone 1). **Revisit trigger:** a LAN whose DHCP pool runs short of addresses
-held by deleted containers.
+**A container's DHCP lease is never released to the LAN's server.** At a container's
+delete `cni-dhcp` fails to send the release because the interface is already gone, so
+the server keeps the lease until it expires.
 
-**Stuck-probe recovery misses removals outside Wisp.** The avahi 0.8 probe-counter leak
-(CONTAINERS-NETWORK.md § Stuck-probe recovery) is recovered only after Wisp's own interface
-removals. Observed 2026-10-21: unattended-upgrades (liblzma5) had needrestart restart
-avahi-daemon and systemd-networkd in the same second; `reregisterAll` committed every
-group, networkd re-applied `br0`'s addresses (avahi: "br0.IPv4 no longer relevant", then
-re-added) while they probed, and every Wisp name stopped resolving on the LAN for ~14 h —
-`git` to `cala.local` failed — until a cala restart's netns removal re-published them.
-Caddy and container lookups were unaffected (the forwarder answers from Wisp's own table).
-An avahi restart alone does not reproduce it. Candidate fixes: (1) reinstate the
-per-Commit deadline (a group still `REGISTERING` ~10 s after Commit is re-committed) and
-drop the per-removal triggers it makes redundant — reverses the 2026-10-16 rejection, but
-a stuck group emits no signal to wait on; (2) re-publish on systemd-networkd link/address
-change signals — event-driven, covers only networkd flaps, races avahi's own netlink
-handling; (3) defer `reregisterAll` until avahi's Server reaches RUNNING — avoids this
-exact ordering only by luck. Confirm first with `systemctl restart avahi-daemon
-systemd-networkd`. **Revisit trigger:** Wisp `.local` names go dead on the LAN again,
-especially after an unattended-upgrades run.
+**Stuck-probe recovery misses removals outside Wisp.** When avahi and systemd-networkd
+restart together, as after an unattended upgrade, every `.local` name Wisp publishes can
+stay dead until Wisp next removes an interface; committing again a group that is still
+registering after about 10 s is the first fix to try.
 
-**A timed-out avahi registration is never retried.** With the 5 s bound on avahi calls
-(settled 2026-11-12), a registration that times out leaves its entry unpublished;
-`reregisterAll` runs only when the daemon restarts, not when a hung one recovers, so a
-container stays unpublished until its next address change, a local DNS toggle or a
-restart. **Revisit trigger:** a workload is seen unpublished after avahi stalled.
+**A timed-out avahi registration is never retried.** A name whose registration ran out
+of time while avahi hung stays unpublished until the container's address changes, its
+Local DNS is toggled or avahi restarts.
 
-**avahi `deny-interfaces` for `veth*` / `vnet*`.** Avahi publishes the host name on every
-container veth and VM tap; the forwarder already ignores those link-local answers
-(CONTAINERS-NETWORK.md § Local DNS, settled 2026-10-16), and stopping them at the source means
-rewriting `avahi-daemon.conf` in place (no drop-ins). **Revisit trigger:** a non-container
-consumer is hurt by the per-veth records.
+**avahi `deny-interfaces` for `veth*` and `vnet*`.** Avahi publishes the host's name on
+every container and VM interface, which only a change to `avahi-daemon.conf` itself
+would stop.
 
-**`br0` floods tagged VLAN frames to every workload.** `br0` has VLAN filtering off (the
-kernel's default, which setup's bridge keeps), so when the uplink is a trunk the switch's 802.1Q-tagged frames reach
-every VM tap and container veth. Observed 2026-10-22: the dev VM received the router's
-mDNS reflections for VLANs 2, 3, 4 and 22 (its kernel drops them as `otherhost`, ~59% of
-its RX frames). Any workload can add a VLAN sub-interface and join those networks — the
-isolation a VLAN implies doesn't hold behind Wisp. Fix shape: `vlan_filtering 1` with the
-uplink and ports on PVID 1 untagged, plus explicit memberships for VLAN bridges.
-**Revisit trigger:** a VLAN must be isolated from Wisp workloads, or untrusted workloads
-land on `br0`.
+**`br0` floods tagged VLAN frames to every workload.** With VLAN filtering off on the
+bridge, a workload behind a trunk uplink can join any VLAN the trunk carries; filtering
+with the ports on PVID 1 untagged, and explicit memberships for VLAN bridges, would
+isolate them.
 
-**`cni-dhcp` keeps running the old plugin binary after a CNI plugin upgrade.** The CNI step
-replaces `/opt/cni/bin` but leaves `cni-dhcp.service` running: restarting it would forget
-the leases of the running containers, which would then not be renewed. The old daemon
-keeps working until the next reboot or restart. **Revisit trigger:** a plugin upgrade
-whose DHCP daemon must run at once (a fix in `dhcp` itself).
+**`cni-dhcp` keeps running the old plugin binary after a CNI plugin upgrade.** Setup
+leaves the daemon running, because a restart would forget the leases of the running
+containers, so a fix in the `dhcp` plugin waits for the next reboot.
 
-**VMs and containers do not get the uplink's jumbo MTU.** On a host whose uplink runs at
-a jumbo MTU (9000), setup gives the bridge that MTU, so the host keeps it, but each
-container's veth (the CNI bridge plugin's default) and each VM's tap join at 1500: frames
-above 1500 between a workload and the LAN, or the host, do not pass. Carrying the bridge's
-MTU to the CNI config and the VM's interface would. **Revisit trigger:** a workload that
-needs frames above 1500.
+**VMs and containers do not get the uplink's jumbo MTU.** The bridge takes the uplink's
+MTU but each workload's interface joins at 1500, so larger frames between a workload and
+the LAN or the host do not pass.
 
-**A paused container's stats stream has no local name.** Seen on tini (2026-11-24): with
-a running container's task paused (`ctr tasks pause`, outside Wisp), its stats stream
-sent `mdnsHostname: null` while `ip` stayed, and the name was back on resume. Not looked
-into: whether the name is withdrawn from Avahi or only missing from the stream, and
-whether a backup's pause, the one pause Wisp makes itself, does the same; if both, a
-container's `.local` name stops resolving for the length of each backup's archive.
-**Revisit trigger:** a container's `.local` name fails to resolve during its backup, or
-the next change to the container mDNS reconciler.
+**A paused container's stats stream has no local name.** While a container's task was
+paused its stats stream sent no `.local` name; whether the name also stops resolving,
+and does so during a backup's own pause, is not known.
 
 ## VMs and first boot setup
 
-**A disk libvirt gives to root is unreadable to Wisp.** With `remember_owner = 0` in
-`/etc/libvirt/qemu.conf`, libvirt gives a VM's disk to `root:root` at every stop (seen with
-libvirt 12.0.0); a filesystem that cannot hold libvirt's record of the owner should do the
-same (not checked). The image is `0660`, so Wisp cannot read it: the disk has no size, a
-backup fails with `DISK_INFO_FAILED`, a resize with `DISK_NOT_WRITABLE`, and
-`readImageInfo` calls the image not found (`DISK_NOT_FOUND`) when it is only unreadable.
-At `0644` Wisp could read it, not write it. Setup's next run gives back an image in the VM
-directory; one attached in place from the image library stays root's, as setup changes
-nothing outside that directory. **Revisit trigger:** a host whose stopped VMs' disks are
-`root:root`.
+**A disk libvirt gives to root is unreadable to Wisp.** With `remember_owner = 0`
+libvirt leaves a stopped VM's disk to `root:root`, so its size, backup and resize fail
+until setup runs again, and an image attached from the library stays root's.
 
-**A guest's hostname does not follow its VM's name.** The seed ISO keeps the hostname it
-was built with, so a VM renamed after its cloud-init was set keeps the old name until
-the seed is rebuilt; and a VM whose stored cloud-init has no hostname (one written
-through the API) takes the VM's current name each time the seed is built, so an
-unrelated cloud-init save renames the guest. The user's direction (2026-12-23, crit
-#167): one rule, the hostname is the VM's name; no stored hostname (a state migration
-takes it out of each `cloud-init.json`; the form, the API and the create lose the field),
-and a rename rebuilds the seed. A feature of its own, to settle in it: a rename must not
-run the whole first boot setup again (the seed's instance ID holds the VM's name, and a
-new ID applies users, keys and packages again and makes new SSH host keys, while
-cloud-init sets a changed hostname at every boot without a new ID); a VM's name allows
-dots, underscores and 128 characters, which a host name does not.
+**A guest's hostname does not follow its VM's name.** The user's direction is one rule,
+the hostname is the VM's name: no stored hostname, and a rename rebuilds the seed
+without running first boot setup again; a VM's name may hold characters a hostname may
+not.
 
-**A late USB hot-unplug is never re-read.** `DetachDevice` on a running VM can return
-before the guest releases the device; `GET /usb` then still lists it, and nothing listens
-for libvirt's `DeviceRemoved` to send a second `vm` frame. **Revisit trigger:** a detached
-USB device seen still listed until a reload.
+**A late USB hot-unplug is never re-read.** A device the guest releases after the detach
+has returned stays listed until a reload, because nothing listens for libvirt's
+`DeviceRemoved`.
 
-**Live VM memory growth (balloon headroom / virtio-mem).** Wisp pins `<memory>` equal to
-`<currentMemory>`, so a running VM's RAM ceiling is its boot-time size and every increase
-costs a stop/start. Writing `<maxMemory>` above `<currentMemory>` and driving the virtio
-balloon (or virtio-mem) live would allow growth without restart. Semantics to design: how
-much headroom to define, guest cooperation, and what the Overview shows. Trigger observed
-2026-08-26: the play VM (4 GiB) OOM-killed a working agent session and the RAM bump
-required restarting everything inside. **Revisit trigger:** it happens again, or a memory
-bump needs to land on a VM that can't be restarted.
+**Live VM memory growth.** A running VM's memory cannot grow past its size at boot;
+headroom above it, driven by the virtio balloon or virtio-mem, would allow it without a
+restart.
 
-**Adopt kept VM disks at create.** *Delete VM, keep disks* leaves `vms/<name>/`, and
-create/restore refuse that name (409 `VM_DIR_EXISTS`, settled 2026-10-16); reusing a kept
-disk means moving it into the image library by hand and picking it as an existing disk.
-Shape: the create form offers the kept `disk*.qcow2` of a blocked name.
-**Revisit trigger:** reusing kept disks through the shell becomes a recurring chore.
+**Adopt kept VM disks at create.** After *Delete VM, keep disks* the name is refused and
+a kept disk returns only by moving it into the library by hand; the create form could
+offer the kept disks of that name.
 
-**A start during a stop's wait can fail the stop with a false `VM_STOP_TIMEOUT`.** The
-stop's job sees the VM off only through a VM list announcement
-(`backend/src/lib/vmOperations.js`, `watchForVmOff`): a VM that goes off and is started
-again before the list is read again is never seen off, and the job fails at its 5 min
-bound though the guest did shut down. **Revisit trigger:** a stop seen to fail at its
-bound on a VM that did go off.
+**A start during a stop's wait can fail the stop with a false `VM_STOP_TIMEOUT`.** A VM
+that goes off and is started again before the list is read is never seen off, so the
+stop's job fails at its 5 min limit though the guest did shut down.
 
 ## Containers and apps
 
-**A run is not followed again when containerd is down at Wisp's start.** The runs are
-matched with their tasks once, at the start. With containerd down then, a run that was
-on, or one recorded `starting`, stays as recorded with nothing following it until the
-next restart of Wisp: it counts as on, cannot be stopped, and retention never removes
-it. Matching them when containerd connects, not at the start, would close it.
+**A run is not followed again when containerd is down at Wisp's start.** Runs are
+matched with their tasks once, at the start, so with containerd down then a run that was
+on stays recorded as on, cannot be stopped and is never removed, until Wisp restarts;
+matching them when containerd connects would close it.
 
-**A start with a large input can time out in the Run dialog and still start.** Once the
-input is sent, the browser waits for the reply as for a short request (45 s,
-`frontend/src/api/upload.js`), while the server reads each staged archive again to check
-it before it names the run. An input that takes longer to
-check shows an error in the dialog, and the run starts anyway: a retry makes a second
-run. Only an input of several GB takes that long to check. The fix that removes it: the
-server checks each archive as it arrives, not in a second read.
+**A start with a large input can time out in the Run dialog and still start.** The
+server reads each staged archive a second time to check it, which for several GB
+outlasts the browser's 45 s wait, so a retry makes a second run; checking the archive as
+it arrives removes it.
 
-**A run cannot write where it starts when the image reaches a folder by a link of its own.**
-Whether the image's `WORKDIR` is inside a runner's folder is read from the two paths as
-they are written, not through the image's symbolic links. With `/link -> /workspace` in
-the image, `WORKDIR /link/app` and a folder at `/workspace`, runc makes `app` in the
-run's folder as root: the run cannot write in it (seen on tini, 2026-12-23), and two
-levels deep Wisp could not remove it (not run). Two folders of which one is inside the
-other only through such a link are not refused either. Reading the image's links needs
-its root filesystem, which is prepared after the folders are. The user does not want a
-check against the image's links: a fix should come at this from another angle, and none
-is needed now (2026-12-23). **Revisit trigger:** an image that does this is used.
+**A run cannot write where it starts when the image reaches a folder by a link of its
+own.** A `WORKDIR` that enters a runner's folder through a symbolic link in the image is
+made as root inside it; the user does not want a check of the image's links, so a fix
+has to come from another angle.
 
-**A run has no console.** A container's page has a Console tab, a shell in the container
-from the browser; a run has none ([UI-RUNNER.md](specs/UI-RUNNER.md)). It would serve an
-interactive session: start a run with a project folder, open a shell in it. Left as a
-feature of its own after runners (2026-12-21). **Revisit trigger:** runners are merged.
+**A run has no console.** A shell in a run from the browser, as a container's Console
+tab gives, would serve an interactive session on a project folder.
 
-**A container's folder mount takes only a zip.** A runner's folders are `.tar.gz`
-both ways ([RUNNERS.md](specs/RUNNERS.md)), while a folder mount's upload is a zip and nothing
-downloads a folder. The user wants `.tar.gz` for a container's folders too (2026-12-21).
-**Revisit trigger:** the next change to the mount upload, or a need to fetch a
+**A container's folder mount takes only a zip.** The user wants `.tar.gz` for a
+container's folders too, as a runner's have both ways, and nothing downloads a
 container's folder.
 
-**A Samba server run as a Wisp container never answers SMB.** Both
-`dperson/samba` and `ghcr.io/servercontainers/samba` (run as root) accept the TCP
-connection and the negotiate, then never reply, from the host and from the LAN alike; a
-lower open-files limit didn't change it. Cause unknown (capabilities, seccomp, the
-container's DNS?). Found while building a test share in the command-acks milestone 5 run,
-2026-11-16. **Revisit trigger:** a user running a file server in a container.
+**A Samba server run as a Wisp container never answers SMB.** `dperson/samba` and
+`ghcr.io/servercontainers/samba`, run as root, accept the connection and the negotiate
+and then never reply; the cause is unknown.
 
-**Old versions of an uploaded image pile up.** Every `wisp images push` under a new tag
-adds an image, and nothing removes an old one: on wisp.local `localhost/banco` held six
-versions with one in use (2026-12-25). The idea discussed: after an upload, remove the
-older versions of that image that no container or runner uses, keeping the two newest
-unused ones for a rollback; only under `localhost/`, at an upload, with no timer. The
-user's direction (2026-12-25): the library first groups an image's versions and marks
-the ones in use, and cleaning is by hand. **Revisit trigger:** cleaning by hand becomes a
-chore, or the versions fill the disk.
+**Old versions of an uploaded image pile up.** Nothing removes an image that `wisp
+images push` has superseded; the user's direction is that cleaning is by hand for now,
+and the idea put off is that an upload removes the unused older versions under
+`localhost/`, keeping the two newest for a rollback.
 
-**Image updates do not show what they changed.** After *Update all*, or the hourly
-check, nothing says which images were updated, and how many containers a check flagged
-reaches only the tab that ran it, from its job's result (`ImageLibrary.jsx`): a reload,
-another tab or a scheduled check shows neither. The user's direction (2026-12-23): think
-the image update over as a whole rather than add `flaggedContainers` to the status; an
-image updated within about the last hour carries an "Updated" badge, read from what the
-server stores, so it holds through a reload and a backend restart. **Revisit trigger:**
-the next work on image updates.
+**Image updates do not show what they changed.** The user's direction is to think the
+image update over as a whole: an image updated within about the last hour carries an
+"Updated" badge, from what the server stores.
 
 **Container autostart does not run when containerd connects after Wisp started.** The
-autostart pass runs once at the start; with containerd down then, it fails, and the
-connect that comes later (the events stream's reconnect, phase 5 milestone 1) does not
-run it. **Revisit trigger:** a host whose containerd starts after Wisp, its autostart
-containers seen stopped.
+autostart pass runs once, at Wisp's start, so with containerd down then its containers
+stay stopped.
 
-**Optional SSO on Caddy hosts (Pocket ID).** Per-host auth toggle on the Caddy app's
-reverse-proxy records. Explored 2026-08-28/29, settled shape: a forward-auth gateway as a
-new wisp app container + `hosts[].sso` flag whose Caddyfile emission adds `forward_auth
-<gateway> { uri ... }` in the host's handle block (no Caddy image change — forward_auth is
-core Caddy; caddy-security in the custom image was considered and rejected: front-door
-blast radius, config surface, Pocket ID friction reports). Gateway choice is the open
-decision: **Tinyauth** (per-app group rules referencing Pocket ID groups via the `groups`
-claim — authz membership stays in Pocket ID; but NO bearer-token support, so machine
-clients need per-app API keys + per-host "SSO bypass paths" emitted as Caddy matchers) vs
-**oauth2-proxy** (`--skip-jwt-bearer-tokens` validates Pocket ID JWT access tokens for
-non-interactive clients; clunkier config, weaker per-app groups). Pocket ID admin-API
-client provisioning is optional sugar — one client total in the forward-auth model. Wisp
-wrinkles noted: TINYAUTH_AUTH_TRUSTEDPROXIES wants Caddy's (DHCP) IP; `hosts` is
-agent-writable via MCP so the sso flag needs the human-only treatment.
-**Revisit trigger:** the user schedules the auth session.
+**Optional SSO on Caddy hosts (Pocket ID).** A switch on each host of the Caddy app puts
+it behind a forward-auth gateway run as a Wisp app; the gateway is the open choice,
+Tinyauth (rules by group, no bearer tokens) or oauth2-proxy (bearer tokens, weaker
+groups for each app), and an agent may not set the switch.
 
-**Per-container seccomp opt-out.** Every container runs under Docker's default seccomp
-profile (CONTAINERS.md § OCI Runtime Spec). An opt-out would be a `container.json` field
-(e.g. `seccomp: "unconfined"`, no UI, editable via PATCH/MCP) read at the single place
-`buildOCISpec` sets `linux.seccomp` — omit the block when set. **Revisit trigger:** an
-image the user needs fails with EPERM/ENOSYS on a syscall the default profile blocks (and
-a capability grant or image setting can't fix it).
+**Per-container seccomp opt-out.** A field in the container's record, without a UI,
+would turn the default seccomp profile off for an image that needs a system call it
+blocks.
 
-**containerManager's smaller duplicates (the rest of audit C-7).** Left by phase 5's
-milestone 4, which took only the wait for a stop, "is on" and the name check: the
-manifest walk written twice (`containerManagerPull.js` `resolveManifest` and
-`containerManagerOciSize.js` `resolveLeafImageManifest`); two names for a progress
-callback (`onStep`, `onProgress`); the darwin stub importing from `../linux/`, and the
-files off the `containerManager*` naming scheme, which are mostly the same
-platform-neutral modules (docs/reviews/2026-11-17/AUDIT.md, C-7; 2026-11-22). (ruled
-2026-12-23: after the 3.1.0 release.) **Revisit trigger:** the next change to one of
-them.
+**containerManager's smaller duplicates.** The manifest walk is written twice, a
+progress callback has two names, the macOS stub imports from `../linux/`, and some
+files, mostly those same shared ones, are off the `containerManager*` naming; planned
+for after the 3.1.0 release.
 
-**containerApps' duplicates (audit C-8).** Four modules alias `createAppError` as
-`containerError`; the backend and frontend app registries both hold each app's label,
-description, default image and `allowCustomImage`
-(docs/reviews/2026-11-17/AUDIT.md, C-8; 2026-11-22). (ruled 2026-12-23: after the 3.1.0
-release.) **Revisit trigger:** the next app.
+**containerApps' duplicates.** The backend's and the frontend's app registries both hold
+each app's label, description, default image and `allowCustomImage`, and four modules
+rename `createAppError`; planned for after the 3.1.0 release.
 
-**A container that exits while its lock is held keeps its run open.** The exit settle
-skips the run when a backup, app save, config PATCH or mount operation holds the
-container's operation lock, so the run keeps `endedAt: null` (and its last line unshown)
-until the next start. **Revisit trigger:** a run is seen open for a stopped container.
+**A container that exits while its lock is held keeps its run open.** An exit during a
+backup, a save or a mount operation leaves the run without an end time, and its last
+line unshown, until the next start.
 
-**Reload failure detail may echo secrets.** `APP_RELOAD_FAILED` carries the app's error
-lines verbatim to the UI and MCP; an app that prints a token in its error would surface it
-(unconfirmed). **Revisit trigger:** a reload error is seen carrying a secret value.
+**Reload failure detail may echo secrets.** `APP_RELOAD_FAILED` carries the app's own
+error lines to the UI and MCP, where an app that prints a token would show it.
 
-**Containers on macOS through Apple's `container` CLI.** A Darwin implementation of the
-containerManager facade on Apple's `container` CLI (macOS 26+, Apple Silicon), so the
-Containers tab works on a Mac: containers sit behind vmnet with no LAN IP of their own, so
-LAN reach is host port publishing and `.local` names come from Bonjour (`dns-sd`) instead
-of avahi; state is polled, since the CLI has no event stream; logs come from a tailer
-subprocess into the existing run files. Out of scope: VMs on Darwin, device passthrough,
-VLAN sub-bridges. Rejected workarounds for the LAN limit: bridged vmnet (needs Apple to
-grant the `com.apple.vm.networking` entitlement, not realistic for a self-distributed
-app), `pf` rules NATing vmnet onto the LAN (fragile, breaks Private Relay), and Bonjour
-proxy A-records (`dns-sd -P`) pointing at the vmnet IP (registers, but other machines
-can't reach it). The CLI would be the Darwin manager's one exec caller, which needs the
-user's validation (CODING-RULES §7). **Revisit trigger:** the user wants Wisp to run
-containers on a Mac.
+**Containers on macOS through Apple's `container` CLI.** A macOS implementation of
+containerManager on that CLI, with host port publishing and Bonjour names in place of
+LAN addresses, would make the Containers tab work on a Mac.
 
-**A container that crash-loops reads stopped with a pid.** Seen on tini (2026-11-27): a
-container whose command failed at once, restarted by its policy, read `state: stopped`
-with a `pid` in `GET /api/containers/:name` between two attempts, and the CLI printed
-"State: stopped (pid 6141)". Not looked into: whether the pid is the exited task's, kept
-until the task is deleted, or the next attempt's, set before the state. **Revisit
-trigger:** the next change to the restart policy's code or to a container's state read.
+**A container that crash-loops reads stopped with a pid.** Between two attempts of its
+restart policy a container was read as `state: stopped` with a `pid`, and whose pid it
+is has not been looked into.
 
 ## Backups
 
-**Restore in place can't repair a container whose `container.json` is missing or corrupt.**
-The restore route checks the container against `listContainers`, which skips a directory
-without a readable `container.json`, so it answers 404; and the safety backup taken before
-the swap reads that file strictly and fails. Restore as new is the only way back. Predates
-command-acks (found in its milestone 4 review, 2026-11-16). **Revisit trigger:** a user
-with a damaged `container.json` and a backup they can't restore over it.
+**Restore in place can't repair a container whose `container.json` is missing or
+corrupt.** The restore looks the container up in a list that skips it, and its safety
+backup reads the same file, so only a restore as new works.
 
-**VM backups include vTPM (swtpm) state.** Backups copy disks, NVRAM and cloud-init but
-not `/var/lib/libvirt/swtpm/<uuid>/` (root-owned, keyed by UUID), so restore-as-new boots
-with an empty TPM; the gap is documented in `docs/specs/BACKUPS.md` § Not backed up (audit
-2026-10-16, V18). Shape: a privileged helper (registered in `install-helpers.sh` + sudoers
-per DEPLOYMENT.md) that copies the state dir into the backup and back under the restored
-VM's UUID. **Revisit trigger:** a restored Windows VM needed BitLocker recovery.
+**VM backups include vTPM (swtpm) state.** A restored VM starts with an empty TPM,
+because its state under `/var/lib/libvirt/swtpm/` is root's; a privileged helper would
+copy it into the backup and back.
 
-**A rename leaves the workload's backups under its old name.** Backups live in per-name
-folders at each destination (`<root>/vms/<name>/<timestamp>/`,
-`<root>/containers/<name>/<timestamp>/`), and a rename moves neither folder: on each
-destination (local, and the SMB backup mount when one is configured) the old name's folder
-stays, its manifests naming the old name. The workload's page, which lists backups by the
-current name, then shows none, and the Backups view shows them as a workload of the old
-name that no longer exists; restoring one as new still works. The last-attempt status does
-move (milestone 3). Seen on tini for a container rename (2026-11-20); a VM rename does the
-same by the code (`vmManagerBackup.js` lists `<root>/vms/<vmName>/`, and nothing moves it).
-**Revisit trigger:** a user who renamed a workload looking for its backups, or the next work
-on backups.
+**A rename leaves the workload's backups under its old name.** The renamed workload's
+page shows no backups, and the Backups view lists them under a workload that no longer
+exists.
 
 ## Host, storage, stats
 
-**The first figures after a pause in watching are an average over it.** The last sample
-is kept, whoever asked: a VM's or a container's page opened an hour after the last one
-closed shows, for one tick, the CPU, disk and network rates averaged over that hour, and
-so does the top bar for the host's when no events stream was open meanwhile. (After
-Wisp's own start the host's first frame has no earlier sample and reads 0.) **Revisit
-trigger:** such a figure taken for the current one, or the stats streams' next change.
+**The first figures after a pause in watching are an average over it.** A page opened an
+hour after the last one closed shows, for one tick, rates averaged over that hour.
 
-**A hung CIFS mount blocks Node's filesystem calls.** The readers of a share that remain
-on libuv's thread pool can each be held there by an unresponsive SMB share, and about 4
-held at once stall all of Wisp's file access: listings, writes and deletes on an SMB
-backup destination (run as jobs, which contains the damage but does not fix it), the
-container mount-usage walk (its 20 s budget answers the page, but a walk stuck in `lstat`
-keeps its thread), the container mount content routes, and the bind-source check of a
-container start. The Host page no longer reads a share (phase 5, milestone 2: its
-filesystem usage lists local storage only). **Revisit trigger:** Wisp is seen stalled by
-an unresponsive SMB share.
+**A hung CIFS mount blocks Node's filesystem calls.** About four reads held by a share
+that does not answer (a backup destination, the mount sizes, a mount's content, a
+container start's source check) stall all of Wisp's file access.
 
-**Hardware temperature reads may wake disks.** Host stats read hwmon every 5 s; with
-`drivetemp` loaded a SATA disk's sensor read can keep it from standby, which SMART reads
-now respect (`-n standby`). **Revisit trigger:** disks on a host with `drivetemp` never
-reach standby.
+**Hardware temperature reads may wake disks.** With the `drivetemp` driver loaded, the
+reading every 5 s can keep a SATA disk out of standby.
 
-**host and storage's smaller duplicates (audit V-11), and the silent catches left (V-6).**
-Left by phase 5 of the 2026-11-17 plan, which did not reach them: `unmountSMB` and
-`unmountDisk` are twins; the storage and host facades' generic exports (`start`, `stop`,
-`getDevices`, `onChange`, `refresh`) are renamed by every caller. Milestone 1 logged the
-failed host reads; the other silent catches the audit counted in host, storage and mdns
-were not counted again (docs/reviews/2026-11-17/AUDIT.md, V-6 and V-11; 2026-11-22).
-(ruled 2026-12-23: after the 3.1.0 release.) **Revisit trigger:** the next change to the
-mount helpers.
+**host and storage's smaller duplicates.** `unmountSMB` and `unmountDisk` are twins, and
+every caller renames the two facades' generic exports (`start`, `stop`, `getDevices`,
+`onChange`, `refresh`); planned for after the 3.1.0 release.
 
 ## Frontend
 
-**Sidebar: manual within-section workload ordering.** A third sort mode alongside
-alphabetical and online-first; the order lives on the section assignments so it is the
-single ordering shared by every consumer. **Revisit trigger:** the existing sorts
-demonstrably fight a real workflow — repeatedly hunting for a workload the sort keeps
-burying.
+**Sidebar: manual within-section workload ordering.** A third sort beside alphabetical
+and running first, its order stored on the section assignments so that everything that
+lists workloads shares it.
 
-**Two tabs can exhaust HTTP/1.1's six connections.** Chrome's cap is per origin and
-shared by every tab: each tab holds `/api/events`, and a detail page or Host Mgmt adds
-its scoped streams (stats, logs, disks, USB, job progress), so two such tabs can reach
-six and queue every further request until a stream closes. Seen once during the
-command-acks milestone 1 check (2026-11-15): a GET queued 15–30 s in the second tab right
-after a navigation in the first. Confirmed on tini (2026-11-16): two tabs on one VM's
-detail page (each holds `/api/events`, the VM's stats and the host USB stream) left the
-second tab's USB section on "Loading USB devices…". ARCHITECTURE § Transport counts on the
-scoped streams staying few enough. Behind an HTTP/2 proxy it can't happen. **Revisit
-trigger:** a request seen stalled in DevTools ("Stalled"/"Queueing") with two tabs open
-over plain HTTP.
+**Two tabs can exhaust HTTP/1.1's six connections.** Two tabs on pages with several
+streams hold all the connections a browser allows one server over plain HTTP, and every
+other request waits until a stream closes.
 
-**A card's lock says why only on hover.** The small lock by a card's title (`lockReason` in
-`Card.jsx`) carries its reason as a `title` tooltip, which never appears on touch: on a
-phone the lock says nothing (found while making the help icon open on tap, 2026-12-23).
-**Revisit trigger:** a user on a phone asks why a group cannot be edited.
+**A card's lock says why only on hover.** The reason is a tooltip, which a phone never
+shows.
 
 ## Backend robustness and outbound requests
 
-**Other wraps pass an inner Wisp error's message as its raw cause.** The five wraps of a
-Wisp error go through `wrapAppError` and the managers' twins since 2026-11-20; other
-sites still hand an inner error's `message` to the outer one's raw, e.g.
-`copyBackupPayload`'s copy failure in `vmManagerBackup.js`, whose inner is often the
-pipeline's own `BACKUP_RESTORE_FAILED`. The detail is right but the inner Wisp message
-is redacted like a tool's (found while fixing the five, 2026-11-20). **Revisit trigger:**
-a detail whose redacted cause hides a path or name the operator needed.
+**Other wraps pass an inner Wisp error's message as its raw cause.** Some wraps, such as
+the restore's copy failure in `vmManagerBackup.js`, hand on an inner Wisp message as a
+tool's text, so it is redacted like one.
 
-**Watchdogs fire up to 15 s late.** `createStallWatchdog` checks every
-`min(15 s, stallMs / 4)`, so a 60 s or 90 s bound fires up to 15 s after it is reached.
-**Revisit trigger:** a bound's precision starts to matter (a caller's bound that must end
-inside another's).
+**Watchdogs fire up to 15 s late.** `createStallWatchdog` checks every quarter of its
+limit, at most every 15 s, so a 60 s limit can end at 75 s.
 
 ## Checks, tests, development
 
-**A helper refusal test can hit the 10 s test timeout under load.** `wisp-mount.test.js`'s
-"a credentials file of another user is refused" timed out once in a full `npm run check`
-on the Mac (exit `null`, not 64) while other test files ran beside it, and passed alone
-(found in the host-certificate build, 2026-11-25). **Revisit trigger:** it fails again, or
-any helper test times out in the release workflow.
+**A helper refusal test can hit the 10 s test timeout under load.**
+`wisp-mount.test.js`'s "a credentials file of another user is refused" timed out once in
+a full `npm run check` and passed alone.
 
-**The source checks read code with a hand lexer.** `check-imports.mjs`, `check-fences.mjs`
-and `check-error-messages.mjs` find imports, calls and strings through `scripts/sourceScan.mjs`,
-which strips comments by hand: a `/*` or a lone backtick in JSX text, a regex after `i++ /`,
-or the word "import" in text can make them miss code or read text as code.
-`check-exports.mjs` reads a real parse (ESLint's `Linter`, with a rule of its own) and fails
-on a file that does not parse; the others should move to the same parsed reader. And
-`check-imports.mjs` covers only `backend/src`, `backend/migrations` and `shared/`: a
-frontend import of a name its module does not export is caught only by the frontend build,
-which `npm run check` does not run (found 2026-11-21: views kept importing a removed
-`useHeld` and the check passed). One known misreading: a destructured dynamic import
-with a name holding "import" (`const { importSshKeys } = await import('…')`) is reported
-as unreadable, so `backend/src/lib/settingsSshKeys.test.js` reads the module by member. **Revisit trigger:** one of those checks passing or failing
-on text rather than code, a frontend import of a missing name reaching a commit, or the
-next work on the checks.
+**The source checks read code with a hand lexer.** `check-imports`, `check-fences` and
+`check-error-messages` can misread text as code or miss code, and should read a real
+parse as `check-exports` does; a frontend import of a name that does not exist is caught
+only by the build, which `npm run check` does not run.
 
-**Unused exports in `backend/src` and `shared/` are not checked.** `scripts/check-exports.mjs`
-scans `frontend/src` only: an export of a backend or shared module that nothing imports
-passes. The backend's facades (`lib/<module>/index.js`, bound per platform) and the
-dynamic imports of the `linux/` files need the scan to follow them first. **Revisit
-trigger:** dead backend code found that a check would have caught, or the next work on the
-checks.
+**Unused exports in `backend/src` and `shared/` are not checked.** `check-exports`
+covers `frontend/src` alone, since the backend's facades and dynamic imports have to be
+followed first.
 
-**macOS dev backend sometimes ignores SIGTERM.** A dev backend started with plain
-`nohup node src/index.js` sometimes kept running after `kill` (seen 2026-11-12, on main's
-code too); `npm run dev` under a terminal was not affected. Not investigated: possibly a
-shutdown step that waits on a darwin stub. **Revisit trigger:** it gets in the way of dev
-work or a script that restarts the dev backend.
+**macOS dev backend sometimes ignores SIGTERM.** A backend started with `nohup node
+src/index.js` sometimes outlives `kill`, for a reason not looked into.
 
-**No check sees the manager members a migration reads.** Migrations take the managers
-from their context and read them as `ctx.vmManager.X` / `ctx.containerManager.X`
-(0001–0008, sometimes through an alias), which the import check cannot follow: a
-misnamed member in a new migration fails the host's update, which then rolls back
-(found in the safety-net review, 2026-11-18). Fix shape: check those member reads in
-`backend/migrations/` against the facades' exports. **Revisit trigger:** the next new
-migration, or the next work on the checks.
+**No check sees the manager members a migration reads.** A misnamed `ctx.vmManager.X` or
+`ctx.containerManager.X` in a new migration fails the host's update, which then rolls
+back.
 
-**A unit test failed once and could not be made to fail again.** `npm run check` on
-`main` answered "check failed: test" once, right after a merge and while another
-session's work was ending on the same machine (2026-11-23); the next five runs passed
-with all 571 tests, and the failing test's name was not kept. A test that depends on
-timing under load is the likely kind. **Revisit trigger:** the test step fails again
-without a code change: keep the full output and name the test.
+**A unit test failed once and could not be made to fail again.** `npm run check` failed
+once in the test step with no code change and its test's name was not kept, likely a
+test that depends on timing under load.
 
-**The import check misreads a name that begins with `import`.** `check-imports`
-finds an `import … from` by a pattern that also matches inside an export list holding a
-name such as `importImageArchive`, and reports it as a form it cannot read; the image
-archive upload named its function `storeImagesFromArchive` to pass (2026-11-26).
-**Revisit trigger:** another name has to change for the scan.
+**The import check misreads a name that begins with `import`.** `check-imports` takes
+such a name in an export list or a destructured dynamic import for an import it cannot
+read.

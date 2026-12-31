@@ -82,7 +82,7 @@ Wisp is single-user, single-host, and deliberately scoped. It has no VM snapshot
 
 ## Requirements
 
-- **A Linux host** (x86-64): Debian 13, Ubuntu 24.04 or later, or a derivative of either, with systemd 254 or later. Setup refuses any other.
+- **A Linux host** on x86-64: Debian 13, Ubuntu 24.04 or later, or a derivative of either, with systemd 254 or later. Setup refuses another distribution or an older systemd. It does not check the processor.
 - **The network run by netplan** with the networkd renderer, as on an Ubuntu server install or a cloud image, and a plain Ethernet uplink on DHCP or a static address. Setup makes the bridge (`br0`) that VMs and containers join the LAN through, or uses the one netplan already has on the uplink. It refuses, before it changes anything, a host whose network another tool runs (NetworkManager, systemd-networkd on its own, or ifupdown, which Debian's own installer sets up) and an uplink it cannot bridge, saying what to do.
 - **ssh, sudo and `tar`**. Setup installs everything else: QEMU, libvirt, containerd 2, Node.js.
 - **KVM** for VMs. A host without it installs and runs containers only.
@@ -128,12 +128,24 @@ Wisp has **full access to libvirt, containerd, the host's storage and the creden
 
 Technical docs live under [`docs/`](./docs/):
 
-- [Architecture](./docs/ARCHITECTURE.md) · [Tech stack](./docs/TECH-STACK.md) · [Coding rules](./docs/CODING-RULES.md) · [Frontend rules](./docs/FRONTEND-RULES.md)
-- One contract per subsystem in [`docs/specs/`](./docs/specs/): [the API](./docs/specs/API.md), [deployment](./docs/specs/DEPLOYMENT.md), [updates](./docs/specs/UPDATES.md), VMs, containers, apps, backups, storage, and more.
+- [Architecture](./docs/ARCHITECTURE.md) · [Tech stack](./docs/TECH-STACK.md) · [Coding rules](./docs/CODING-RULES.md) · [Frontend rules](./docs/FRONTEND-RULES.md) · [Production](./docs/PRODUCTION.md)
+- One file per area of the product in [`docs/specs/`](./docs/specs/): the API, deployment, updates, VMs, containers, apps, backups, storage, and more.
 
 ## Developing
 
-Run the backend and the frontend locally (see `AGENTS.md`), and deploy a build to a Linux host with `./scripts/push.sh user@host /opt/wisp`, which stages the same tarball and runs its installer there. macOS works for development, with no hypervisor behind it.
+The backend and the frontend run on your own machine. macOS works, with no VMs or containers behind it.
+
+| What | Command |
+|------|---------|
+| Install the packages | `npm ci` at the root, in `backend/` and in `frontend/` |
+| Backend, on `127.0.0.1:8080` | `cd backend && NODE_ENV=development npm run dev` |
+| Frontend, on port 5173, passing `/api` and `/ws` to the backend | `cd frontend && npx vite --port 5173` |
+| Frontend build | `cd frontend && npm run build` |
+| Every check | `npm run check` (needs `shellcheck`, `python3` and `go` too) |
+| One check | `npm run lint`, `npm test`, `npm run check-imports`, `npm run check-exports`, `npm run check-fences` |
+| Every route with its access level | `npm run route-access` |
+
+Deploying a checkout to a host and cutting a release: [Production](./docs/PRODUCTION.md), Deploys.
 
 This project was first built with [Cursor](https://cursor.com) and more recently with [Claude](https://claude.com/claude-code). The codebase has detailed rules (`AGENTS.md`, `docs/`) that work well with AI-assisted editors. If you want a feature that isn't here, **fork it** and point your AI tool of choice at it: the rules will keep it on-pattern.
 

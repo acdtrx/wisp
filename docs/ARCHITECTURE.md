@@ -1,336 +1,208 @@
 # Architecture
 
-> The system's shape: processes, subsystems and their boundaries, data flow, where state
-> lives, how it runs. It names a technology only to describe the shape.
-
-## Run shape
-
-- A **single Node process** (`wisp.service`) on the host it manages, beside the libvirt
-  daemon and containerd: it serves the API, the consoles, background work, the built
-  frontend from `frontend/dist/`, the vendored noVNC in it (`/vendor/`).
-- **The `wisp` CLI is a second program**, run on a client machine by an agent or the
-  user: it talks to the REST API over HTTP with an API token and shares no code with the
-  backend. Wisp serves its binaries from `cli/` in the install tree
-  ([specs/CLI.md](specs/CLI.md)).
-- API and stream routes live under `/api`, console WebSockets under `/ws`, the MCP
-  endpoint at `/mcp`; every other path serves the client. In development the Vite dev
-  server serves the client and proxies `/api` and `/ws` to the backend; on macOS the
-  backend runs stub managers (no libvirt, no containerd).
-- **The start runs in one order** (`main()` in `src/index.js`): `runtime.env` (loaded as
-  the first import, its retired keys skipped), then the config's location checked (an
-  installed tree refuses `WISP_CONFIG_PATH`, `CONFIG_PATH_NOT_ALLOWED`), then the pending
-  state migrations, then the strict checks of the config, then the managers configured,
-  the app and its routes built, the boot work (connections, mounts, container autostart),
-  and the port opened last; then the backend tells systemd it is ready (`Type=notify`),
-  which ends the start. A start whose location check, migrations or checks fail exits
-  non-zero without listening.
-  **No module reads stored state or connects when it loads**: whatever it needs is read
-  by a function this order calls, so nothing has read the state before the migrations
-  have brought it up to date (settled 2026-11-18).
-- At startup the backend connects to libvirt and avahi over DBus and to containerd over
-  gRPC, and mounts the configured SMB mounts. On SIGTERM the job starter refuses every
-  new job (`SHUTTING_DOWN`, while the listener and `/mcp` still take requests), then it
-  stops what starts jobs on its own (the hourly checks, the backup scheduler), cuts the
-  interruptible jobs, ends the open streams, disconnects the managers and exits within a
-  bounded time. An
-  unhandled rejection or exception is logged and ends the process (settled 2026-11-15).
-
-### The client
-
-- The URL is the source of truth for the active view and tab: tabs and list items are links
-  rather than setters of store state, so a refresh restores the same view (routes:
-  [`specs/UI.md`](specs/UI.md), View Switching).
-- **How server state reaches a view**, three ways: a store that mirrors a topic of the
-  events stream (the lists, sections, home, stats, jobs); a record, read with
-  `GET` while a view shows it and again when the stream names it (a `changes` cue, or
-  a topic's frame), shared by every view that shows it; and a scoped stream, open
-  while its view is on screen (a workload's stats and logs, disks, USB, a job's
-  progress). The rules: `FRONTEND-RULES.md`, Data.
-- **Boot probe:** protected routes gate on one `GET /api/host`, aborted after 5 s — a dead
-  VPN swallows the connection rather than refusing it — and any failure renders the Server
-  Unreachable screen ([`specs/UI.md`](specs/UI.md)). Once ready the gate stops probing; a
-  mid-session drop is the streams' own reconnect.
-
-### Offline shell (`frontend/public/sw.js`)
-
-Wisp is usually reached over a VPN, so it is often launched with the server unreachable;
-launched from a phone's home screen there is no browser chrome to show a "cannot connect"
-page. The service worker keeps the app shell so a launch always boots React.
-
-- **Navigations** are network-first with a 4 s timeout, falling back to the cached shell,
-  then to a self-contained HTML page. Never cache-first: an update replaces
-  `frontend/dist/`, and a cache-first shell would pin the user to a stale build.
-- **`/assets/*`** is cache-first: Vite content-hashes those names.
-- **`/api`, `/ws`, `/vendor`** are never intercepted: API responses must not be served
-  stale, streams must not pass through a cache, and noVNC is unhashed.
-- The eager chunk graph is precached on `install`, resolved at build time from Vite's
-  build manifest: a browser may serve subresources from its own HTTP cache without a
-  fetch event, which would leave the worker's cache too sparse for an offline launch.
-  Cache names carry a build id, so `activate` purges the previous build's entries.
-- Service workers need a secure context: on a plain-HTTP install registration is skipped
-  and Wisp runs without the offline shell
-  ([`specs/CONFIGURATION.md`](specs/CONFIGURATION.md#reverse-proxy--https-trustedproxies)).
-
-## State
-
-- Persistent state lives in three places; write runtime state nowhere else:
-  - **`config/`** at the install root: `wisp-config.json` (application settings, API
-    token hashes), `wisp-password` (the scrypt hash the session secret derives from),
-    `migrations.json` (the migration ledger), `certificate.json` (the host's certificate,
-    its key and the certificate authority account) and the optional `runtime.env`;
-    `WISP_CONFIG_PATH` moves the first four in development and tests only (an installed
-    Wisp refuses it). An install and an update keep everything in `config/` ([`specs/UPDATES.md`](specs/UPDATES.md), the keep rule).
-  - **libvirt's domain definitions**: a VM's configuration *is* its domain XML, with
-    Wisp's own settings in its `wisp:prefs` metadata.
-  - **`/var/lib/wisp/`**: the image library, per-VM directories, local backups,
-    per-container directories and per-runner directories, below.
-- **The server is the source of truth**: VM metadata lives in domain XML, a container's
-  configuration in its `container.json`, a runner's in its `runner.json` and a run's record
-  in its `run.json`, settings in `wisp-config.json` — never in the
-  browser. containerd holds only runtime state (task status, metrics).
-- **Secrets are write-only and live in their owner's record** `[PROJECT]`: SMB passwords,
-  the OIDC client secret and the certificate's Cloudflare token in `wisp-config.json`, secret env values and secret file
-  mounts in `container.json` (both `0600`), the cloud-init password as a hash in
-  `cloud-init.json`. The API never returns one, only a flag that it is on file, and an
-  edit that omits or blanks a secret keeps the stored one; each secret's exact rules are
-  in its spec (settled 2026-11-15: kept over the template's one `secrets.json`).
-- Write JSON state atomically (`writeJsonAtomic`: stage, fsync, rename); boot removes
-  orphan temp files a crash left mid-rename.
-- What an earlier release wrote is brought to the current shape by state migrations, which
-  the backend runs at every start before anything else reads the state, and nothing else
-  runs (`CODING-RULES.md` §16).
-
-```
-/var/lib/wisp/
-├── images/                       # Image library (ISOs, disk templates)
-├── vms/
-│   └── <vm-name>/                # Per-VM directory
-│       ├── disk0.qcow2           # Primary disk
-│       ├── disk1.qcow2           # Secondary disk (optional)
-│       ├── cloud-init.iso        # Cloud-init seed ISO (optional)
-│       ├── cloud-init.json       # Cloud-init config (optional)
-│       └── VARS.fd               # UEFI NVRAM (optional)
-├── backups/                      # Local backup destination (layout: specs/BACKUPS.md)
-├── updates/                      # Self-update staging
-├── containers/
-│   └── <name>/
-│       ├── container.json        # Container config (source of truth)
-│       ├── files/                # Per-mount backing paths (see specs/CONTAINERS-CONFIG.md)
-│       └── runs/                 # Per-run log file + sidecar metadata
-│           ├── <runId>.log       # stdout/stderr for one task run
-│           └── <runId>.json      # run metadata (startedAt, endedAt, exitCode, imageDigest)
-└── runners/
-    └── <name>/
-        ├── runner.json           # Runner definition (source of truth, specs/RUNNERS.md)
-        └── runs/
-            └── <run>/            # One run: run.json, run.log, folders/<name>/
-
-/mnt/wisp/                        # Parent of the mount points (SMB shares, adopted drives)
-```
-
-## Backend: events `[PROJECT]`
-
-There is no central bus: each manager and module publishes its own events, and the
-stream to the client (Transport) subscribes like any other consumer (settled 2026-11-15:
-kept over the template's one in-memory bus).
-
-- **Events are push, not pull**: subscribe-and-replay surfaces on each facade — they fire
-  only on change, replay the current state to a new subscriber, and keep platform
-  plumbing private. A new event surface follows the same pattern.
-- **Manager network events** feed the app glue that publishes containers' `.local`
-  names, and the triggers of avahi's stuck-probe recovery. Wisp publishes no name for a
-  VM: the guest announces its own.
-  - A container's network change carries `{ state, ip, ip6 }` while it runs on a bridge
-    and `null` when stopped or removed. The manager writes new addresses into
-    `container.json` before firing: it owns the durable record, the glue only reacts.
-    It replays on subscribe, so glue that starts after the manager still catches up.
-  - Every A-record registration lives in the one reconciler; the managers make none.
-  - Two events have no replay: a container's netns removed, and a VM stopped (its taps
-    removed). On each, every entry group still probing is published again, since avahi
-    0.8 strands a group probing on a removed interface.
-- **Record change cues** feed the `changes` topic (Transport). Unlike the surfaces
-  above they fire per write, not per difference, and never replay: a cue to read the
-  record again, not its state. A write that changed nothing still fires, and one
-  change can fire twice (cloud-init's own cue after vmManager's).
-  - A VM's cue fires after each successful write through the facade (config, disk,
-    CD-ROM, USB, graphics, the restart flag, a Wisp pref), hot-plug included (libvirt
-    sends no event for it), under the new name after a rename. Create, delete and
-    restore don't fire: the VM list carries them. Out-of-band changes (`virsh edit`)
-    fire nothing.
-  - A container's cue fires after every `container.json` write and every write of a
-    mount's content.
-  - The other cues: a VM's cloud-init, the settings, the host mounts and their mount
-    state, the managed bridges (a failed create or delete included: netplan may have
-    written part of it), a deleted backup (by any caller, retention included), the
-    containerd images (every pull, update and delete, outside ones included, once more
-    when the event stream resubscribes, and when a container or a runner starts or
-    stops using one: the list names what uses each image), the library's files, the API
-    tokens and the self-update status.
-  - The macOS stubs never fire.
-- **Managers are configured, not reaching out**: `lib/managerBootstrap.js` calls each
-  manager's `configure()` with its paths and callbacks (`resolveMount`,
-  `tryAcquireOperationLock`) before any route registers. **One logger**
-  (settled 2026-11-22): the start's logger is the only one. Every fenced module (the managers, `host`, `mdns`, `networking`,
-  `storage`) gets it the same way, `configure({ logger })`, never by importing one or
-  at connect; the glue reads it from `lib/log.js`, which the start sets first. No code
-  writes to `console`. The start's state migrations
-  configure and connect them first, with the tolerant config reader and
-  `{ watchEvents: false }`: no event subscriptions or timers, so none of the event-driven
-  writes (restart-flag clearing, the network probe), and uncached lists that are complete
-  or throw. They disconnect when done, and the start connects again with events for
-  normal work. Reads write nothing in either mode.
-- **Mechanism is decoupled from trigger.** Any background or maintenance mechanism (the
-  update poll, apt checks, job-TTL cleanup, reconcilers, scheduled backups) is an
-  invocable unit; its triggers — boot, a schedule, events, a manual run — are wired
-  separately, and any trigger can invoke any mechanism. A manual run always works, for
-  testing or because it is needed now. Log for every execution what triggered it and the
-  result.
-
-## Transport
-
-- **One multiplexed SSE stream per tab, `/api/events`**, carries every always-on feed as
-  `{ topic, data }` frames: `stats` (sampled every 5 s), and the event-driven `vms`,
-  `containers`, `sections`, `discovery`, `home`, `backups`, `jobs` and `changes` (references to
-  saved records no other topic carries, which a client showing them GETs again). One
-  connection, not one per feed, because browsers cap plain HTTP/1.1 at 6 connections per
-  origin: a new always-on feed is a new topic, never a new endpoint. The topics and
-  their payloads: [`specs/API.md`](specs/API.md), Events stream.
-- **Each connect opens with the current state**: a new subscriber gets each topic's last
-  frame, and the client replaces its list with it, so one reconnect replaces any stale
-  state. `changes` is the exception: its frames are references, not state, and are not
-  replayed to late subscribers; its connect frame `{ kind: "all" }` tells the client to
-  GET what it shows.
-- **A topic's frame is its whole current state** `[PROJECT]`, on connect and on every
-  change, and a topic may be shaped for the screen that shows it (`home`) (settled
-  2026-11-15: kept over the template's one-record events). `changes` is the exception: it carries a reference
-  to the changed record, which a client showing it GETs ([`specs/API.md`](specs/API.md),
-  `changes` topic payload).
-- **What one view needs gets a scoped stream** `[PROJECT]`, open only while the view is
-  on screen: per-workload stats and logs, the disk and USB streams. **Job progress**
-  streams emit until the job completes or fails, then close. No repeated-GET polling for
-  live data (settled 2026-11-15: kept over the template's by-reference GETs and its one
-  connection per tab).
-- **A stream that goes quiet is reopened**: the server writes a `: keepalive` comment
-  every 25 s; the client re-arms a 60 s read watchdog on every chunk and reconnects with
-  backoff when it fires. A frozen page can't run its watchdog, so every stream also
-  resyncs on `visibilitychange → visible` and on `online` when it has had no bytes for
-  longer than the keepalive. A page the browser keeps in its back-forward cache closes
-  its streams and opens them again when it is shown, so they do not count against the
-  six connections while another page is on screen. A lost session (`AUTH_REQUIRED` or `AUTH_INVALID`) sends the user to sign in; Wisp's
-  refusal (a 4xx with its error body, e.g. a 404 when the stream's subject is gone, a
-  deleted container's logs) stops the stream instead of retrying, and a 4xx that is not
-  Wisp's (a proxy's page) is retried as a lost connection
-  ([`specs/ERROR-HANDLING.md`](specs/ERROR-HANDLING.md#stream-refusals)).
-- **Commands answer once the work has started; the outcome comes through the stream.** A
-  command responds as soon as its input is valid and the work is underway, never waiting
-  for it to finish. It answers with an ack that names what to follow (the job or the
-  record), or with the error that kept it from starting (validation, a conflict, a
-  failed start). Everything after that (progress, the new state, a later failure)
-  reaches clients as events on the records they follow. A request that changes no state,
-  such as a check or a preview, answers with its result; so does a secret shown only
-  once. An instant command, a settings save included, answers with the ack too, never
-  its result (settled 2026-11-15).
-- **Consoles are WebSockets under `/ws`**: VNC bridges the browser to QEMU's VNC port over
-  TCP on `127.0.0.1` ([`specs/CONSOLE.md`](specs/CONSOLE.md)); the container shell drives
-  containerd's exec with a PTY. Both authenticate with the session cookie the browser
-  sends on the upgrade — no token in the URL.
-
-## Repo layout & subsystem boundaries
-
-- `backend/` (the server: `src/index.js` the start, `src/app.js` the app it builds, `src/routes/`, `src/lib/`; `scripts/` holds the
-  privileged helpers and the updater; `migrations/` the state migrations, which
-  `src/lib/stateMigrations.js` runs at the start), `frontend/` (the client), `scripts/`
-  (install, setup, push, release), `systemd/` (unit templates), `config/` (examples),
-  `shared/` (the wire's names both packages import: the events stream's topics, the
-  `changes` kinds, the job kinds; nothing else, and it imports nothing). Each package
-  has its own `package.json`; the root's marks the tree as ES modules, which is how
-  Node reads `shared/`, and the release tarball carries both. `cli/` is the CLI: one Go
-  module, `main` at its top and its parts a flat list of packages under `internal/`,
-  with the two install scripts Wisp serves beside the binaries. It
-  imports nothing from the rest of the repo, and nothing imports it: the REST API is the
-  boundary.
-- Backend subsystems are named modules under `src/lib/`, each behind a facade `index.js`,
-  with platform implementations under `<module>/linux/` and `<module>/darwin/`. App glue —
-  Wisp's own orchestration — stays flat at the top of `src/lib/`, and routes do HTTP
-  concerns and call the facades and the glue. **Every command that changes a workload is
-  one purpose-named function of its side's operation module** (`lib/vmOperations.js`,
-  `lib/containerOperations.js`; settled 2026-11-20), with its lock and its follow-ups:
-  the routes, the MCP tools and the scheduler call the same function, and no route takes
-  an operation lock itself (a lint: `npm run check-fences`). A job's lock is the job
-  starter's; an instant command's, the lock wrapper's, inside the operation. The
-  follow-ups outside the workload's own record (its section assignment and its last
-  backup attempt, both sides'; a container's `.local` name) are written once
-  (`lib/workloadFollowUps.js`), and every backup runs through one orchestration
-  (`lib/workloadBackup.js`). `lib/base/` is the one module every other may import, and
-  imports nothing of Wisp's: the change emitter, the privileged runner and the atomic
-  write
-  (CODING-RULES §7, shared homes). The fences between them are CODING-RULES
-  §7: one caller per external system, and managers free of Wisp glue. The import graph
-  stays acyclic, enforced by a lint (settled 2026-11-15).
-- `frontend/src/`: `api/` (the fetch wrappers and the SSE client), `store/` (one Zustand
-  store per subsystem), `components/` by domain, `apps/` (container-app config UIs),
-  `pages/`, `hooks/`, `lib/`, `utils/`.
-
-## Subsystems
+> The system's parts and what flows between them, one level above the code: how it runs,
+> where state lives, the subsystems and their boundaries. It names a technology only to
+> describe the shape.
 
 ```text
   browser ──REST /api──▶ routes ──▶ app glue ──▶ vmManager ────DBus──▶ libvirt ──▶ QEMU/KVM
      │ ▲   ──WS /ws────▶ consoles ──TCP / exec──▶   │
      │ │                               │       ──▶ containerManager ──gRPC──▶ containerd
-     │ │                               │       ──▶ containerApps ──▶ containerManager
+     │ │                               │       ──▶ containerApps, runners ──▶ containerManager
      │ │                               │       ──▶ host · storage · networking · mdns
      │ └──SSE /api/events◀── topics ◀── manager and module events
   agents ──/mcp──▶ mcp tools ──▶ the same facades and glue as the routes
+  wisp CLI ──REST /api, with a token──▶ routes
 ```
 
-- `vmManager` — VMs on libvirt over DBus, the only libvirt caller; a VM's domain XML is
-  its record ([`specs/VM-MANAGEMENT.md`](specs/VM-MANAGEMENT.md)).
-- `containerManager` — containers on containerd over gRPC, the only containerd caller, in
-  the `wisp` namespace. Each container is a veth port on a host bridge with its own LAN
-  IP by DHCP; `container.json` is its record
+## Run shape
+
+- A **single Node process** (`wisp.service`) on the host it manages, beside libvirt and
+  containerd. It serves the API, the streams, the consoles, the background work and the
+  built client.
+- API and stream routes live under `/api`, console WebSockets under `/ws`, the MCP
+  endpoint at `/mcp`; every other path serves the client. In development the Vite dev
+  server serves the client and proxies `/api` and `/ws`.
+- **The start runs in one order** (`main()` in `backend/src/index.js`): the environment
+  file, the state migrations, the strict checks of the stored config, the managers, the
+  app, the boot work, and the port last. systemd is told that Wisp is ready once it
+  listens. A failed migration, check or port ends the process. A libvirt, a containerd or
+  a mount that cannot be reached is logged, and the start goes on without it.
+- **A module that loads reads no stored state and opens no connection**: the start calls
+  what does, so nothing sees state the migrations have not reached.
+- On SIGTERM no new job starts, what starts jobs on its own stops, the jobs that may be
+  cut are cut, the streams end, and the process exits within a bounded time. Containers,
+  VMs and runs stay on. An unhandled rejection or exception is logged and ends the
+  process.
+- **The `wisp` CLI is a second program**, run on another machine. It uses the REST API
+  with a token and shares no code with the backend, which serves its binaries
+  ([`specs/CLI.md`](specs/CLI.md)).
+- **The updater is a systemd unit of its own**, so an update can stop Wisp and put the
+  previous release back ([`specs/UPDATES.md`](specs/UPDATES.md)).
+
+## State
+
+Persistent state lives in these places. Write runtime state nowhere else.
+
+- **`config/`** in the install folder, kept by every update: the settings and API token
+  hashes (`wisp-config.json`), the password's hash, the host's certificate, the ledger of
+  migrations, the last backup attempts, and the optional `runtime.env`.
+- **libvirt's domain definitions**: a VM's configuration is its domain XML, with Wisp's own
+  settings in its metadata.
+- **`/var/lib/wisp/`**, below. Mounted shares and drives appear under `/mnt/wisp/`.
+- **containerd's own store**: the container images. An uploaded one (`localhost/`) has no
+  other copy.
+- **netplan's files** in `/etc/netplan/`: the host's bridge and the VLAN bridges, which
+  have no record in Wisp.
+
+```
+/var/lib/wisp/
+├── images/                 # the image library: ISOs and disk images
+├── vms/<name>/             # disks, first boot setup and its ISO, UEFI variables
+├── containers/<name>/
+│   ├── container.json      # the container's record
+│   ├── files/              # what its Local mounts hold
+│   └── runs/               # a log and a record for each start
+├── runners/<name>/
+│   ├── runner.json         # the runner's record
+│   └── runs/<run>/         # one run: its record, its log, its folders
+├── backups/                # the local backup destination
+└── updates/                # a downloaded release, on its way in
+```
+
+- **The records are the source of truth** for a container and a runner: what containerd
+  holds of them is only what runs.
+- **A secret lives in the record of what uses it**, in a file only its owner reads, and is
+  write-only through the API: a read answers that it is set, and an edit without it keeps
+  it.
+- Every record is written whole and atomically, one record to a file.
+- State migrations (`backend/migrations/`) bring what an earlier release wrote to the
+  current shape, at the start and only there.
+
+## Events
+
+There is no central bus: each subsystem publishes its own events through its facade, and
+the stream to the client subscribes like any other consumer.
+
+- **A state event** says that a list or a state is different. A consumer subscribes, then
+  reads the state itself, so that it misses nothing. Only a container's network event
+  replays what it last said to a new subscriber; its addresses are in the container's
+  record before it fires.
+- **A change cue** says that a record was written: read it again. It fires at every write,
+  can come twice for one change, and never replays. A change made outside Wisp to a VM's
+  definition sends none.
+- **A one-shot event** says that something happened: a VM stopped, a container's network
+  namespace went. The recovery of avahi's stuck names acts on these two. One that nobody
+  heard is lost.
+- **Mechanism is decoupled from trigger.** A background or maintenance mechanism is a
+  function that boot, a schedule, an event or a person can call; each run is logged with
+  what triggered it and its result.
+- **Managers are configured, never reaching out**: `lib/managerBootstrap.js` hands each its
+  paths, callbacks and logger.
+
+## Transport
+
+- **One SSE stream for each tab, `/api/events`**, carries everything the app always needs,
+  as topics (`shared/wireNames.js`; [`specs/API.md`](specs/API.md), Events stream). A
+  browser allows six connections to a plain-HTTP server across all its tabs, so a new
+  feed is a new topic.
+- **A topic's frame is its whole current state**, sent at connect and at each change,
+  and `stats` every 5 s. The `changes` topic alone carries references: a view that shows
+  the named record reads it again, and at each connect it reads all it shows.
+- **What one view needs is a scoped stream**, open while the view is on screen: a
+  workload's figures and logs, disks, USB devices, a job's progress. Live data is never
+  polled; the one poll waits for the server a self-update brings back.
+- **A stream that goes quiet is reopened**, with backoff, and when the page or the network
+  comes back. A refusal from Wisp ends it, and a lost session leads to sign-in.
+- **A command never answers with the new state**, which arrives through the stream. A long
+  one is a job: it answers once the work has started, naming the job to follow. An instant
+  one answers when it is done, with no body or with the new record's id. Mounting a share
+  or a drive and checking for a new Wisp do their work before they answer
+  ([`specs/API.md`](specs/API.md), Command responses).
+- **Consoles are WebSockets**: a VM's bridges to QEMU's VNC port on loopback, a container's
+  to a shell in it. The session cookie signs them in.
+
+## The client
+
+- The URL is the source of truth for the view and its tab.
+- **Server state reaches a view in three ways**: a store that mirrors a topic; a record,
+  read once for all the views that show it and again when it changes (`useRecord`); and a
+  scoped stream. Three reads stand outside these: the login page's SSO status, a console's
+  check that the server is there, and the wait for a self-update.
+- A service worker (`frontend/public/sw.js`) keeps the app's shell, so that Wisp opened
+  from a phone's home screen with the server out of reach says so. API answers and streams
+  never pass through it.
+
+## Repo layout
+
+- `backend/` — the server: `src/routes/`, `src/lib/`, `migrations/`, and in `scripts/` the
+  privileged helpers and the updater.
+- `frontend/src/` — `api/` (requests and streams), `store/`, `components/` by domain,
+  `apps/` (the settings pages of container apps), `pages/`, `hooks/`, `lib/`, `utils/`.
+- `shared/` — the names both sides use on the wire, and nothing else.
+- `cli/` — the CLI, one Go module, with the two scripts that install it.
+- `scripts/` — install, setup, deploy, release and the checks. `systemd/`, `config/` — unit
+  templates and config examples.
+
+## Boundaries
+
+`npm run check-fences` holds these import rules (its header lists each):
+
+- A backend subsystem is a folder in `src/lib/`, used through its `index.js` where it has
+  one, with `linux/` and `darwin/` implementations where the platform matters. Wisp's own
+  orchestration, the app glue, lies flat in `src/lib/`. The import graph has no cycle.
+- One subsystem speaks to each external system: `vmManager` to libvirt,
+  `containerManager` to containerd, `mdns` to avahi, `outbound` to any HTTP server.
+- **`vmManager` and `containerManager` import nothing of Wisp's glue**: beyond their own
+  files, only `lib/base/` and the `storage`, `networking` and `mdns` facades.
+- `host`, `networking`, `mdns` and `storage` import only each other's facades, `lib/base/`
+  and the shared error factory.
+- `lib/base/` imports nothing of Wisp's, and every module may import it: the change
+  emitter, the runner of privileged helpers and the atomic write.
+- No route takes a workload's lock.
+
+No check holds these:
+
+- The two managers hold what is generic to libvirt and containerd, so that each can be
+  taken out and used elsewhere. What is Wisp's (first boot setup, sections, which names are
+  published, apps) is glue. Each has its own error factory, validators and path helpers:
+  those pairs stay two.
+- Add to `lib/base/` only what every kind of module needs.
+- **A command that changes a workload is one function** in `lib/vmOperations.js`,
+  `lib/containerOperations.js` or `lib/runnerOperations.js`, with its lock and what follows
+  from it. Routes, MCP tools and the scheduler call that function.
+- **Check a host path that comes from a request or a backup with `lib/paths.js`** before a
+  manager opens it: the managers have no view of which paths are allowed.
+- A change to a VM edits the elements already in its domain XML, so that what Wisp does
+  not know of stays.
+
+## Subsystems
+
+- `vmManager` — VMs ([`specs/VM-MANAGEMENT.md`](specs/VM-MANAGEMENT.md)).
+- `containerManager` — containers and images, in containerd's `wisp` namespace; each
+  container is a port on a host bridge with its own LAN address
   ([`specs/CONTAINERS.md`](specs/CONTAINERS.md)).
-- `runners` — runners and their runs, a consumer of containerManager: it starts each run
-  as a one-off task and owns everything else of it, the records (`runner.json`,
-  `run.json`), the run names, the host's pool of MAC addresses, the files a start sends
-  and a fetch returns, and the retention ([`specs/RUNNERS.md`](specs/RUNNERS.md)).
-- `containerApps` — the app recipe layer, a consumer of containerManager: it turns "a
-  Jellyfin with these libraries" into containerManager calls. App identity lives in
-  `container.json`'s `metadata`, which containerManager passes through untouched
+- `containerApps` — turns an app's settings into a container
   ([`specs/CUSTOM-APPS.md`](specs/CUSTOM-APPS.md)).
-- `host` — hardware inventory, GPUs, power, the USB monitor, `/proc` stats, the
-  reboot-required signal, OS updates and SMART summaries
+- `runners` — images run on demand, to their end: the records, the runs, their files and
+  their retention ([`specs/RUNNERS.md`](specs/RUNNERS.md)).
+- `host` — hardware, live figures, USB, power, OS updates
   ([`specs/HOST-MONITORING.md`](specs/HOST-MONITORING.md)).
-- `storage` — `qemu-img` disk operations, the block-device monitor, removable-disk and SMB
-  mounts ([`specs/STORAGE.md`](specs/STORAGE.md)).
-- `networking` — host bridges, `/proc` IPv4 and netplan-managed VLAN bridges; it never
-  imports the managers.
-- `mdns` — Avahi publishing and browsing, and the in-process DNS forwarder that answers
-  containers' `.local` queries.
-- `library` — the image library's files: it owns the listing and every write to the
-  library directory (upload, rename, delete, and the downloads, through `downloads`, that
-  land a file there), checks the file names it is given and refuses to touch a file a VM
-  uses, and announces each write ([`specs/IMAGE-LIBRARY.md`](specs/IMAGE-LIBRARY.md)).
-- `outbound` — the home of outbound HTTP, and nothing else: the SSRF-guarded fetch for
-  URLs from user input and public sources, and the fetch for an endpoint only the
-  operator sets (the OIDC issuer). No other backend file calls the
-  global `fetch`, imports `undici` or Node's HTTP clients, or opens a WebSocket client:
-  `npm run check-fences` holds that much, and cannot see HTTP spoken over a raw socket
-  (`node:net`, `node:tls`) or by a child process (CODING-RULES §7, §9).
-- `downloads` — the image downloads into the library, through `outbound`: a URL, and the
-  sources Wisp knows (Ubuntu and Arch cloud images, Home Assistant OS).
-- `certificates` — the client of the certificate authority (ACME) and of Cloudflare's DNS
-  API, through `outbound`: it gets a certificate for a domain and knows nothing of
-  containers or settings ([`specs/CERTIFICATES.md`](specs/CERTIFICATES.md)).
-- `mcp` — the MCP endpoint: tools over the same facades and glue as the routes, secrets
-  masked ([`specs/MCP.md`](specs/MCP.md)).
-- App glue — the workload operations (`lib/vmOperations.js`, `lib/containerOperations.js`,
-  `lib/runnerOperations.js`: every command on a VM, a container or a runner, its lock and
-  its follow-ups; the follow-ups in `lib/workloadFollowUps.js`), auth and API tokens, settings, cloud-init, backups (the
-  one orchestration `lib/workloadBackup.js`, scheduler, retention, destinations, the
-  attempt status), the job store and its starter (`lib/jobs`: every job, whatever starts
-  it), operation locks, the update checks' jobs and their hourly trigger
-  (`lib/updateChecks.js`), the container mDNS reconciler and the stuck-probe recovery's
-  triggers (`lib/mdnsProbeRecovery.js`), the image list with what uses each image
-  (`lib/containerImages.js`), LAN discovery, the home page, self-update, and the
-  host's certificate: its record, its job, the hourly check and the delivery to the app
-  containers.
+- `storage` — disk images, drives and shares, and their mounts
+  ([`specs/STORAGE.md`](specs/STORAGE.md)).
+- `networking` — the host's bridges and VLAN bridges
+  ([`specs/API-HOST.md`](specs/API-HOST.md), VLAN bridges).
+- `mdns` — `.local` names: publishing and browsing through avahi, and the DNS forwarder
+  that answers containers ([`specs/CONTAINERS-NETWORK.md`](specs/CONTAINERS-NETWORK.md),
+  Local DNS).
+- `library` — the image library's files ([`specs/IMAGE-LIBRARY.md`](specs/IMAGE-LIBRARY.md)).
+- `downloads` — images fetched into the library, from a URL or a source Wisp knows.
+- `certificates` — a certificate for a domain, from the authority and Cloudflare's DNS
+  ([`specs/CERTIFICATES.md`](specs/CERTIFICATES.md)).
+- `outbound` — two fetches: `ssrfSafeFetch` for a URL from user input or a public source,
+  `fetchOperatorEndpoint` for the OIDC issuer.
+- `jobs` — every background job, whatever starts it, and its lock.
+- `mcp` — the MCP tools, secrets masked ([`specs/MCP.md`](specs/MCP.md)).
+- App glue — the workload operations; auth and API tokens; settings; first boot setup;
+  backups and their schedule; the update checks; containers' `.local` names; the home page;
+  discovery of other Wisps; self-update; the host's certificate and its delivery to apps.
