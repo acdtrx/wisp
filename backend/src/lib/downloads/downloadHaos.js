@@ -18,7 +18,7 @@ import { downloadWithProgress } from './downloadFromUrl.js';
 import { createAppError } from '../appErrors.js';
 import { createStallWatchdog, stallMinutes } from '../storage/index.js';
 
-/** The release lookup is one small JSON reply (CODING-RULES §6). */
+/** The release lookup is one small JSON reply. */
 const GITHUB_API_TIMEOUT_MS = 15_000;
 /** The newest releases looked through, release candidates among them. */
 const RELEASES_READ = 10;

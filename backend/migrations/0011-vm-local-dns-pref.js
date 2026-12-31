@@ -1,6 +1,6 @@
 /**
- * Wisp publishes no `.local` name for a VM since 2026-11-20, and its Local DNS
- * pref went with the setting: this removes the `wisp:localDns` child an
+ * Wisp publishes no `.local` name for a VM, and nothing reads a VM's Local DNS
+ * pref: this removes the `wisp:localDns` child an
  * earlier release wrote into every VM's saved definition (and wisp:prefs, or
  * an emptied <metadata>, once no pref is left), through
  * `vmManager.removeVMPref`. Metadata only, so no VM gets the restart flag.

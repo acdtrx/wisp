@@ -13,7 +13,7 @@ const counted = (n, one, many) => (n == null ? `an unknown number of ${many}` : 
 
 export default function HostStatsBar({ embedded = false }) {
   const { data: stats, connection, error, connect, disconnect, retry } = useStatsStore();
-  /* The runs' count shows once a runner exists (docs/specs/UI.md, Host stats pills). */
+  /* The runs' count shows once a runner exists (docs/specs/UI.md, Top Bar). */
   const hasRunners = useRunnerStore((s) => (s.data?.length ?? 0) > 0);
   /* Refused, or reconnecting after a Retry with the refusal still unanswered. */
   const retrying = connection === CONNECTION.CONNECTING;

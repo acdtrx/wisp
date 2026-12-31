@@ -1,13 +1,10 @@
 /**
- * Bakes the eager asset graph into dist/sw.js after a build.
+ * Bakes the eager asset graph into dist/sw.js after a build: exactly what React needs to
+ * boot and draw the offline screen. Runtime caching alone is not enough: a browser may
+ * serve a subresource from its own HTTP cache with no fetch event, and an offline launch
+ * then blanks.
  *
- * The service worker must precache exactly what React needs to boot and render the
- * offline screen. Relying on runtime caching alone is not enough: browsers may
- * serve subresources from their own HTTP cache without dispatching a fetch event,
- * so the worker's asset cache can stay sparse — and then an offline launch blanks.
- *
- * The list is resolved from Vite's build manifest (JSON) rather than by parsing
- * index.html, per CODING-RULES §4. Dynamic imports are excluded: the console and
+ * The list comes from Vite's build manifest. Dynamic imports are left out: the console and
  * xterm chunks are only reachable with the server up.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

@@ -1,12 +1,10 @@
 /**
- * The `wisp` CLI's version check (docs/specs/CLI.md, Version check): a CLI
- * sends its version with every request, and a Wisp of another version
- * refuses the request before the route's handler. Exact match. A request
- * without the header is not checked, since other clients send none, and the
- * public routes (the CLI's own downloads among them) are never checked.
+ * The `wisp` CLI's version check (docs/specs/CLI.md, Version check). A request
+ * without the header is not checked, since other clients send none, nor is a
+ * public route, where the CLI downloads its update.
  *
- * It runs after the auth hook: a refusal of the version then means the token
- * was taken, which lets `wisp login` save a profile it can `wisp update` from.
+ * It runs after the auth hook: a refusal then means the token was taken, which
+ * lets `wisp login` save a profile it can `wisp update` from.
  */
 import { createAppError } from './appErrors.js';
 import { routeAuthLevel } from './auth.js';

@@ -84,7 +84,7 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Default deadline for one REST call (CODING-RULES §6), over the request and
+ * Default deadline for one REST call, over the request and
  * reading its body. An operation that can outlast a short request is a server
  * job: its route answers with the job id at once and the result arrives over
  * the job's stream. Pass `timeoutMs` for a call that needs another bound.
@@ -110,7 +110,6 @@ function timeoutError(timeoutMs) {
   return new ApiError({ code: CLIENT_CODES.TIMEOUT, detail: `Wisp did not answer within ${Math.round(timeoutMs / 1000)} s` });
 }
 
-/** The session is gone: tell the other tabs and go sign in. */
 /** Where the login page finds why a lost session brought the user there (this tab only). */
 export const LOGIN_NOTICE_KEY = 'wisp_login_notice';
 

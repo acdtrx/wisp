@@ -1,7 +1,7 @@
 /**
  * VM consoles listen on localhost only: QEMU's VNC/SPICE has no password, and
  * Wisp's console proxy connects to 127.0.0.1. Create and Graphics edits write
- * `listen='127.0.0.1'` since 2026-10-16; this brings every VM defined earlier
+ * `listen='127.0.0.1'`; this brings every VM an earlier release defined
  * (or cloned/restored from one) to the same — the `listen` attribute and each
  * `<listen type='address'>` child of the saved definition. A running VM keeps
  * its current listener until its next full stop/start, so it gets the

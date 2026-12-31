@@ -1,20 +1,11 @@
 /**
- * OIDC (OpenID Connect) authorization-code login for the single-user app.
+ * OIDC authorization-code login with PKCE (docs/specs/AUTH.md, OIDC / SSO
+ * login). It yields the same `wisp_session` as the password. Who may log in is
+ * the provider's decision: any subject that authenticates is accepted.
  *
- * Wisp stays single-user: a successful OIDC login is treated exactly like a
- * correct password — it yields the same `wisp_session` JWT (still signed with
- * the password-derived secret). Access control is delegated to the identity
- * provider (restrict the Wisp OIDC client to your own user/group there); Wisp
- * accepts any subject that authenticates, but still fully validates the ID
- * token (issuer, audience and authorized party, expiry, nonce, and JWKS
- * signature).
- *
- * No third-party OIDC/JWT library — discovery, JWKS and the token exchange go
- * through the operator fetch of lib/downloads (the issuer may be on the LAN),
- * and ID-token signatures are verified with `node:crypto` (RS256 /
- * ES256 via `createPublicKey({ format: 'jwk' })`), matching the project's
- * "no JWT library / minimize dependencies" rules. The confidential-client
- * flow uses PKCE in addition to the client secret.
+ * No OIDC or JWT library: discovery, JWKS and the token exchange go through the
+ * operator fetch of lib/outbound, since the issuer may be on the LAN, and
+ * ID-token signatures are verified with `node:crypto`.
  */
 import { createHash, createPublicKey, verify as cryptoVerify, randomBytes } from 'node:crypto';
 

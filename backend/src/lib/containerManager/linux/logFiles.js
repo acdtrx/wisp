@@ -122,19 +122,16 @@ export function logFileReadStream(logPath, what) {
  * `offset` of the `readLogFileHistory` call the caller showed, so the history
  * and the follow meet exactly. `onLine(line)` is called once per complete
  * line, in order (blank lines dropped). A trailing line without its newline
- * is held until the newline arrives, or until `hasEnded()` says the writer
- * has ended (then delivered as it stands); one past MAX_PARTIAL_LINE_BYTES is
- * delivered as it stands.
+ * is held until the newline arrives, the writer has ended (`hasEnded()`), or it
+ * passes MAX_PARTIAL_LINE_BYTES; then it is delivered as it stands.
  *
- * With `onEnd`, the follow ends with the writer: once `hasEnded()` answers
- * true, the file is read to its end once more, the held line delivered, and
- * `onEnd()` called once; the follow then stops. Without it, `hasEnded` is
- * asked only to deliver a held line, and the follow goes on until stopped.
+ * With `onEnd`, the follow ends with the writer: the file is read to its end once
+ * more, the held line delivered, and `onEnd()` called once. Without it the follow
+ * goes on until stopped.
  *
- * Reads are serialized: a change notification (fs.watch, the poll) that
- * arrives while a read is in flight marks a rerun instead of starting a
- * second reader over the same byte range. Returns a { stop() } handle; stop
- * closes the file handle once no read is in flight.
+ * Reads are serialized: a change notification that arrives while a read is in
+ * flight marks a rerun instead of starting a second reader over the same bytes.
+ * Returns a { stop() } handle; stop closes the file handle once no read is in flight.
  *
  * @param {string} logPath
  * @param {number} fromOffset

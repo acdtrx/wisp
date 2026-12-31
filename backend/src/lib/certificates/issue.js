@@ -49,20 +49,18 @@ export async function removeTxtRecords(token, records) {
 }
 
 /**
- * Get a certificate for `domain` and `*.<domain>`.
+ * Get a certificate for `domain` and `*.<domain>`: `{ chain, key, validFrom,
+ * validUntil, serial }`, the key a PKCS#8 PEM.
  *
- * - `account`: the stored account (`{ directory, url, key }`) or null; a new
- *   one is registered when it is not this directory's. `onAccount(account)` is
- *   called with the account to keep before anything else is ordered.
- * - `onStep(step)`: each step as it begins (`account`, `order`, `dns`,
- *   `validate`, `finalize`).
+ * - `account`: the stored `{ directory, url, key }` or null; a new one is
+ *   registered when it is not this directory's. `onAccount(account)` gets the
+ *   one to keep before anything is ordered.
+ * - `onStep(step)`: each step as it begins.
  * - `onRecords(records)`: the TXT records written and not yet removed, after
- *   every change, so a cut job's records can be removed by the next.
+ *   every change, so the next job can remove what a cut one left.
  *
- * Resolves `{ chain, key, validFrom, validUntil, serial }`, the key a PKCS#8
- * PEM. A failure is CERTIFICATE_ISSUE_FAILED naming the step, its cause the
- * authority's or Cloudflare's message; `signal` aborting rejects with its
- * reason. The records are removed when it ends, however it ends.
+ * A failure is CERTIFICATE_ISSUE_FAILED naming the step; `signal` aborting
+ * rejects with its reason. The records are removed however it ends.
  */
 export async function issueCertificate({ domain, token, directoryUrl, account, onAccount, onStep, onRecords, signal }) {
   let step = null;

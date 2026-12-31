@@ -32,8 +32,8 @@ import { LATER_RUNS_NOTE } from './runnerForms.js';
 import { lastEndedRun, runIsOn, runsOnText, runStateText } from './runText.js';
 
 /**
- * The runner's figures (UI-RUNNER.md, The runner's page): how many runs are on, and
- * the last run that ended, by its name and outcome.
+ * The runner's figures (docs/specs/UI-RUNNER.md, The runner's page): how many runs are on,
+ * and the last run that ended, by its name and outcome.
  */
 function RunnerFigures({ config, Form }) {
   const runs = config.runs ?? [];

@@ -21,13 +21,10 @@ export function liveConfig(config, item, fields) {
 }
 
 /**
- * The store of one kind of workload (VMs, containers, runners): one base, and a spec
- * with what really differs between them. It mirrors the kind's list topic
- * (`createStreamStore`: `data` is the list), names the workload a page shows
- * (`selected`, whose stats, for a kind that has them, are a scoped stream of their
- * own, `useStatsStore`),
- * holds each workload's action in flight and its action error (workloadActions.js),
- * and runs the commands. A workload's configuration is a record (`useWorkload`).
+ * The store of one kind of workload (VMs, containers, runners): its list topic (`data` is
+ * the list), the workload a page shows (`selected`) with its stats stream
+ * (`useStatsStore`), and each workload's action in flight and action error
+ * (workloadActions.js). A workload's configuration is a record (`useWorkload`).
  *
  * @param {object} spec
  * @param {string} spec.listTopic — the list's `TOPIC`

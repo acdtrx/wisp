@@ -1,18 +1,14 @@
 /**
- * Per-runner operation lock (Wisp glue), in two kinds of hold:
+ * Per-runner operation lock (docs/specs/API-RUNNERS.md, Shared by every route
+ * here), app glue, in two kinds of hold:
  *
- * - a **job** (create, image update, delete) holds the runner alone, through
- *   the job starter (`subject: { type: 'runner' }`), for the job's life;
- * - an **instant command** (a start, a stop, a kill, an edit) takes a shared
- *   hold for its call (lib/runnerOperations.js): any number of them at once,
- *   so starts never wait for each other.
+ * - a job holds the runner alone, through the job starter, for its life;
+ * - an instant command takes a shared hold for its call
+ *   (lib/runnerOperations.js), so starts never wait for each other.
  *
- * A shared hold while a job holds the runner is refused with 409
- * `RUNNER_BUSY` naming the job (docs/specs/API-RUNNERS.md, Jobs on a
- * runner). A job is never refused for a command: it takes the runner, and
- * waits for the commands already in progress to settle before it changes
- * anything (`runnerCommandsSettled`). No route takes it. In-memory only, and
- * synchronous, as the containers' lock.
+ * A job is never refused for a command: it takes the runner, then waits for the
+ * commands in progress (`runnerCommandsSettled`) before it changes anything. In
+ * memory only and synchronous, as the containers' lock.
  */
 import { createAppError } from './appErrors.js';
 

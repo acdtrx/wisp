@@ -1,7 +1,7 @@
 /**
  * An image archive upload (app glue): the upload is received into a staging
  * file, then imported into containerd as a job, which removes the file however
- * it ends (docs/specs/CONTAINERS-IMAGES.md → Image Management, Uploaded images).
+ * it ends (docs/specs/CONTAINERS-IMAGES.md → Uploaded images).
  */
 import { unlink } from 'node:fs/promises';
 
@@ -37,7 +37,7 @@ export async function startContainerImageImportJob({ stage, log }) {
     return await startJob({
       kind: JOB_KIND.CONTAINER_IMAGE_IMPORT,
       title: titleForContainerImageImport(fileName),
-      // A job that must finish (docs/specs/API.md → Jobs that may be cut): a
+      // A job that must finish (docs/specs/API.md → Background jobs): a
       // shutdown does not cut it, and a self-update is refused while it runs.
       log,
       run: async (report) => {

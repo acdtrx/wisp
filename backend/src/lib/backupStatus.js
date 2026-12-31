@@ -1,19 +1,11 @@
 /**
- * Persisted last-backup-attempt status per workload (app-glue).
+ * Each workload's last backup attempt, in `config/backup-status.json`
+ * (docs/specs/BACKUPS.md, Backup attempt status). A failed backup leaves
+ * nothing on disk, so only this file tells of it.
  *
- * The on-disk backup tree only records successes — a failed backup removes
- * its partial directory, so "did last night's scheduled backup work?" is
- * unanswerable from disk alone. This module keeps one small record per
- * workload of the most recent attempt in `config/backup-status.json`,
- * written on every manual/scheduled backup completion. It is a cache of
- * the last outcome, not history: self-healing and safe to delete (an
- * update keeps it, with the rest of config/). A record follows its
- * workload: a rename moves it, a delete drops it.
- *
- * This module also carries the change signal for everything backup-shaped:
- * every write and notifyBackupsChanged() poke subscribers, and the `backups`
- * topic on /api/events re-broadcasts the status snapshot so open tabs know to
- * refresh their backup lists.
+ * It also carries the change cue of every backup list: each write and
+ * notifyBackupsChanged() poke the subscribers, and the `backups` topic sends
+ * the statuses again, on which open tabs refresh their lists.
  */
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';

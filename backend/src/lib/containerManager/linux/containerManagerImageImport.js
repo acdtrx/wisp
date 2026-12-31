@@ -1,15 +1,10 @@
 /**
- * Importing an image archive (the tar `docker save` or `podman save` writes)
- * into containerd: the archive is streamed to the Transfer service over its
- * Streaming service, and each image it names is stored under `localhost/`.
- *
- * containerd cannot rename on import: an image is stored under the name its
- * archive carries, or under a name the import gives it. So the transfer stores
- * each image under a name of the import's own (IMAGE_IMPORT_NAME_PREFIX plus
- * the image's digest), and the archive's names come back in its progress
- * events; once every image is known to be for this host, each is created
- * under its `localhost/` name, and the import's own names are removed. No
- * image under the archive's own name is created or changed on the way.
+ * Importing an image archive into containerd, streamed to its Transfer service
+ * (docs/specs/CONTAINERS-IMAGES.md, Uploaded images). The transfer stores each
+ * image under a name of the import's own (IMAGE_IMPORT_NAME_PREFIX plus the
+ * image's digest), and the archive's names come back in its progress events. Once
+ * every image is known to be for this host, each is created under its
+ * `localhost/` name, and the import's own names are removed.
  */
 import { randomBytes } from 'node:crypto';
 import { open, readdir, unlink } from 'node:fs/promises';
@@ -35,7 +30,7 @@ import { createStallWatchdog, stallMinutes } from '../../storage/index.js';
 
 /**
  * No total bound: an import takes as long as its archive is big, but it is
- * stopped after IMPORT_STALL_MS without progress (CODING-RULES §6). Progress
+ * stopped after IMPORT_STALL_MS without progress. Progress
  * is a window of bytes containerd grants for the archive, or one of its
  * progress events. Once the last byte is sent containerd unpacks the images
  * and reports nothing until it ends: the same bound holds for that.

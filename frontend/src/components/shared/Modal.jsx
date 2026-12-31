@@ -29,15 +29,10 @@ const BODY_PADDING_CLASS = {
 };
 
 /**
- * Shared modal shell. Owns the backdrop, the layer (lib/layers.js: Escape
- * closes only the top layer, Tab stays inside, the page under it is inert,
- * focus returns to the opener on close), and an optional title/X header +
- * footer. Rendered in a portal on `document.body`, so the app root can be made
- * inert under it. Standardized on a `bg-black/40` backdrop (deepened to /60 in
- * dark, where 40% over an already-dark canvas barely separates the dialog from
- * the page) and a `bg-surface-card` body. A click beside the modal closes
- * nothing: Escape, the X and Cancel do. Below `sm` it is a sheet from the bottom of
- * the screen, its footer above the home indicator.
+ * Shared modal shell: the backdrop, the layer (lib/layers.js) and an optional header and
+ * footer. Rendered in a portal on `document.body`, so the app root can be made inert under
+ * it. The backdrop is deeper in dark, where 40% over a dark canvas barely sets the dialog
+ * apart. A click beside the modal closes nothing, so typed input is not lost.
  *
  * @param {boolean} open
  * @param {() => void} onClose - called on the X and on Escape

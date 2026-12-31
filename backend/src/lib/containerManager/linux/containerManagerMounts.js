@@ -1,14 +1,7 @@
 /**
- * Container bind mount definitions: validation and bind-source checks.
- * Supports two kinds of directory sources:
- *   - Local  (default) — backing store lives under <containersPath>/<name>/files/<mountName>
- *   - Storage — backing store lives at <storageMount.mountPath>/<subPath>,
- *               where storageMount is an entry in settings.mounts (SMB share / removable drive).
- * File mounts are always Local, and may be `secret: true` — content write-only (never read back).
- *
- * A third type — `tmpfs` — has no host backing at all: contents live only in kernel memory
- * for the lifetime of the container task and are gone on stop/restart. tmpfs entries carry
- * a sizeMiB cap (default 64) and ignore sourceId/subPath/readonly/containerOwnerUid/Gid.
+ * Container mount definitions: validation and bind-source checks. The kinds of
+ * mount, what an entry may hold and where its data lives:
+ * docs/specs/CONTAINERS-CONFIG.md, Mounts.
  */
 import { join, resolve } from 'node:path';
 import { lstat, mkdir, stat, writeFile, realpath } from 'node:fs/promises';

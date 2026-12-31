@@ -7,7 +7,7 @@ import (
 
 // command is one command of the CLI, with all its help: the help is what an
 // agent learns the CLI from, so no command, flag or argument exists outside
-// it (docs/specs/CLI.md, Commands).
+// it (docs/specs/CLI.md).
 type command struct {
 	Path    string // "login", "containers list"
 	Usage   string // the arguments, as the usage line shows them

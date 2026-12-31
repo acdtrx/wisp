@@ -1,7 +1,7 @@
 /**
  * `container.json` holds secret env values in plaintext (Caddy's DNS token,
  * zot's OIDC secret, …) and container backups carry it plus the mount data.
- * Since 2026-10-16 a container directory is created 0700, `container.json` is
+ * A container directory is created 0700, `container.json` is
  * written 0600, and a container backup's timestamp directory is 0700 with its
  * files 0600; earlier releases left them at the umask default (0755 / 0644).
  * This tightens the existing ones through containerManager: every directory

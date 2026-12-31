@@ -19,10 +19,9 @@ import {
 
 /**
  * Mount points strictly under MOUNT_ROOT that no configured mount owns, in
- * unmount order (reverse of mount order: overmounts and nested mounts before
- * what they sit on). MOUNT_ROOT itself is never a candidate — a mount there is
- * the host's (e.g. a data disk holding /mnt/wisp), not Wisp's. A path with
- * stacked mounts appears once per mount, so each one gets detached.
+ * unmount order: what lies on top first. MOUNT_ROOT itself may be the host's
+ * own mount, and is never one. A path with stacked mounts appears once per
+ * mount, so each one gets detached.
  * @param {import('./storage/mountTable.js').MountEntry[]} mountTable
  * @param {Set<string>} configuredPaths
  * @returns {string[]}
@@ -83,15 +82,10 @@ export async function ensureMounts(log) {
 }
 
 /**
- * Periodic auto-mount retry. `ensureMounts` runs once at boot and gives up on
- * failures (logs and moves on). For long-lived backends, configured mounts
- * that failed at boot (e.g. SMB server unreachable, NIC not yet up) should
- * keep being attempted in the background — without that, the operator has to
- * notice and click Mount manually. Returns a stop function for shutdown.
- *
- * Cadence: 5 minutes. Disks are skipped here — diskMonitor's hotplug handlers
- * (`installMountHotplugHandlers`) already react to insertion events, so an
- * idle disk poll wouldn't change anything.
+ * Every 5 minutes, try again the configured SMB shares that are not mounted:
+ * `ensureMounts` tries once, at the start, when the server or the network may
+ * not be up. Disks are left to their insertion (`installMountHotplugHandlers`).
+ * Returns a stop function for shutdown.
  *
  * @param {{ info: Function, warn: Function }} log
  */

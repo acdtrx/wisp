@@ -4,7 +4,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { createAppError } from './appErrors.js';
 
 /**
- * Every WISP_* variable the backend reads, with its check (CODING-RULES §4). An
+ * Every WISP_* variable the backend reads, with its check. An
  * empty value means unset, as it does for the code that reads it. Other keys in
  * runtime.env are left alone: systemd's EnvironmentFile= shares the file, and
  * GITHUB_TOKEN / NODE_ENV are not Wisp's to police.
@@ -88,7 +88,7 @@ function envInvalid(message) {
 }
 
 /**
- * Parse runtime.env text into `[{ key, value }]`. Strict (CODING-RULES §4): a
+ * Parse runtime.env text into `[{ key, value }]`. Strict: a
  * line that isn't `KEY=value`, a key given twice, or an unknown WISP_* key throws
  * RUNTIME_ENV_INVALID naming the line. `tolerateKeys` skips the lines assigning
  * those keys instead, and nothing else — for the start, which must
@@ -121,15 +121,13 @@ export function parseRuntimeEnvText(content, { tolerateKeys = [] } = {}) {
 }
 
 /**
- * Load KEY=value pairs from <projectRoot>/config/runtime.env into process.env.
- * Only sets keys that are not already present in process.env (under systemd,
- * EnvironmentFile= has set them already). File is optional; no-op if missing.
- * Strict, but for `tolerateKeys` (see parseRuntimeEnvText).
+ * Load <projectRoot>/config/runtime.env, when there is one, into process.env. A
+ * key already set stays: under systemd, EnvironmentFile= has set them. Strict,
+ * but for `tolerateKeys` (see parseRuntimeEnvText).
  *
- * Returns its warnings (none, or the file's permission bits exceeding 0o600 —
- * runtime.env holds secrets like GITHUB_TOKEN), which the start logs once its
- * logger exists. It only warns, not refuses: install/setup scripts also chmod
- * the file at write time.
+ * Returns its warnings, which the start logs once its logger exists. The file
+ * holds secrets: permissions wider than 0600 are warned of, not refused, since
+ * setup sets them too.
  * @returns {string[]}
  */
 export function loadRuntimeEnv(projectRoot, { tolerateKeys = [] } = {}) {

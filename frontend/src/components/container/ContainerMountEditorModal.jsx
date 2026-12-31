@@ -137,7 +137,7 @@ function mountSent(form) {
 }
 
 /**
- * Modal form editor for one container mount (see docs/FRONTEND-RULES.md § Modal
+ * Modal form editor for one container mount (see docs/FRONTEND-RULES.md, Modal
  * form editor). Two entry points like RemovableDriveEditorModal: create — the
  * header Add that was tapped passes its `kind` (`file` | `directory` | `tmpfs`)
  * — or edit `mount`. It takes the mount's values when it opens, and checks duplicates

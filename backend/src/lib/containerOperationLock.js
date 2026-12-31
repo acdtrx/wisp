@@ -1,23 +1,10 @@
 /**
- * Per-container operation lock (Wisp glue — containerManager stays policy-free,
- * CODING-RULES §7). The container counterpart of `vmOperationLock.js`.
+ * Per-container operation lock (docs/specs/CONTAINERS-LIFECYCLE.md,
+ * Per-container operation lock), app glue. containerManager cannot import it:
+ * its own starts and writes take it through `tryAcquireContainerOperationLock`,
+ * handed to `containerManager.configure` (lib/managerBootstrap.js).
  *
- * Every command that changes a container's state, config or files takes this
- * lock, so at most one of them runs per container at a time. A second one is
- * refused with 409 `CONTAINER_BUSY` naming the running operation instead of
- * queueing: the caller retries once it finishes. A job takes it through the
- * job starter (lib/jobs), for the job's life; an instant command through
- * `withContainerOperationLock`, for the call, in lib/containerOperations.js —
- * no route takes it. The list lives in docs/specs/CONTAINERS-LIFECYCLE.md →
- * Per-container operation lock.
- *
- * The restart policy and the backend-start autostart pass live inside
- * containerManager, which can't import this module; they take the same lock
- * through `tryAcquireContainerOperationLock`, injected via
- * `containerManager.configure({ tryAcquireOperationLock })`
- * (lib/managerBootstrap.js).
- *
- * In-memory only: a backend restart ends every operation that held a lock.
+ * In memory only: a backend restart ends every operation that held a lock.
  * Acquire is synchronous, so a caller that acquires before its first `await`
  * after the check cannot race another request for the same container.
  */

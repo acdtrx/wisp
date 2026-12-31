@@ -1,12 +1,9 @@
 /**
- * Home page overlay: the sparse, human half of the launcher. Everything a tile
- * *is* (URL, backing workload, live state) is derived from workload data on
- * every read — this module owns only what a person decided: which groups exist,
- * which tile sits where, per-tile renames/icons/hides, and manually added links.
- *
- * Clones the sections pattern (`lib/sections.js`): every mutation goes through
- * `commitHomepage`, which persists under the settings write lock and then
- * announces the change so the `home` topic on /api/events re-pushes.
+ * What a person decided about the Home page (docs/specs/API-WORKSPACE.md, Home
+ * page): groups, placements, renames, icons, hides and added links. What a tile
+ * is comes from the workloads at each read (lib/homeTiles.js). Every change
+ * goes through `commitHomepage`, which saves under the settings write lock,
+ * then announces it so that the `home` topic is sent again.
  */
 import { randomUUID } from 'node:crypto';
 

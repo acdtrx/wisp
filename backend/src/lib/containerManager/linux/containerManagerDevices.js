@@ -1,14 +1,7 @@
 /**
- * Validation + helpers for `container.json -> devices[]`.
- *
- * v1 only supports `type: "gpu"` (Intel/AMD render nodes). The array shape is
- * deliberately generic — we expect to add other host chardev types later — but
- * the current validator caps it at one entry and a single allowed type.
- *
- * Unlike VM PCI passthrough (VFIO), exposing a device to a container does not
- * detach it from the host kernel. The host driver still owns the device; we
- * just make the existing chardev visible inside the container's mount + cgroup
- * namespaces. See docs/specs/CONTAINERS-CONFIG.md → Devices entry.
+ * Validation of `container.json` → `devices[]`: at most one entry, of type "gpu".
+ * It is an array of typed entries so that another kind of host device fits.
+ * What an entry gives the container: docs/specs/CONTAINERS-CONFIG.md, Devices.
  */
 import { containerError } from './containerManagerConnection.js';
 

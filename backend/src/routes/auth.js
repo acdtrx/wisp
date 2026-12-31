@@ -29,14 +29,11 @@ function clearSessionCookies(reply, request) {
 }
 
 /**
- * The OIDC callback URL — register exactly this as the redirect URI in the
- * provider. Built from `advertisedUrl` (the configured browser-facing URL) when
- * set, so no request header can steer it. Without one it falls back to the
- * request origin: `request.protocol` honors X-Forwarded-Proto only from
- * trusted proxies, and the Host header is whatever the browser sent. A forged
- * Host can only come from a non-browser client, and a provider that
- * exact-matches registered redirect URIs (OIDC Core requires it) rejects the
- * resulting authorization request.
+ * The OIDC callback URL, the redirect URI registered with the provider. From
+ * `advertisedUrl` when set, so no request header can steer it; else from the
+ * request, whose `protocol` honors X-Forwarded-Proto only from trusted proxies.
+ * A forged Host can only come from a non-browser client, and a provider that
+ * exact-matches redirect URIs (OIDC Core requires it) refuses the result.
  */
 async function oidcRedirectUri(request) {
   const { advertisedUrl } = await getSettings();
@@ -56,7 +53,7 @@ function redirect(reply, location) {
  * The OIDC routes' error handler: they are browser navigations, so a refusal
  * (a querystring that fails its schema, or anything else that escapes the
  * handler) ends on the login page with `?sso=error`, never a JSON body
- * (docs/specs/API-AUTH.md, OIDC / SSO login).
+ * (docs/specs/AUTH.md, OIDC / SSO login).
  */
 function redirectOidcFailure(err, request, reply) {
   const { error, detail } = errorBody(err);

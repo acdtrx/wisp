@@ -25,8 +25,8 @@ CMD="$1"
 # Pattern matched against apt/dpkg output to identify lock-contention errors.
 LOCK_PATTERN='Could not get lock|Could not open lock|Unable to (acquire|lock)|Resource temporarily unavailable|already locked|frontend is locked'
 
-# Bounds (CODING-RULES §6; the values are contracts in docs/specs/HOST-MONITORING.md
-# § OS Updates). Every package-manager step passes its output through to stderr
+# Bounds, each inside the backend's own (host/linux/osUpdates.js). Every
+# package-manager step passes its output through to stderr
 # and keeps a copy for lock detection. A step that shows progress is stopped
 # here after a time without output, so a hung one is killed rather than
 # orphaned holding the lock: the index refresh after REFRESH_IDLE seconds, the

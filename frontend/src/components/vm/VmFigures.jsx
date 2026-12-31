@@ -50,14 +50,9 @@ function phoneRate(up, down) {
 
 /**
  * The VM's figures, shown in `Form` (the row or the card, docs/specs/UI.md, Workload
- * pages), by its state: paused or stopped, they say so; running, its stats stream's
- * figures as far as the stream has them (none before its first frame);
- * another state, its figures while the stream has them, else the state's word:
- * address and host name (from the guest agent, when it answers: left out until it
- * does) and uptime, then CPU and the disk and network rates: each way under its arrow,
- * and on a phone, whose one line holds no more, both ways summed into one number; each
- * is a dash on the first frame, whose rates are not known yet. A
- * stats read that failed shows its error in their place until the next good frame.
+ * pages). The address and host name come from the guest agent, and are left out until it
+ * answers. A rate is a dash on the first frame, which has none yet; on a phone, whose one
+ * line holds no more, a rate's two directions are one sum.
  */
 export default function VmFigures({ state, Form }) {
   const stats = useVmStatsStore(liveData);

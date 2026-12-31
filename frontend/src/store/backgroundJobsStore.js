@@ -4,13 +4,11 @@ import { JOB_KIND, TOPIC } from '../../../shared/wireNames.js';
 import { createStreamStore, topicSource } from './streamStore.js';
 
 /**
- * The server's jobs, as the `jobs` topic lists them, each with what its progress
- * stream brought. The topic is the only source of rows: it lists every job,
- * whoever started it, and drops a finished one when the server expires it. A
- * job's progress, result and error come from its own stream
- * (`GET /api/jobs/:jobId/progress`), never from the topic.
+ * The server's jobs. The `jobs` topic is the only source of rows; a job's progress,
+ * result and error come from its own stream (`GET /api/jobs/:jobId/progress`), never from
+ * the topic.
  *
- * @typedef {{ type: 'vm' | 'container', name: string }} JobSubject
+ * @typedef {{ type: 'vm' | 'container' | 'runner', name: string }} JobSubject
  *
  * @typedef {Object} JobProgress - what a job's progress stream brought
  * @property {string | null} step
@@ -163,12 +161,10 @@ function followJob(jobId) {
 }
 
 /**
- * Follow a job by the jobId its ack named, listed by the topic yet or not:
- * resolve with its result, or reject with its error, an ApiError as `api()`
- * throws: how the job ended when it did not end done — its error event,
- * `JOB_CANCELLED` (an interruptible job cut at shutdown: not a success) or
- * `JOB_GONE` (the server no longer knows the job). The job runs on the server
- * whether or not anyone waits for it.
+ * Follow a job by the jobId its ack named, listed by the topic yet or not: resolve
+ * with its result, or reject with an ApiError as `api()` throws: the job's own,
+ * `JOB_CANCELLED` (cut at a shutdown: not a success) or `JOB_GONE` (the server no
+ * longer knows the job).
  * @param {string} jobId
  * @returns {Promise<unknown>}
  */
@@ -204,7 +200,7 @@ export function awaitJob(jobId) {
 /**
  * The jobs running now, as the tray shows them: listed by the topic and not yet ended,
  * a terminal event already received counting as the end. The one answer to "which jobs
- * are running" (docs/FRONTEND-RULES.md, Data).
+ * are running".
  * @param {Record<string, BackgroundJobRow>} jobs
  * @returns {BackgroundJobRow[]}
  */

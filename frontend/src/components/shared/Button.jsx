@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 /*
- * The one text button (docs/FRONTEND-RULES.md, Design): its look comes from `variant`
+ * The one text button (docs/FRONTEND-RULES.md, Buttons): its look comes from `variant`
  * and `size`, never from the caller's classes. `className` is placement only (position,
  * margin, flex or grid self-placement, width), and the primitive sets none of those
  * itself: two classes for one property resolve by their order in the CSS, not in the

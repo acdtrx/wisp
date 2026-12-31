@@ -41,7 +41,7 @@ func (c *call) loadConfig() (*config.File, string, error) {
 }
 
 // target picks the Wisp, first match: --profile; WISP_URL with WISP_TOKEN;
-// the default profile (docs/specs/CLI.md, The environment).
+// the default profile (docs/specs/CLI.md, Signing in).
 func (c *call) target() (*target, error) {
 	if c.profile != "" {
 		f, _, err := c.loadConfig()

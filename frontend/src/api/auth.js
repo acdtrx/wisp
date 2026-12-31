@@ -12,7 +12,7 @@ export function changePassword(currentPassword, newPassword) {
 // 401 → /login redirect in the shared client.
 export async function getOidcStatus({ signal } = {}) {
   try {
-    const deadline = AbortSignal.timeout(15_000); // CODING-RULES §6
+    const deadline = AbortSignal.timeout(15_000); // a bare fetch has no time limit of its own
     const res = await fetch('/api/auth/oidc/status', { credentials: 'include', signal: signal ? anySignal([signal, deadline]) : deadline });
     if (!res.ok) return { enabled: false };
     return await res.json();

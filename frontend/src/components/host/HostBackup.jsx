@@ -14,7 +14,7 @@ import SettingsEditor from './SettingsEditor.jsx';
 import { backupForm, backupProblem, backupSent, mountText } from './settingsForms.js';
 
 /**
- * Where backups go (docs/specs/BACKUPS.md, Backup destinations): the local path, and a
+ * Where backups go (docs/specs/BACKUPS.md, Destinations): the local path, and a
  * second destination, any configured mount (an SMB share or an adopted drive).
  */
 export default function HostBackup() {

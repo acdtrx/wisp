@@ -1,8 +1,8 @@
 /**
  * Default seccomp filter for container tasks: Docker's default profile
- * (`seccomp/default.json`, vendored unmodified from moby/profiles — Apache-2.0,
- * attribution and license in `seccomp/NOTICE.txt`), converted to the OCI
- * `linux.seccomp` shape exactly as moby's `setupSeccomp` does it:
+ * (`seccomp/default.json`, vendored unmodified; attribution and license in
+ * `seccomp/NOTICE.txt`), converted to the OCI `linux.seccomp` shape exactly as
+ * moby's `setupSeccomp` does it:
  *
  *   - `architectures` = the archMap entry for the host arch plus its sub-arches;
  *   - each syscall rule is kept or dropped by its `includes` / `excludes`
@@ -11,10 +11,9 @@
  *     against the running kernel's major.minor;
  *   - `comment`, `includes` and `excludes` never reach the runtime.
  *
- * The profile allows ~370 syscalls and answers everything else with EPERM;
- * with the default capability set (no CAP_SYS_ADMIN) it also blocks namespace
- * creation via clone flags, returns ENOSYS for clone3 (libc falls back to
- * clone), and refuses AF_ALG / AF_VSOCK sockets.
+ * With the default capability set it also blocks namespace creation via clone
+ * flags, answers clone3 with ENOSYS so that libc falls back to clone, and refuses
+ * AF_ALG / AF_VSOCK sockets.
  */
 import { release } from 'node:os';
 

@@ -1,13 +1,7 @@
 /**
- * A VM's lifecycle — agent scope (an admin token calls them too): start, stop,
- * force stop and restart, the commands the REST routes run (lib/vmOperations.js),
- * their lock included — a busy VM answers VM_BUSY. Nothing that changes what
- * a VM is: creating, editing, its devices, pause and resume stay off MCP.
- *
- * Start, stop and force stop are jobs, as on the REST API: the tool checks what it
- * can at once (those errors return immediately), starts the job and returns
- * its ack `{ jobId, kind, title, subject }`; `get_job` reads it to the end. A
- * restart is a request the guest acts on: it answers at once.
+ * A VM's lifecycle, agent scope: the commands the REST routes run
+ * (lib/vmOperations.js), their lock included. What stays off MCP, and how a
+ * tool that starts a job answers: docs/specs/MCP.md, Tools.
  */
 import { vmNameSchema } from '../../validation.js';
 import {

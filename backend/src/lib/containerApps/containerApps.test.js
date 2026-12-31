@@ -2,7 +2,7 @@
  * An app config save on a stand-in containerManager (node --test
  * --experimental-test-module-mocks), and the Caddy app's own module: when a save
  * reloads a running container and when it leaves everything to the restart
- * (docs/specs/CUSTOM-APPS.md, Live Reload), and what the Caddy app derives
+ * (docs/specs/CUSTOM-APPS.md, Live reload), and what the Caddy app derives
  * with and without the host's certificate.
  */
 import { beforeEach, mock, test } from 'node:test';

@@ -1,9 +1,6 @@
 /**
- * A run's output (docs/specs/RUNNERS.md, Output): each kept folder's content
- * as a `.tar.gz` made as it is sent, what a start takes for a folder, or one
- * file of it by its path. A symbolic link is archived as a link, never
- * followed; what is neither a file, a folder nor a link (a socket, a fifo the
- * process left) is left out.
+ * A run's output (docs/specs/RUNNERS.md, Output), read from its kept folders and
+ * archived as it is sent. A symbolic link is archived as a link, never followed.
  *
  * A fetch only reads: what the run's user could not read was opened when the
  * run ended (openForReading), so any number of fetches go on together.

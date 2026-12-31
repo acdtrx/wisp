@@ -1,11 +1,11 @@
 /**
- * No-progress watchdog for size-dependent work (CODING-RULES §6): a disk
- * convert, a disk copy, a backup tar run as long as the data is big, so a fixed
- * cap would either kill a legitimate job or mean nothing. Instead the work is
- * killed once it shows no progress for `stallMs` — progress being a `poke()`
- * from its output or byte stream, or a change in what a probe returns (the
- * destination's allocated blocks, the process's bytes read). `probe` is one
- * probe or a list; any of them changing counts.
+ * No-progress watchdog for size-dependent work: a disk convert, a disk copy, a
+ * backup tar run as long as the data is big, so a fixed cap would either kill a
+ * legitimate job or mean nothing. Instead the work is killed once it shows no
+ * progress for `stallMs` — progress being a `poke()` from its output or byte
+ * stream, or a change in what a probe returns (the destination's allocated
+ * blocks, the process's bytes read). `probe` is one probe or a list; any of
+ * them changing counts.
  */
 import { readFile, stat } from 'node:fs/promises';
 

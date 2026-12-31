@@ -1,14 +1,8 @@
 /**
- * Wisp instance discovery — Wisp-glue between settings and the mDNS module.
- *
- * Announces this instance as a `_wisp._tcp` service (TXT: url/name/version)
- * and browses the LAN for peer instances, keeping a peer map that the
- * discovery SSE route pushes to the frontend. All DBus plumbing lives in the
- * mdns module — this file carries only Wisp policy: what to announce, how to
- * self-filter, and the peer-list change event.
- *
- * The settings PATCH route calls `refreshWispAnnouncement` after a successful
- * update so name/URL/toggle changes take effect without a restart.
+ * LAN discovery (docs/specs/DISCOVERY.md), the glue between the settings and
+ * the mDNS module: what this Wisp announces, which of the services it sees are
+ * peers, and the event for a change of the list. A save of the settings calls
+ * `refreshWispAnnouncement`, so it takes effect without a restart.
  */
 import { hostname } from 'node:os';
 

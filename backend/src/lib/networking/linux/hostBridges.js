@@ -94,9 +94,9 @@ export async function getDefaultBridge() {
 }
 
 /**
- * Startup check of WISP_DEFAULT_BRIDGE (CODING-RULES §4): the problem when it
- * names no host bridge, else null — so a mistyped override never leaves the
- * default to another bridge.
+ * Startup check of WISP_DEFAULT_BRIDGE: the problem when it names no host
+ * bridge, else null — so a mistyped override never leaves the default to
+ * another bridge.
  */
 export async function checkDefaultBridgeOverride() {
   const envBridge = process.env.WISP_DEFAULT_BRIDGE?.trim();
@@ -179,14 +179,12 @@ function ifInet6HexToText(hex) {
 }
 
 /**
- * First usable global-scope IPv6 CIDR on `ifname` from /proc/<pid>/net/if_inet6
- * (kernel SLAAC lands there; nothing asks the CNI/DHCP layer for IPv6).
+ * First usable global-scope IPv6 CIDR on `ifname` from /proc/<pid>/net/if_inet6,
+ * where the kernel's SLAAC puts it: neither CNI nor DHCP is asked for IPv6.
  * Line format: `<32-hex address> <ifindex> <prefixlen> <scope> <flags> <ifname>`,
- * numeric fields hex. GUA (2000::/3) preferred over ULA (fc00::/7); link-local
- * and tentative/deprecated/temporary/dadfailed addresses are skipped.
+ * numeric fields hex. A GUA (2000::/3) is preferred over a ULA (fc00::/7).
  *
  * @param {number} pid - Host PID (container init from containerd Tasks.Get)
- * @param {string} [ifname]
  * @returns {Promise<string|null>} e.g. `fdc0:b179:e4ea:4cbc:5054:ff:fe91:ad5f/64` or null
  */
 export async function ipv6GlobalCidrFromProcIfInet6(pid, ifname = 'eth0') {

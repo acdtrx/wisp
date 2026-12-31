@@ -1,25 +1,16 @@
 /**
  * The one in-memory job store and its starter (docs/specs/API.md, Background
- * jobs). Every job, whatever starts it, goes through `startJob`; nothing else
- * creates one.
+ * jobs). Every job, whatever starts it, goes through `startJob`.
  *
- * Replay history: every event goes live to the connected streams, but the
- * store keeps only what a late subscriber needs — consecutive events with the
- * same `step` are progress updates of that step, so each replaces the
- * previous one. A reconnecting stream gets one event per step transition (the
- * latest progress of each), not one per progress tick.
- *
- * Stream end: the terminal event (`done` / `error` / `cancelled`) is the last thing a
- * stream receives — the store ends every connected stream right after it, and
- * a stream registering on a finished job gets the replay and is ended without
- * joining the fan-out list. Keepalives are the SSE layer's (lib/sse.js).
- *
- * Expiry: a finished job stays fetchable for JOB_TTL_MS measured from its
- * end, then the sweep removes it.
- *
- * List changes: `subscribeJobsChange` handlers run when the list `listJobs`
- * answers changes — a job created, a job ended, finished jobs expired —
- * never on a progress event (progress stays on each job's stream).
+ * - Replay: consecutive events with the same `step` are progress of that step,
+ *   and each replaces the previous one in the history, so a stream that
+ *   reconnects gets the latest of each step and not every tick.
+ * - Stream end: the terminal event (`done` / `error` / `cancelled`) is the last
+ *   a stream receives; the store then ends it. A stream registering on a
+ *   finished job gets the replay and is ended. Keepalives are lib/sse.js's.
+ * - Expiry: a finished job stays fetchable for JOB_TTL_MS from its end.
+ * - `subscribeJobsChange` handlers run when the list `listJobs` answers changes
+ *   (a job created, ended or expired), never on a progress event.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -238,51 +229,35 @@ function assertStartArgs({ kind, title, subject, scope, check, log, run }) {
 }
 
 /**
- * Start a job and answer its ack `{ jobId, kind, title, subject }` — the only
- * way a job is created.
+ * Start a job and answer its ack: the only way a job is created. What the ack
+ * and the refusals are to a client, and which jobs are shared or may be cut:
+ * docs/specs/API.md, Background jobs.
  *
- * Once shutdown has begun (`refuseNewJobs`), every start, a shared one
- * included, is refused with SHUTTING_DOWN: one whose async check was still
- * pending when it began too, once the check settles.
- *
- * The claim is decided in one synchronous step, so two starts in one tick
- * never both pass: a job with a subject claims its workload's operation lock
- * first (held: the busy error, `VM_BUSY` / `CONTAINER_BUSY`, and no job); a
- * job without one is claimed by its registration, right after its check.
- *
- * - `subject`: the workload a job of a subject kind acts on (SUBJECT_KINDS),
- *   absent for any other kind. The lock is taken under the kind's label and
- *   released when `run` settles (or earlier, by `releaseLock`), before the
- *   terminal event, so an action taken on `done` never meets a stale busy.
- * - `check()`: runs after the claim, before the job exists; what it throws is
- *   thrown to the caller (the lock released), never a failed job. Under a
- *   subject's lock it may be async; without a subject it must be synchronous,
- *   since nothing holds the claim across an await.
- * - `shared`: while a running job of this kind (and subject) covers the
- *   start, answer that job's ack and start nothing. `scope` narrows what a
- *   job covers: a job with no scope covers every start of its kind, one with
- *   a scope only the starts of that scope.
- * - `interruptible`: the job need not finish — `cancelInterruptibleJobs`
- *   (shutdown) aborts its run's `signal`, and a run that then rejects ends
- *   it `cancelled`. Other jobs must finish and get no signal.
- * - `run(report, signal, releaseLock)`: `report(event)` pushes a progress
- *   event; the resolved value is the job's `result` (`{ step: 'done',
- *   result }`) and must hold only what a client may see — no host paths. A
- *   rejection fails the job with its error body. `releaseLock()` gives the
- *   subject's lock back before the job ends: only the VM stop calls it, once
- *   its request is sent, so it waits for the guest without the lock
- *   (BACKUPS.md, Per-VM operation lock).
+ * The claim is decided in one synchronous step, so two starts in one tick never
+ * both pass: a job with a subject takes its workload's operation lock, and one
+ * without is claimed by its registration, right after its check. Once shutdown
+ * has begun every start is refused with SHUTTING_DOWN, one whose async check
+ * was pending included.
  *
  * @param {object} opts
  * @param {string} opts.kind - a JOB_KIND value
  * @param {string} opts.title
- * @param {JobSubject} [opts.subject]
- * @param {boolean} [opts.shared]
- * @param {string | null} [opts.scope]
- * @param {boolean} [opts.interruptible]
- * @param {() => Promise<void> | void} [opts.check]
+ * @param {JobSubject} [opts.subject] - for a kind that has one (SUBJECT_KINDS)
+ * @param {boolean} [opts.shared] - when a running job of this kind and subject
+ *   covers the start, answer its ack and start nothing
+ * @param {string | null} [opts.scope] - what the job covers; null covers every
+ *   start of its kind, a scope only the starts of that scope
+ * @param {boolean} [opts.interruptible] - a shutdown may cut it: `run` gets a
+ *   `signal`, and a run that rejects once it aborted ends the job `cancelled`
+ * @param {() => Promise<void> | void} [opts.check] - runs after the claim,
+ *   before the job exists: what it throws is the caller's error, never a failed
+ *   job. Without a subject it must be synchronous: nothing holds the claim
+ *   across an await
  * @param {import('fastify').FastifyBaseLogger} opts.log
  * @param {(report: (event: object) => void, signal?: AbortSignal, releaseLock?: () => void) => Promise<unknown>} opts.run
+ *   `report` pushes a progress event. The resolved value is the job's `result`,
+ *   which clients see: no host paths. `releaseLock` gives the subject's lock
+ *   back before the job ends (docs/specs/BACKUPS.md, Per-VM operation lock)
  * @returns {Promise<JobAck>}
  */
 export async function startJob({

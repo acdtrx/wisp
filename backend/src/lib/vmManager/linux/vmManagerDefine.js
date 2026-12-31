@@ -1,7 +1,8 @@
 /**
  * The one way a VM's saved definition is changed: read it, apply a change,
- * define it back (docs/specs/VM-MANAGEMENT.md). Every read-change-define in
- * vmManager goes through redefineVM; create and restore define a new domain.
+ * define it back (docs/specs/VM-MANAGEMENT.md, Changing a VM). Every
+ * read-change-define in vmManager goes through redefineVM; create and restore
+ * define a new domain.
  */
 import { connectionState, getDomainXML, hasSavedDefinition, vmError } from './vmManagerConnection.js';
 import { parseDomainRaw, buildXml, domainNameFromParsed } from './vmManagerXml.js';
@@ -25,13 +26,11 @@ function inWriteQueue(domPath, write) {
 }
 
 /**
- * Change the saved definition of the domain at `domPath`. Under the domain's
- * write queue: read the definition with the secure flag (so a console
- * password set outside Wisp is written back), call `change(dom, { xml,
- * parsed })` on the parsed `<domain>` (`xml` the definition as read), and
- * define the result — unless `change` returns `false` (nothing to write).
- * `change` may throw before anything is written. A VM undefined since the
- * caller looked it up (`virsh undefine`, on a running VM too) is VM_NOT_FOUND:
+ * Change the saved definition of the domain at `domPath`, in its write queue:
+ * `change(dom, { xml, parsed })` edits the parsed `<domain>` in place. `xml` is
+ * the definition as read, secrets included, so a console password set outside
+ * Wisp is written back. `change` returns `false` when there is nothing to write,
+ * and may throw. A VM undefined since the caller looked it up is VM_NOT_FOUND:
  * a define would bring it back. A failed define throws `defineError(err)`,
  * LIBVIRT_ERROR by default. Resolves whether it defined.
  * @param {string} domPath

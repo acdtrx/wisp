@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# The shared parts of Wisp's privileged helpers (CODING-RULES §12, Privileged
-# helpers). Not a helper: setup installs it beside them, 0644, with no sudoers
+# The shared parts of Wisp's privileged helpers (docs/CODING-RULES.md, Shell).
+# Not a helper: setup installs it beside them, 0644, with no sudoers
 # rule, and each helper sources it first, from its own folder:
 #   source "${BASH_SOURCE[0]%/*}/wisp-helper-lib.sh"
 # so a helper finds it in the repo (its tests) as on the host.

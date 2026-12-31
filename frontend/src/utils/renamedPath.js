@@ -12,8 +12,7 @@ export function renamedPath(pathname, kind, name, target) {
 /**
  * Where a workload page goes when its record is gone (`gone`) and the workload it showed,
  * by its `uuid` (the record's, last seen), is in the list under another name: that name,
- * or null — the gone page stays (clients follow a workload by its uuid, settled
- * 2026-11-16).
+ * or null — the gone page stays.
  */
 export function renamedElsewhere({ gone, uuid, name, list }) {
   if (!gone || !uuid || !Array.isArray(list)) return null;

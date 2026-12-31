@@ -1,12 +1,7 @@
 /**
- * Jellyfin app module.
- *
- * Wraps the official `jellyfin/jellyfin` image with managed `/config` + `/cache`
- * mounts, zero or more user-defined media libraries (each mounted at
- * `/media/<label>` from a Storage source) and an optional GPU passthrough
- * toggle that wires into the generic container `devices` field. The user still
- * enables hardware acceleration inside Jellyfin's admin UI — we only expose
- * the device.
+ * Jellyfin app module (docs/specs/CUSTOM-APPS.md, App: Jellyfin). `gpuEnabled`
+ * only gives the container the device: the user turns hardware acceleration on
+ * in Jellyfin's own admin page.
  */
 import { createAppError as containerError } from '../appErrors.js';
 import { getRawMounts } from '../settings.js';
@@ -104,7 +99,7 @@ async function generateDerivedConfig(appConfig) {
   // GPU passthrough is delegated to the generic `devices` field. When enabled,
   // we auto-pick the first available host GPU (Intel or AMD render node). On
   // multi-GPU hosts users can eject to a generic container and edit Devices
-  // directly — keeping the app-level UI to a single checkbox per the v1 scope.
+  // directly, which keeps the app-level UI to a single checkbox.
   let devices = [];
   if (appConfig.gpuEnabled) {
     const gpus = await listHostGpus();

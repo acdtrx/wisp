@@ -11,16 +11,9 @@ import { getContainersPath } from './containerPaths.js';
 import { writeJsonAtomic } from '../../base/index.js';
 
 /**
- * Sidecar pinning OCI image "modified" timestamps by digest.
- *
- * Why: containerd's Transfer service bumps `updatedAt` on every pull, including
- * idempotent re-pulls during update checks. Without a pin, every check resets
- * every image's displayed Modified timestamp to "just now". We remember the
- * first containerd `updatedAt` we see for each (ref, digest) and keep returning
- * it until the digest actually changes. Hidden file inside `containersPath` —
- * containerManager owns this directory after configure(), so the sidecar
- * lives with the manager's other private state. Cache only; if missing,
- * code returns `{}` and rebuilds on next pull.
+ * Sidecar with the first `updatedAt` containerd gave for each (ref, digest), shown
+ * until the digest changes: containerd moves its own at every pull, an update
+ * check's included. A cache: a missing file is made again.
  */
 const OCI_META_FILE = '.oci-image-meta.json';
 

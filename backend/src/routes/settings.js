@@ -126,7 +126,7 @@ export default async function settingsRoutes(fastify) {
 
   // Session-only: whoever controls the issuer controls a
   // full browser login, so an API token must never be able to repoint it —
-  // docs/specs/AUTH.md § Denied surfaces.
+  // docs/specs/AUTH.md, Denied surfaces.
   fastify.patch('/settings/oidc', {
     config: { auth: 'session' },
     schema: {

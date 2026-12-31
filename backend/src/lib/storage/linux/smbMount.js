@@ -1,5 +1,6 @@
 /**
- * SMB mount/unmount via the unified wisp-mount helper (subcommand `smb`).
+ * SMB shares through the `wisp-mount` helper: `smb-mount`, `smb-check`, and the
+ * `unmount`, `unmount-lazy` and `rmdir` that disks share.
  */
 import { writeFile, rm, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,11 +12,10 @@ import { runWispMount } from './wispMountHelper.js';
 import { storageLogger } from '../storageLog.js';
 
 /*
- * Each ends after the helper's own worst case (docs/specs/STORAGE.md,
- * Timeouts), each of its commands with 2 s to end: a mount's credentials
- * owner read (10 s), mkdir (10 s) and mount (20 s); a check's owner read,
- * mkdir, mount (15 s), umount (8 s) and rmdir (10 s); an unmount's 60 s, long
- * enough to flush after a large backup; an rmdir's 10 s.
+ * Each ends after the helper's own worst case, each of its commands with 2 s to
+ * end: a mount's credentials owner read (10 s), mkdir (10 s) and mount (20 s);
+ * a check's owner read, mkdir, mount (15 s), umount (8 s) and rmdir (10 s); an
+ * unmount's 60 s, long enough to flush after a large backup; an rmdir's 10 s.
  */
 const MOUNT_TIMEOUT_MS = 50_000;
 const CHECK_TIMEOUT_MS = 70_000;
@@ -34,13 +34,9 @@ function sanitizeStderr(msg) {
 }
 
 /**
- * Reject characters that have load-bearing meaning in either the wisp-mount
- * config file format (which is line-oriented `key=value`) or in mount.cifs
- * credentials files (`username=` / `password=` / `domain=` lines).
- *
- * Newlines/CR would create extra config keys; commas would have appeared as
- * extra `mount -o` options under the prior argv-based scheme and remain
- * reserved here for safety. The caller surfaces SMB_INVALID to the operator.
+ * Refuse a line break, which would add a line to the credentials file
+ * mount.cifs reads, and a comma, which separates mount options: the helper
+ * refuses one in a share too.
  */
 function assertNoForbiddenChars(field, value) {
   if (value == null) return;
@@ -56,14 +52,12 @@ function assertNoForbiddenChars(field, value) {
 }
 
 /**
- * The helper's credentials argument, and the file behind it: `guest` with no
- * username and no password; otherwise a file in mount.cifs's format (one
- * `key=value` per line) with the username and always a `password=` line, empty
- * when none was given, so mount.cifs never asks for one. Mode 0600, in a 0700
- * folder of its own; the caller removes the folder once the helper returned
- * (mount.cifs reads the file at once). The password never crosses argv. The
- * modes are set at creation: process.umask is process-global, and would race
- * with other file-create sites.
+ * The helper's credentials argument, and the folder of its file for the caller
+ * to remove once the helper returned: `guest` with no username and no password,
+ * else a file in mount.cifs's format, so the password never crosses argv. It
+ * always has a `password=` line, so mount.cifs never asks for one. The modes
+ * are set at creation: process.umask is process-global, and would race with
+ * other file-create sites.
  * @returns {Promise<{ credentials: string, dir: string | null }>}
  */
 async function credentialsArg({ username, password }) {

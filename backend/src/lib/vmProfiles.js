@@ -1,5 +1,5 @@
 /**
- * What each VM profile sets at create (docs/specs/VM-MANAGEMENT.md, Profiles): the one
+ * What each VM profile sets at create (docs/specs/VM-MANAGEMENT.md, Creation): the one
  * table. The create request names its profile; what it also sends wins over the
  * profile's values. The VM stores its profile's name; later edits change its settings,
  * never its profile. `firstBootSetup`: whether a VM of the profile takes a first boot

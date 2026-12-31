@@ -74,16 +74,14 @@ export async function addContainerMount(containerName, mountDef) {
 }
 
 /**
- * Update one mount by current storage key (name). Optional rename moves files/<old> to files/<new>
- * (Local mounts only — Storage mounts use the name purely as a config key).
+ * Update one mount, found by its current name. A rename moves a Local mount's
+ * files/<old> to files/<new>.
+ * `secret` (file mounts only): turning it on tightens the existing file to 0600;
+ * turning it off empties the file first, since its content was write-only, and
+ * restores the plain-file mode.
  * @param {string} containerName
  * @param {string} mountName - current mount name in config
  * @param {{ name?: string, containerPath?: string, readonly?: boolean, sourceId?: string|null, subPath?: string, secret?: boolean }} changes
- *
- * `secret` (file mounts only) is not part of the OCI spec, so flipping it alone needs no
- * restart. Turning it on tightens the existing file to 0600; turning it off empties the
- * file first (the content was write-only, and dropping the flag must not make it
- * readable) and restores the plain-file mode.
  */
 export async function updateContainerMount(containerName, mountName, changes) {
   if (!changes || typeof changes !== 'object') {

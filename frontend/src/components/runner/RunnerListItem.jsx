@@ -11,7 +11,7 @@ import WorkloadListItem from '../shared/WorkloadListItem.jsx';
 import RunDialog from './RunDialog.jsx';
 
 /**
- * A runner's row in the left panel (docs/specs/UI-RUNNER.md, In the shell): its icon,
+ * A runner's row in the left panel (docs/specs/UI.md, Left Panel): its icon,
  * green while a run is on, its name with "N running", and its shortened image. Its
  * hover action, Run, opens the Run dialog; it is off while a job holds the runner,
  * naming the job. In organize mode it is dragged, or moved by its section picker.

@@ -61,12 +61,11 @@ export function isUpgradeInProgress() {
 }
 
 /*
- * Bounds (CODING-RULES §6; contracts in docs/specs/HOST-MONITORING.md § OS
- * Updates): the helper passes apt's output through on stderr, and the
- * run is stopped after this long without any of it. Each is above the
- * helper's own bound for its steps, which stops a hung step first: `list` 90 s
- * over 60 s each, `upgrade` 15.5 min over the 15 min a dkms or initramfs build
- * can be silent for.
+ * The helper passes apt's output through on stderr, and the run is stopped
+ * after this long without any of it. Each is above the helper's own bound for
+ * its steps, which stops a hung step first: `list` 90 s over 60 s each,
+ * `upgrade` 15.5 min over the 15 min a dkms or initramfs build can be silent
+ * for.
  */
 const LIST_IDLE_MS = 90_000;
 const UPGRADE_IDLE_MS = 15.5 * 60_000;

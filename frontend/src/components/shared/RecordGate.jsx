@@ -3,9 +3,8 @@ import { Loader2 } from 'lucide-react';
 import RecordError from './RecordError.jsx';
 
 /**
- * A view's states before its record has data (`useRecord`): a loading line until it
- * first answers, its failure with a Retry, "gone"; then the children. A form never
- * renders before its record, so a Save cannot write defaults back. The error of a
+ * A view's states before its record has data (`useRecord`), then the children. A form
+ * never renders before its record, so a Save cannot write defaults back. The error of a
  * later read, over data shown, is the view's to place (`RecordError`).
  *
  * @param {{ record: ReturnType<import('../../hooks/useRecord.js').useRecord>, what: string,

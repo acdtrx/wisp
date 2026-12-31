@@ -120,10 +120,9 @@ async function moveRenamedMountsAndWrite(name, renamePairs, config) {
 /**
  * Partially update a container's config. Returns { requiresRestart, removedMounts }.
  *
- * `mounts` replaces the mount list. It never deletes mount data: a Local mount
- * that leaves the list keeps files/<name> on disk and is reported in
- * `removedMounts`; the caller deletes that data explicitly with
- * `deleteRemovedMountData` when that is what it means. `mountRenames`
+ * `mounts` replaces the mount list and deletes no data: a Local mount that leaves
+ * the list keeps files/<name> on disk and is reported in `removedMounts`, for the
+ * caller to delete with `deleteRemovedMountData`. `mountRenames`
  * ({ oldName: newName }, only alongside `mounts`) marks entries of the new list
  * as renamed current mounts — their Local data moves to the new name.
  */

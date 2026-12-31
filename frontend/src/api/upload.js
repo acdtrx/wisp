@@ -2,7 +2,7 @@ import { API_TIMEOUT_MS, leaveForLogin, readCsrfToken } from './client.js';
 import { ApiError, CLIENT_CODES, errorFromBody, isSessionLost } from './errors.js';
 
 /*
- * CODING-RULES §6: no total cap while sending — a large file on a slow link
+ * No total cap while sending — a large file on a slow link
  * takes as long as it takes — but 60 s without upload progress aborts it. Once
  * the body is sent, the reply is a short request (API_TIMEOUT_MS): what can
  * take longer, such as extracting an uploaded zip, is a job the reply names.

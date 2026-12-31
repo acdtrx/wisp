@@ -200,14 +200,10 @@ function isNetworkShare(source) {
 }
 
 /**
- * Filesystem usage of the host's local storage, from the mount table + statfs.
- * One row per mount point: when mounts are stacked on a path, the topmost
- * (last in mount order) is the one statfs sees, so it alone is reported.
- * Excludes pseudo/virtual filesystems, network-namespace bind mounts and
- * containerd's task mounts (containers / CNI: not host storage), and network
- * shares — a statfs on a share that does not answer would block the main
- * thread (a share's state is the Mounts card's). A read that fails leaves its
- * row out and is logged once for its path.
+ * Filesystem usage of the host's local storage. Of the mounts stacked on a path
+ * only the topmost is reported: it is the one statfs sees. A network share is
+ * left out because a statfs on one that does not answer blocks the main thread.
+ * A read that fails leaves its row out.
  * @returns {{ mount: string, device: string, totalBytes: number, usedBytes: number, availBytes: number }[] }
  */
 export function getFilesystemUsage() {

@@ -26,8 +26,8 @@ source "${BASH_SOURCE[0]%/*}/wisp-helper-lib.sh"
 readonly MOUNT_ROOT=/mnt/wisp
 FSTYPES=(ext4 btrfs vfat exfat ntfs3)
 
-# Each ends, with its kill grace, inside the backend's own bound
-# (docs/specs/STORAGE.md, Timeouts): mount 20 s; unmount 60 s, long enough to
+# Each ends, with its kill grace, inside the backend's own bound on the call
+# (smbMount.js, diskMount.js): mount 20 s; unmount 60 s, long enough to
 # flush after a large backup; an smb check's mount 15 s and its umount 8 s (it
 # writes nothing to flush).
 readonly MOUNT_SEC=20

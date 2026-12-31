@@ -26,10 +26,10 @@ export default function RunnerImageGroup({ config, busy, onUpdate }) {
 }
 
 /**
- * Update image (UI-RUNNER.md, Image): the runner's image pulled again, or another one
- * typed or picked with Browse. A job, which can take as long as a pull: the form stays
- * open until the server took it (a refusal stays in the form), then hands its ack to
- * `onStarted`, the page that follows it to its end, and closes.
+ * Update image (docs/specs/API-RUNNERS.md, Runners): the runner's image pulled again, or
+ * another one typed or picked with Browse. A job, which can take as long as a pull: the
+ * form stays open until the server took it (a refusal stays in the form), then hands its
+ * ack to `onStarted`, the page that follows it to its end, and closes.
  */
 export function RunnerImageEditor({ config, onStarted, onClose }) {
   const { form, setField } = useEditor(() => ({ image: config.image || '' }));

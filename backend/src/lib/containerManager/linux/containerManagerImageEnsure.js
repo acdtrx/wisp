@@ -1,7 +1,7 @@
 /**
  * The image a new workload is defined from, made present in the library:
  * the name containerd holds already, used as it is, or the normalized ref,
- * pulled (CONTAINERS-IMAGES.md → Image Management). A container's create and a
+ * pulled (docs/specs/CONTAINERS-IMAGES.md, Image management). A container's create and a
  * runner's create share it.
  */
 import { containerError } from './containerManagerConnection.js';
@@ -12,11 +12,10 @@ import { pullImage, assertImagePullable } from './containerManagerPull.js';
 const PULL_PROGRESS_MS = 15_000;
 
 /**
- * Resolve `requested` and pull it unless containerd holds that name already.
- * The literal name containerd holds (an import's `localhost/…`, a picked
- * library name) is used verbatim — the only way a local-only ref works; a
- * `localhost/` ref is never pulled. Throws IMAGE_PULL_FAILED for a pull that
- * fails, CONTAINER_IMAGE_NOT_FOUND for a local ref that is not there.
+ * Resolve `requested` and pull it, unless containerd holds that name already: it
+ * is then used as it is, the only way a local-only ref works. Throws
+ * IMAGE_PULL_FAILED for a pull that fails, CONTAINER_IMAGE_NOT_FOUND for a
+ * `localhost/` ref that is not there, which is never pulled.
  * @param {string} requested
  * @param {(event: object) => void} [onStep] - progress
  * @returns {Promise<string>} the ref to store

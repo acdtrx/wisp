@@ -1,15 +1,8 @@
 /**
- * vmManager-internal path helpers.
- *
- * Pushed in via `vmManager.configure({ vmsPath })` during boot. Replaces the
- * former `lib/paths.js`/`lib/config.js` reach-arounds, so vmManager carries
- * no Wisp policy dependencies (precondition for eventual lib extraction).
- *
- * Scope is narrow on purpose: vmManager only needs the VM root to compute its
- * own per-VM dirs. The image-library root and the user-input path security
- * gate (`assertPathInsideAllowedRoots`) are Wisp policy and live in
- * `lib/paths.js` — routes resolve+validate before handing absolute paths to
- * vmManager.
+ * vmManager's own paths. The VM root comes in through
+ * `vmManager.configure({ vmsPath })`, so vmManager imports none of Wisp's policy
+ * (docs/ARCHITECTURE.md, Boundaries). Which paths a request may name is that
+ * policy: the caller checks them with `lib/paths.js` before it hands them over.
  */
 import { resolve, sep } from 'node:path';
 

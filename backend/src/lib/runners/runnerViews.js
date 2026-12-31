@@ -68,7 +68,7 @@ export async function getRunDetail(runnerName, runName) {
 }
 
 /**
- * The runners as the overview shows them (API-HOST.md, GET /api/overview):
+ * The runners as the overview shows them (docs/specs/API-HOST.md, Overview):
  * each one's image, and its runs that are on, newest first, with the
  * addresses they answer at.
  */

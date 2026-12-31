@@ -7,14 +7,11 @@ import { WorkloadBusyContext } from './workloadBusy.js';
 
 /**
  * The shell of an editor that opens over a page (docs/FRONTEND-RULES.md, Modal form
- * editor): its fields, then Cancel and Save. `save` is the editor's command
- * (`useCommand`): Save is busy until the server answers, and its failure shows at the
- * bottom of the form, which stays open. `blocked` says why Save is off (a problem with
- * the values, or nothing changed), and over a workload's page Save is off, saying why,
- * while a job holds the workload; `onSubmit` runs on Save and on Enter. While Save
- * runs the form cannot be closed (Cancel, Escape or the X), so its failure shows.
- * A save run under keys (one form, two writes) shows one banner per failed key,
- * `errorPrefix(key)` naming it. `footerStart` holds a secondary action, at the left.
+ * editor). `save` is the editor's command (`useCommand`); while it runs the form cannot be
+ * closed, so its failure shows. `blocked` says why Save is off, as a job that holds the
+ * page's workload does; `onSubmit` runs on Save and on Enter. A save run under keys (one
+ * form, two writes) shows one banner per failed key, `errorPrefix(key)` naming it.
+ * `footerStart` holds a secondary action, at the left.
  */
 export default function FormModal({
   title, subtitle, saveLabel = 'Save', save, blocked, onSubmit, onClose, size = 'sm', footerStart, errorPrefix, children,

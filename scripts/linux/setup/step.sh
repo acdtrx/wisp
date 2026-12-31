@@ -27,17 +27,14 @@ step_begin() {
   trap step_stop TERM INT
 }
 
-# step_stop: a stop — TERM, which setup sends to the step alone (a step
-# started in the background ignores INT, which bash cannot trap then; INT
-# reaches a step run at a terminal) — the step
-# knows which of what it runs may be cut short. TERM to the rest of the step's
-# session (the command it waits for, what that started), then STEP_ON_STOP when
-# the step set one (the bridge step's undo, which ends the step itself, with
-# 143 too), then exit 143; setup waits until
-# the session is empty. A step runs no foreground command that can outlast
-# NET_CMD_SEC (anything longer goes through step_run), so a stop is acted on
-# within that. Inside a section that must finish (step_hold), the stop waits
-# for step_release.
+# step_stop: the handler of a stop: TERM, which setup sends to the step alone (a
+# step started in the background ignores INT, which bash cannot trap then), or
+# INT at a terminal. TERM to the rest of the step's session, then STEP_ON_STOP
+# when the step set one (the bridge step's undo, which exits 143 itself), then
+# exit 143; setup waits until the session is empty. A step runs no foreground
+# command that can outlast NET_CMD_SEC (anything longer goes through step_run),
+# so a stop is acted on within that. Inside a section that must finish
+# (step_hold), the stop waits for step_release.
 step_stop() {
   if (( STEP_HELD )); then STEP_STOP_HELD=1; return 0; fi
   # From here a further stop only waits: the undo's tools keep their own
@@ -136,8 +133,7 @@ unit_on() {
 # of the step is acted on at once (step_stop) — how a step runs anything that
 # can outlast NET_CMD_SEC. With <idle-secs> above 0, cmd's output is passed
 # through and cmd is stopped after that many seconds without a line, returning
-# 124: the inactivity bound for a command that shows progress (CODING-RULES
-# §6); cmd runs in a process group of its own inside the step's session, which
+# 124: the inactivity bound for a command that shows progress; cmd runs in a process group of its own inside the step's session, which
 # gets TERM, and KILL STEP_RUN_GRACE_SEC later. With 0, cmd carries its own
 # bound (its `timeout`, or the systemd job's). Returns cmd's exit status.
 STEP_RUN_GRACE_SEC=10

@@ -1,5 +1,5 @@
 /**
- * The import order of CODING-RULES §11, for check-imports.mjs: each file's import
+ * The project's import order, for check-imports.mjs: each file's import
  * declarations in three groups, in this order, with a blank line where one group
  * ends and the next begins:
  *   1. the platform: `node:` modules;

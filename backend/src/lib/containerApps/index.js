@@ -1,13 +1,8 @@
 /**
- * containerApps — Wisp's app recipe layer. Sits beside routes as a peer
- * consumer of containerManager: takes a high-level app spec (e.g. Jellyfin
- * with libraries + GPU toggle) and translates it into containerManager API
- * calls (createContainer, updateContainerConfig, putMountFileTextContent,
- * execCommandInContainer). containerManager has zero knowledge of apps.
- *
- * Storage: each app container's metadata lives at config.metadata.app
- * (string id) and config.metadata.appConfig (object). containerManager
- * persists `metadata` verbatim and never introspects it.
+ * containerApps — makes a container from an app's config, and calls
+ * containerManager as any other caller does. The app's id and its config are in
+ * the record's `metadata.app` and `metadata.appConfig`; the manager stores
+ * `metadata` as it is and knows nothing of apps (docs/specs/CUSTOM-APPS.md).
  */
 import {
   createContainer,
@@ -77,8 +72,7 @@ export function maskAppSecrets(config) {
 /**
  * Names of the file mounts the container's app module declares secret for its
  * current appConfig (`getSecretMountNames`). Derived at read time from the stored
- * appConfig, so app containers need no stored flag — and none created before the
- * flag existed needs a migration.
+ * appConfig, so app containers need no stored flag.
  */
 export function appSecretMountNames(config) {
   const appModule = getAppModule(config?.metadata?.app);
@@ -169,23 +163,13 @@ export function assertMountContentReadable(config, mountName) {
 }
 
 /**
- * Refuse direct writes to a mount of an app container — its content (PUT content,
- * file upload) and its row definition (row PATCH: a rename would move a declared
- * secret file out from under its declared name).
+ * Refuse direct writes to a mount of an app container: its content, and its row
+ * (a rename would move a declared secret file out from under its declared name).
+ * The app's module makes both from appConfig at each save, so a raw write would
+ * be silently overwritten by the next one.
  *
- * An app container's mount list belongs to its app module: create and
- * `applyAppConfig` write `mounts` wholesale from `generateDerivedConfig`, and the
- * module regenerates every file mount's content from appConfig on each save, so a
- * raw write would desync disk from appConfig and be silently overwritten on the
- * next save. Mount ownership is decided by the module that owns the container
- * (`metadata.app` resolving to a registry module) — the same condition under which
- * the UI swaps the generic Mounts section for the app's config form. A
- * `metadata.app` with no registered module owns nothing. Reads are not refused
- * here: a non-secret app file (a Caddyfile) is readable; secret ones are refused
- * by `assertMountContentReadable`.
- *
- * The mount must exist in `config.mounts`; unknown names fall through so the
- * manager's own 404 still applies.
+ * A `metadata.app` with no registered module owns nothing. An unknown mount name
+ * falls through, so the manager's own 404 still applies.
  */
 export function assertMountNotAppManaged(config, mountName) {
   const appType = config?.metadata?.app;
@@ -240,7 +224,7 @@ function appContext(appModule, certificate) {
 }
 
 /**
- * The URLs a container's app publishes (CUSTOM-APPS.md, getPublishedLinks), or
+ * The URLs a container's app publishes (docs/specs/CUSTOM-APPS.md, getPublishedLinks), or
  * none; `certificate` as for `applyAppConfig`.
  */
 export function appPublishedLinks(config, { certificate } = {}) {
@@ -255,16 +239,9 @@ export function usesHostCertificate(config) {
 }
 
 /**
- * Create an app container. Computes the derived config from the app module,
- * builds an expanded spec with all the regular containerManager fields plus
- * `metadata.app`/`metadata.appConfig`, then writes derived file contents into
- * the file mounts via the standard `putMountFileTextContent` primitive.
- *
- * On any failure after the container is created, the container is deleted
- * (rollback) so partially-configured containers don't linger.
- *
- * `certificate` is the host's certificate, given to an app that uses it
- * (`appContext`).
+ * Create an app container: its spec is the app module's derived config, and the
+ * derived files are written into its mounts once it exists. When that fails the
+ * container is deleted again. `certificate` as for `appContext`.
  *
  * @returns {Promise<{ name: string }>} createContainer's result — the create
  *   job's completion payload.
@@ -341,30 +318,13 @@ function envReplacementPatch(current, next) {
 }
 
 /**
- * Apply a new app config to an existing app container. Validates, derives,
- * persists the new metadata + container fields (env/mounts/devices), writes
- * any updated mount file contents, and — if the container is running —
- * issues the app's reload command. A container that needs a restart is not
- * reloaded (CUSTOM-APPS.md, Live Reload): a saved field the task only reads at
- * start changed (env, mount layout, devices: the manager's rule), or the
- * container already flagged restart required — the running task lacks what the
- * new files were written for. `pendingRestart` is then set (or stays). An app
- * with no reload command needs a restart for a changed mount file too, and for
- * nothing else. The flag is also set when the app reports
- * `requiresRestartForChange`, or the reload exec fails. `certificate` is the
- * host's, for an app that uses it.
+ * Apply a new app config to an existing app container: save it with what the app
+ * module derives from it, then reload the running app or flag a restart. When it
+ * does which, and what a refused reload (`APP_RELOAD_FAILED`) puts back:
+ * docs/specs/CUSTOM-APPS.md, Live reload. `certificate` as for `appContext`.
  *
- * When the reload itself rejects the new state (`APP_RELOAD_FAILED`), the
- * persisted config and mount file contents are rolled back to the previous
- * state before the error propagates — the app kept serving its old config,
- * so leaving the rejected one on disk would make the next restart/reboot
- * boot the container into a config its own app already refused.
- *
- * Mount data follows the app's intent, never a name diff: mounts the module
- * reports as renamed (`getMountRenames`) keep their data under the new name,
- * and the data of Local mounts the new config drops is deleted only once the
- * new config stands — after the reload accepted it, or when it will apply on
- * the next start — so a rejected reload still finds the data it rolls back to.
+ * The data of the Local mounts the new config drops is deleted last, so a
+ * refused reload still finds the data it rolls back to.
  *
  * Returns `{ requiresRestart, reloaded? }`.
  */

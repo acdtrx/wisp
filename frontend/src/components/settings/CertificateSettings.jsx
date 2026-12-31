@@ -66,7 +66,7 @@ function CertificateState({ record, jobRunning, step }) {
 }
 
 /**
- * The host's certificate (docs/specs/UI-HOST.md, App Config): the domain and whether a
+ * The host's certificate (docs/specs/UI-HOST.md, Tab: App Config): the domain and whether a
  * Cloudflare token is set, with an Edit; the certificate's state; Renew now and Remove.
  * With no setting it says what the certificate is for and offers Set up.
  */

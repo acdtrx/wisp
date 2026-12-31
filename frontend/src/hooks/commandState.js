@@ -1,10 +1,8 @@
 /**
  * The value logic of the command hook (useCommand.js), pure so it can be tested. A
- * hook's commands are named by key (a table's rows, or a control's own command): runs
- * of different keys are independent and may be in flight together; a key runs once
- * at a time; each key holds its own error, until it is dismissed or that key runs
- * again — another key's run never touches it. A run may say what its key stands for
- * (`about`: what its error names, the row it runs on), held with the key while it runs
+ * hook's commands are named by key (a table's rows, or a control's own command): each key
+ * runs once at a time and holds its own error, which another key's run never touches.
+ * `about` is what a run says its key stands for (the row it runs on), held while it runs
  * and while its error stands, so a key is never parsed back.
  *
  * @typedef {{ inflight: ReadonlySet<unknown>, errors: ReadonlyMap<unknown, unknown>, abouts: ReadonlyMap<unknown, unknown> }} CommandState

@@ -165,16 +165,12 @@ for pkg in "${PACKAGES[@]}"; do
 done
 echo ""
 
-# Retitle the topmost CHANGELOG date heading. Project rule: every push has a
-# new dated section at the top; this turns "## YYYY-MM-DD" into
-# "## YYYY-MM-DD (vX.Y.Z)" for the version that's about to be tagged.
-#
-# Prereleases skip this entirely: a beta consumes no CHANGELOG section, so the
-# unreleased batch stays unreleased and the stable cut that follows retitles it and
-# ships the full notes. (The release workflow's notes extraction finds no matching
-# section for a prerelease tag and falls back to a one-line "Wisp <tag>" note — the
-# intended behavior for a beta.) A dirty CHANGELOG.md is still folded into the
-# release commit either way, just not retitled.
+# Retitle the topmost CHANGELOG heading: "## YYYY-MM-DD" becomes
+# "## YYYY-MM-DD (vX.Y.Z)". A prerelease skips this, so the stable release that
+# follows takes the whole batch as its notes (docs/specs/UPDATES.md, Tag
+# convention); the release workflow finds no section for a prerelease's tag and
+# writes a one-line note. A dirty CHANGELOG.md is folded into the release commit
+# either way.
 echo "--- Update CHANGELOG ---"
 if [[ "$PRERELEASE" == "1" ]]; then
   echo "  Prerelease — CHANGELOG left untouched; its notes land with the stable release."

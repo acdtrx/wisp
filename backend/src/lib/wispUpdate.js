@@ -1,15 +1,8 @@
 /**
- * Self-update: poll GitHub Releases hourly, download + verify the latest tarball,
- * stage it under /var/lib/wisp/updates/, and hand off to wisp-updater.service
- * (a Type=oneshot systemd unit) which installs it and restarts the service
- * in its own cgroup, fully detached from this backend process.
- *
- * Which release counts as "latest" depends on the host's `updateChannel`
- * setting: stable takes GitHub's own latest (prereleases excluded server-side),
- * beta takes the highest semver among the recent releases.
- *
- * Repo defaults to acdtrx/wisp; override with WISP_UPDATE_REPO in runtime.env
- * for forks or testing.
+ * Self-update (docs/specs/UPDATES.md): checks GitHub's releases every hour,
+ * downloads and verifies a release's tarball, stages it under
+ * /var/lib/wisp/updates/ and hands it to wisp-updater.service, which installs
+ * it and restarts Wisp.
  */
 import { readFileSync, createReadStream } from 'node:fs';
 import { mkdir, readdir, rm, access, writeFile, rename } from 'node:fs/promises';
@@ -356,7 +349,7 @@ async function downloadToFile(url, destPath, onProgress, signal) {
 }
 
 /*
- * The release tar extract is bounded on inactivity (CODING-RULES §6): GNU tar
+ * The release tar extract is bounded on inactivity: GNU tar
  * prints a checkpoint dot every 100 records (~1 MB), and tar is stopped after
  * TAR_IDLE_MS without one. macOS dev has bsdtar, which has no checkpoints: a
  * fixed bound there.
@@ -506,19 +499,11 @@ export function checkStagedVersion(stagingDir, version) {
 }
 
 /**
- * Trigger wisp-updater.service. Because that's a separate systemd unit running
- * in its own cgroup with its own stdio, the updater is fully decoupled from
- * this backend process — when the updater stops wisp.service as its
- * first real step, nothing connecting the two breaks.
- *
- * Hand-off contract:
- *   - Backend writes the staging path to /var/lib/wisp/updates/target.
- *   - Backend invokes `sudo -n /usr/bin/systemctl start --no-block wisp-updater.service`.
- *   - Updater reads the target file and the install dir (from the unit's
- *     WISP_INSTALL_DIR env), does its job, deletes the target file on success.
- *
- * UI detects completion by polling GET /api/host for wispVersion === target.
- * Updater progress is in journald: `journalctl -u wisp-updater.service`.
+ * Start wisp-updater.service on the staged tree. It is a unit of its own, so it
+ * outlives this process when it stops wisp.service. The staging path travels in
+ * /var/lib/wisp/updates/target; the install folder is in the unit. The page
+ * sees the end in GET /api/host's `wispVersion`, and the updater's progress is
+ * in the journal (`journalctl -u wisp-updater.service`).
  */
 export async function applyUpdate(stagingPath) {
   if (typeof stagingPath !== 'string' || !stagingPath.startsWith(`${STAGING_ROOT}/${STAGED_TREE_PREFIX}`)) {
@@ -539,7 +524,7 @@ export async function applyUpdate(stagingPath) {
   await writeFile(tmp, `${stagingPath}\n`, { mode: 0o644 });
   await rename(tmp, TARGET_FILE);
 
-  // --no-block returns at once; 15 s means sudo or systemd hung (CODING-RULES §6).
+  // --no-block returns at once; 15 s means sudo or systemd hung.
   await runPrivileged('/usr/bin/systemctl', ['start', '--no-block', UPDATER_UNIT], { timeoutMs: 15_000 });
   return { started: true };
 }

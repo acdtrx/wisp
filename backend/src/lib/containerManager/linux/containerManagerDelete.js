@@ -61,14 +61,11 @@ async function unlessGone(promise) {
 }
 
 /**
- * Delete a container: stop its task, withdraw its services, tear down its
- * network, remove its snapshot and its containerd record, then its files (or,
- * with deleteFiles false, everything but files/). A step that fails stops the
- * delete there and names itself; what it would have removed, and everything
- * after it, stays — the container is still listed, and a second delete carries
- * on, since each step takes "not there" as done. A network lease that cannot
- * be released is the exception: the rest runs, and the delete ends as
- * CONTAINER_DELETE_INCOMPLETE naming it.
+ * Delete a container, with `deleteFiles` false keeping its files/. A step that
+ * fails stops the delete there and names itself; the container is still listed,
+ * and a second delete carries on, since each step takes "not there" as done. A
+ * network lease that cannot be released is the exception: the rest runs, and the
+ * delete ends as CONTAINER_DELETE_INCOMPLETE naming it.
  */
 export async function deleteContainer(name, deleteFiles = true) {
   const step = async (what, fn) => {

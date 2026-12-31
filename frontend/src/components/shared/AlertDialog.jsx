@@ -2,8 +2,7 @@ import Modal from './Modal.jsx';
 import Button from './Button.jsx';
 
 /**
- * Single-button informational dialog. Drop-in replacement for `alert()`.
- *
+ * Single-button informational dialog.
  * @param {boolean} open
  * @param {string} [title]
  * @param {string} [message]

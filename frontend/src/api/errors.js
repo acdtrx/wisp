@@ -1,14 +1,9 @@
 /**
- * The client's one error object (docs/specs/ERROR-HANDLING.md). The server
- * answers every failure, on every channel, as `{ error: <CODE>, detail }`;
- * the client turns it into an ApiError, and errors it makes itself (a
- * deadline, a job that is gone) are ApiErrors with their own code and no
- * status. Branch on `code`, show through `errorText`: never on message text.
+ * The client's one error object (docs/specs/ERROR-HANDLING.md, In the client): made from
+ * the server's `{ error: <CODE>, detail }`, or by the client itself, with a code of its
+ * own and no status. Branch on `code`, show through `errorText`: never on message text.
  */
-/**
- * The codes the client gives the errors it makes itself, never sent by the
- * server (docs/specs/ERROR-HANDLING.md, Client codes).
- */
+/** The codes the client gives the errors it makes itself, never sent by the server. */
 export const CLIENT_CODES = Object.freeze({
   /** A REST call or an upload's reply past its deadline. */
   TIMEOUT: 'TIMEOUT',

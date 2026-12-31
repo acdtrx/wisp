@@ -1,14 +1,9 @@
 /**
- * Tiny Samba app module.
- * Manages config.yaml + passwords.yaml generation, per-share bind mounts (with
- * optional storage-mount sourcing), and a tmpfs for /var/lib/samba runtime state.
- *
- * The image runs smbd as root so it can bind 445 and setuid per session — the
- * registry entry sets `requiresRoot: true` to flip on container.runAsRoot at create.
- *
- * Live reload via `tiny-samba reload` re-applies users / shares / passwords without
- * restarting smbd. Server-level changes (workgroup, netbiosName, dataUid) need a
- * task restart — `requiresRestartForChange` reports those.
+ * Tiny Samba app module (docs/specs/CUSTOM-APPS.md, App: Tiny Samba): config.yaml
+ * and passwords.yaml, a mount per share, and a tmpfs for smbd's own state in
+ * /var/lib/samba. `tiny-samba reload` applies users, shares and passwords without
+ * restarting smbd; `requiresRestartForChange` reports the server fields it does not
+ * apply (workgroup, netbiosName, dataUid).
  */
 import { createAppError as containerError } from '../appErrors.js';
 
@@ -34,8 +29,8 @@ const ICON_MODEL_DEFAULT = 'TimeCapsule6,106';
 
 /**
  * Coerce an arbitrary identifier into a NetBIOS-safe name (15 chars, [A-Za-z0-9_-]).
- * Container names already match `[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}`, so we just strip
- * dots and truncate. Empty input falls back to the literal `tiny-samba`.
+ * The one character a container name has beyond those is the dot, which is dropped.
+ * With nothing left it falls back to the literal `tiny-samba`.
  */
 function netbiosFromContainerName(containerName) {
   if (typeof containerName !== 'string') return 'tiny-samba';
@@ -355,13 +350,10 @@ function generateDerivedConfig(appConfig) {
 
 /**
  * Share renames in this save, as mount renames: { 'share-<old>': 'share-<new>' }.
- *
- * The mount is keyed by the share name, so without this a rename reads as
- * "drop share-<old>, add share-<new>" and the share's data would be deleted.
- * The UI sends `previousName` — the name a row was loaded with — on every
- * share that already existed; a share without it is new. `previousName` is
- * intent for this one save and is never persisted (validateAppConfig builds
- * shares without it). Called after validateAppConfig, so names are well-formed.
+ * The mount is keyed by the share name, so without this a rename would delete the
+ * share's data. `previousName`, the name a row was loaded with, says which share
+ * the row was; a row without it is new. validateAppConfig leaves it out of what is
+ * stored. Called after validateAppConfig, so names are well-formed.
  */
 function getMountRenames(newConfig, oldConfig) {
   const oldNames = new Set((oldConfig?.shares || []).map((s) => s.name));

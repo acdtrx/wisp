@@ -1,13 +1,10 @@
 /**
- * The deployment aggregate — one join over settings, host identity, bridges,
- * every container (list summary + its full `container.json`), every VM
- * (+ guest network when running) and every runner with its runs that are on.
- *
- * Two consumers, one join (CODING-RULES §2): `GET /api/overview` and the MCP
- * `get_deployment_overview` tool both answer `buildDeploymentOverview()`, and the Home page's
- * tile derivation (`lib/homeTiles.js`) reads `gatherDeployment()` for the
- * appConfig/services detail the MCP shape doesn't carry. Keeping both on the
- * same gather means a workload that appears to one always appears to the other.
+ * The deployment aggregate: one join over settings, host identity, bridges,
+ * containers, VMs and runners. `GET /api/overview` and the MCP
+ * `get_deployment_overview` tool answer `buildDeploymentOverview()`; the Home
+ * page's tiles (lib/homeTiles.js) read `gatherDeployment()`, for the app config
+ * and the services the overview leaves out. One gather, so the two never
+ * disagree about what runs (docs/specs/API-WORKSPACE.md, Home page).
  */
 import { getSettings } from './settings.js';
 import { getCurrentVersion } from './wispUpdate.js';

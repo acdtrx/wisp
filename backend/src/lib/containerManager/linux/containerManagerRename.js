@@ -1,13 +1,8 @@
 /**
- * Rename a stopped container.
- *
- * The container name is the containerd container ID and the on-disk directory
- * key under containersPath. containerd has no Rename API, so a rename is:
- * Containers.Delete(old) → Containers.Create(new) → fs.rename(old → new). The
- * rootfs snapshot is ephemeral (rebuilt from the image on every start — see
- * `startExistingContainer`), so any old snapshot is dropped at rename time and
- * the next start re-prepares it under the new key. State persists only through
- * bind mounts, which travel with the directory move.
+ * Rename a stopped container. The name is the containerd id and the name of the
+ * directory, and containerd has no rename: the record is deleted and made again
+ * under the new name, and the directory moved
+ * (docs/specs/CONTAINERS-LIFECYCLE.md, Rename).
  */
 import { rename, access } from 'node:fs/promises';
 
@@ -60,26 +55,12 @@ async function bestEffortTeardownOldNetwork(name, networkConfig) {
 }
 
 /**
- * Rename a stopped container.
+ * Rename a stopped container. Steps 1 and 2 are the checks and the read of the old
+ * containerd record; the others are numbered below. When step 5 or 6 fails, the old
+ * record is made again from what was read, so the user can retry.
  *
- * Order of operations:
- *  1. Validate new name and preconditions (no task, new name unused).
- *  2. Capture old containerd record for rollback.
- *  3. Containers.Delete(old).
- *  4. Snapshots.Remove(old) — best-effort; ephemeral rootfs means the
- *     snapshot is recreated on next start anyway.
- *  5. Containers.Create(new) using the captured runtime/spec/labels.
- *  6. fs.rename old dir → new dir.
- *  7. Rewrite container.json with the new name (also fans out config-write
- *     → list cache refresh → SSE push).
- *  8. Best-effort: deregister stale mDNS records and orphan netns.
- *
- * The route layer (PATCH /containers/:name) is responsible for moving any
- * custom-section assignment under the new name after this function returns
- * — sections are Wisp app glue, not a containerManager concern.
- *
- * Rollback on partial failure between steps 3–6 recreates the old containerd
- * container from the captured record so the user can retry.
+ * What else follows the name (the section assignment, the last backup attempt, the
+ * `.local` name) is Wisp glue's, moved by lib/workloadFollowUps.js after this returns.
  */
 export async function renameContainer(oldName, newName) {
   if (typeof newName !== 'string') {

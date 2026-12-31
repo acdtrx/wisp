@@ -1,13 +1,9 @@
 /**
- * What Wisp's start does for the runs a restart of Wisp, or of the host,
- * left recorded as on (docs/specs/RUNNERS.md, Its states): a run that was
- * `running` is followed again — ended at once, `exited` with its code, when
- * its task ended while Wisp was down, `interrupted` when its task is gone; a
- * run cut while `starting` is followed as `running` when its task runs, and
- * otherwise ended `interrupted`, what its launch made removed. No run is
- * started again. An input a start was receiving is removed. Then what ended
- * runs left in containerd and the netns is swept. A run whose record cannot
- * be read is skipped, and the others of its runner are still followed.
+ * What Wisp's start does for the runs left recorded as on
+ * (docs/specs/RUNNERS.md, A run): each is followed again or ended (adoptRun,
+ * reconcileStartingRun), an input a start was receiving is removed, and then what
+ * ended runs left in containerd and the netns is swept. A record that cannot be
+ * read is skipped, and the others are still followed.
  */
 import { log } from '../log.js';
 import { adoptRun, reconcileStartingRun, sweepRunLeftovers } from './runLifecycle.js';

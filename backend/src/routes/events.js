@@ -65,24 +65,13 @@ export function latestGatherSender(sendTopic, topic, gather, logFailure) {
 }
 
 /**
- * GET /events — the single always-on SSE stream. Multiplexes every topic the
- * app needs continuously (host stats, VM list, container list, runner list, sections,
- * discovered peers, backups, the job list, change references) as
- * `data: {"topic": <name>, "data": <payload>}` frames.
- *
- * One stream instead of five: browsers cap plain-HTTP/1.1 connections at 6
- * per origin, and each SSE stream holds one for its lifetime. With per-topic
- * streams, a detail page (or Host Mgmt with its disks stream) reached the cap
- * and every further fetch queued in the browser forever. Behind an HTTP/2
- * proxy the cap never bites, but direct `http://host:8080` access is the
- * stock deployment. Scoped streams (per-entity stats, logs, disks, usb, job
- * progress) stay separate — they are transient and bounded well below the cap.
- *
- * Per-topic payloads and cadence are unchanged from the former dedicated
- * endpoints: stats on a 5s timer; vms/containers/sections/home/discovery pushed
- * on their change events; every topic replays a snapshot on connect. A topic
- * that fails to gather sends the error body `{ error, detail }` as its `data` and the
- * stream stays up for the others.
+ * GET /events — the one always-on SSE stream, every topic the app follows
+ * continuously on it (docs/specs/API.md, Events stream). A new always-on feed is
+ * a topic here: a browser caps plain-HTTP/1.1 connections at 6 per origin and
+ * each stream holds one, so past the cap every further fetch queues forever.
+ * Each topic sends its state on connect, then `stats` on a timer and the others
+ * on their change events. One that fails to gather sends the error body as its
+ * `data`, and the stream stays up for the others.
  */
 export default async function eventsRoutes(fastify) {
   fastify.get('/events', {

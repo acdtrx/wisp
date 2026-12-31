@@ -32,7 +32,7 @@ export function isInstalledTree(root = PROJECT_ROOT) {
  * Why the start must refuse `env`'s WISP_CONFIG_PATH, or null. The key is for
  * development and tests: an installed Wisp keeps its configuration in its own
  * config/, which the updater snapshots and restores on rollback
- * (docs/specs/CONFIGURATION.md → Password Storage). An empty value is unset.
+ * (docs/specs/CONFIGURATION.md → Optional `config/runtime.env`). An empty value is unset.
  */
 export function configPathOverrideProblem({ installed, env, configDir = INSTALL_CONFIG_DIR }) {
   const value = env.WISP_CONFIG_PATH;

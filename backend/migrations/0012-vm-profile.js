@@ -1,6 +1,6 @@
 /**
- * A VM remembers its profile since 2026-11-21 (`wisp:profile` in its prefs): this gives
- * every VM defined before then the one its definition reads as, through
+ * A VM remembers its profile (`wisp:profile` in its prefs): this gives
+ * every VM without one the profile its definition reads as, through
  * `vmManager.setMissingVMProfile` — `windows-11` when it carries the Hyper-V features,
  * `linux` otherwise. Metadata only, so no VM gets the restart flag.
  *

@@ -73,7 +73,7 @@ export default async function libraryRoutes(fastify) {
     config: { auth: 'admin' },
     schema: { response: { 204: noContentSchema } },
     handler: async (request, reply) => {
-      const bodyWatch = watchRequestBody(request); // IMAGE-LIBRARY.md § Timeouts
+      const bodyWatch = watchRequestBody(request); // IMAGE-LIBRARY.md, Timeouts
       try {
         const data = await request.file();
         if (!data) throw createAppError('UPLOAD_NO_FILE', 'The request must include a file upload');

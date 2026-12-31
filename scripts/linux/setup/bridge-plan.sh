@@ -91,16 +91,13 @@ uplink_runner() {
   echo "setup cannot tell what runs it"
 }
 
-# cloud-init managing the network: setup never edits what cloud-init writes
-# nor changes cloud-init's own configuration, so such a host is refused. It
-# manages the network when it is installed, not switched off as a whole
-# (/etc/cloud/cloud-init.disabled, cloud-init=disabled on the kernel command
-# line), and its merged configuration (cloud-init-network.py) does not say
-# `network: {config: disabled}` — nor network-config=disabled on the command
-# line. An installer that writes the host's own netplan file (Ubuntu Server's)
-# switches it off that way.
-#
-# cloud_init_network: prints absent, disabled, off:<file> or managed.
+# cloud_init_network: prints absent, disabled, off:<file> or managed. Setup never
+# edits what cloud-init writes nor its configuration, so a host whose network it
+# manages is refused. It manages the network when it is installed, not switched
+# off as a whole (/etc/cloud/cloud-init.disabled, cloud-init=disabled on the
+# kernel command line), and neither its merged configuration
+# (cloud-init-network.py) says `network: {config: disabled}`, as Ubuntu Server's
+# installer leaves it, nor the command line network-config=disabled.
 cloud_init_network() {
   if ! command -v cloud-init >/dev/null; then echo absent; return 0; fi
   if [[ -e /etc/cloud/cloud-init.disabled ]] || grep -qwE 'cloud-init=disabled|network-config=disabled' /proc/cmdline; then

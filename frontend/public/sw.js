@@ -1,28 +1,18 @@
 /**
- * Wisp offline shell.
+ * Wisp's offline shell: with the server out of reach (most installs sit behind a VPN) a
+ * launch still boots React, which shows `ServerUnreachable` with its Retry. An app pinned
+ * to an iOS home screen has no browser page to fall back on: an uncached navigation paints
+ * white.
  *
- * Most Wisp installs sit behind a VPN, so the app is routinely launched with the
- * server unreachable. Launched from an iOS home-screen icon there is no Safari
- * chrome to render a "cannot connect" page — an uncached navigation just paints
- * white and strands the user, with no way to retry short of force-quitting. This
- * worker keeps the app shell so the launch always boots React, which then renders
- * `ServerUnreachable` (with a Retry button) instead of nothing.
+ * `BUILD_ID` and `PRECACHE_URLS` are placeholders that `scripts/generate-sw-precache.js`
+ * fills in `dist/sw.js`. `BUILD_ID` changes with the hashed assets, which re-triggers
+ * install and scopes the cache names, so `activate` can purge the previous build's.
  *
- * `BUILD_ID` and `PRECACHE_URLS` are placeholders rewritten into `dist/sw.js` by
- * `scripts/generate-sw-precache.js` at build time. `BUILD_ID` changes whenever the
- * hashed asset set changes, which both re-triggers install and scopes the cache
- * names so `activate` can purge the previous build's entries.
- *
- * Two strategies, deliberately no more:
- *   - navigations → network-first with a short timeout, falling back to the cached
- *     shell. Never cache-first: `wisp-updater` swaps `frontend/dist/` in place on
- *     self-update, and a cache-first shell would pin the user to a stale build.
- *   - /assets/*   → cache-first. Vite content-hashes these filenames, so every
- *     entry is immutable and a new build simply asks for new names.
- *
- * Everything else is left to the network: /api must never be served stale, /ws and
- * SSE streams must not pass through a cache, and /vendor (noVNC) is unhashed so a
- * cached copy would survive an update it shouldn't.
+ *   - navigations → network first with a short timeout, then the cached shell. Never cache
+ *     first: that would pin the user to a stale build after an update.
+ *   - /assets/*   → cache first: the names are content-hashed, so an entry never changes.
+ *   - the rest    → the network alone: /api must never be stale, streams must not pass
+ *     through a cache, and /vendor (noVNC) is unhashed, so a copy would outlive an update.
  */
 
 const BUILD_ID = '__WISP_BUILD_ID__';

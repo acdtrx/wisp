@@ -126,7 +126,7 @@ const UNZIP_MAX_LIST = 50 * 1024 * 1024;
 /**
  * An extract runs as long as the archive is big: no total bound, but it is
  * stopped after UNZIP_STALL_MS with neither an output line (unzip names each
- * file it inflates) nor bytes read (CODING-RULES §6).
+ * file it inflates) nor bytes read.
  */
 const UNZIP_STALL_MS = 5 * 60_000;
 
@@ -136,7 +136,7 @@ const UNZIP_STALL_MS = 5 * 60_000;
 async function assertZipPathsSafe(zipPath) {
   let stdout;
   try {
-    const r = await execFile('unzip', ['-Z1', zipPath], { maxBuffer: UNZIP_MAX_LIST, timeout: 30_000 }); // a listing: seconds (CODING-RULES §6)
+    const r = await execFile('unzip', ['-Z1', zipPath], { maxBuffer: UNZIP_MAX_LIST, timeout: 30_000 }); // a listing takes seconds
     stdout = r.stdout;
   } catch (err) {
     if (isUnzipMissingError(err)) {

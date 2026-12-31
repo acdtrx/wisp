@@ -15,7 +15,7 @@ StandardError=journal
 # and it rolls back; TimeoutStopSec is the time that gets before SIGKILL, which
 # would leave a half-restored tree: at least the worst case of a stopped update,
 # which scripts/check-bounds.mjs sums and checks. A later release never lowers
-# either value (docs/specs/UPDATES.md).
+# either value (docs/specs/UPDATES.md, Stops and bounds).
 TimeoutStartSec=1800
 TimeoutStopSec=2100
 KillMode=mixed

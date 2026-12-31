@@ -18,14 +18,9 @@ import IconButton, { IconLink } from '../shared/IconButton.jsx';
 const LIT_STATES = new Set(['running', 'blocked']);
 
 /**
- * One lantern. A tile is a link first: the whole card opens the service in a new
- * tab, the notch sitting in the top border is the visual cue for that, and the
- * cogwheel below it — the only other affordance — opens the backing workload's
- * page in Wisp. Both live in the same right-hand lane so they never collide.
- *
- * State is the light: a running workload glows and breathes, a stopped one wears
- * an "asleep" chip on a dimmed card, and a link with no workload behind it (a
- * proxied host on another machine, a manual link) shows no state at all.
+ * One lantern (docs/specs/UI-HOST.md, What it shows): a link to the service, with the
+ * notch in its top border as the cue for a new tab. The cogwheel below the notch opens the
+ * workload's page; both keep to one right-hand lane so they never collide.
  */
 export default function HomeTile({ tile, editing, groupId, canMoveLeft, canMoveRight, index }) {
   const setTileOverride = useHomeStore((s) => s.setTileOverride);

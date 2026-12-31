@@ -2,7 +2,7 @@
  * Runs a privileged helper from this tree, without root, against stand-in
  * commands: PATH holds only the stand-ins, so a command the helper runs is
  * either a stand-in, which records its call, or not found (exit 127). A
- * refusal (CODING-RULES §12) is exit 64, one line on stderr naming the
+ * refusal (wisp-helper-lib.sh) is exit 64, one line on stderr naming the
  * helper, nothing on stdout, and no command run.
  */
 import { spawnSync, execFileSync } from 'node:child_process';

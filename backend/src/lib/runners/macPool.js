@@ -1,15 +1,12 @@
 /**
- * The host's pool of MAC addresses for runs (docs/specs/RUNNERS.md, On the
- * network). Address *i* is derived from the host's machine id and *i* alone —
- * HMAC-SHA256(machine id, label + i) — so it is the same after a restart or
- * an update of Wisp, and another host's are others. Each is locally
- * administered and unicast, and never under `52:54:00`, the prefix of
- * container and VM addresses. A run takes the first index no run that is on
- * holds, so the pool is as large as the most runs ever on at once.
+ * The host's pool of MAC addresses for runs (docs/specs/RUNNERS.md, A run).
+ * Address *i* is an HMAC of the host's machine id and *i* alone, so it is the
+ * same after a restart or an update of Wisp, and another host's are others. Each
+ * is locally administered and unicast.
  *
- * A run's containerd id, netns and CNI name are `run-<the MAC's 12 hex>`: the
- * DHCP daemon keys a lease by the CNI name, so an address of the pool asks
- * for its lease under the same identity every time.
+ * A run's containerd id, netns and CNI name are made from its address
+ * (taskIdForMac): the DHCP daemon keys a lease by the CNI name, so an address of
+ * the pool asks for its lease under the same identity every time.
  */
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';

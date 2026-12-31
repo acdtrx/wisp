@@ -1,8 +1,8 @@
 /**
  * Every container gets a stable identity of its own: `container.json` `uuid`, a
- * random UUID. Since 2026-11-16 create and restore-as-new make one and a rename keeps
+ * random UUID. Create and restore-as-new make one and a rename keeps
  * it, so a client can follow a container renamed in another tab, as it follows a VM's
- * libvirt uuid. Containers created earlier have none; this gives each one, through
+ * libvirt uuid. An earlier release's containers have none; this gives each one, through
  * containerManager's own read and write (as 0007 does).
  *
  * A uuid two containers share gets replaced in all but the first (in list order):

@@ -1,6 +1,6 @@
 /**
  * The two word lists a run's name is picked from (`<adjective>-<noun>`,
- * docs/specs/RUNNERS.md → A run): lowercase letters only, at most 10 each, so
+ * docs/specs/RUNNERS.md, A run): lowercase letters only, at most 10 each, so
  * `<runner>-<run>` stays a DNS label for a runner name of 40.
  */
 

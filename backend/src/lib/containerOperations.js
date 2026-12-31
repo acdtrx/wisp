@@ -1,17 +1,9 @@
 /**
- * Every command that changes a container (app glue): one purpose-named
- * function per command, with its lock and its follow-ups, which the routes,
- * the MCP tools and the backup scheduler call. A job takes the container's
- * operation lock through the job starter (`subject`), for the whole job; an
- * instant command through `withContainerOperationLock`, for the call — the
- * mount content commands for as long as they write into the container's
- * directory (the zip upload as a job, from its first byte to the end of its
- * extract). No route takes a lock itself (docs/specs/CONTAINERS-LIFECYCLE.md →
- * Per-container operation lock).
- *
- * The follow-ups outside the container's own record — its section
- * assignment, its last backup attempt and its `.local` name — are
- * lib/workloadFollowUps.js's, the same as a VM's.
+ * Every command that changes a container (app glue): one function per command,
+ * which takes the container's operation lock and runs the follow-ups
+ * (docs/specs/CONTAINERS-LIFECYCLE.md, Per-container operation lock). A job
+ * takes the lock through the job starter (`subject`), an instant command
+ * through `withContainerOperationLock`.
  */
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -170,15 +162,12 @@ function deployEnvPatch(env = {}, secretEnv = {}) {
 }
 
 /**
- * Deploy a container (`POST /api/containers/deploy`, MCP `deploy_container`):
- * create a generic one from `spec.image`, apply its env and settings as one
- * configuration update — its follow-ups included — add `spec.mounts` one by
- * one as the mount route adds one, and start it unless `spec.start` is false,
- * as one job holding the new name's lock. The env and the mounts are checked
- * before the job, so their refusals answer at once. Its `.local` name is
- * published once it runs, by the network-change event, as for any start. A failure after the create says the container now exists, stopped,
- * and keeps the failure's code (INTERNAL_ERROR for one without a code from the
- * table). `done`: the container's config, secrets masked.
+ * Deploy a container (docs/specs/API-CONTAINERS.md, Creating): create it from
+ * `spec.image`, apply its env and settings as one configuration update, add
+ * `spec.mounts` one by one and start it unless `spec.start` is false, as one
+ * job holding the new name's lock. A failure after the create says the
+ * container now exists, stopped, and keeps the failure's code (INTERNAL_ERROR
+ * for one without). `done`: the container's config, secrets masked.
  */
 export function startContainerDeployJob({ spec, log }) {
   const { name, start = true, mounts = [] } = spec;
@@ -372,14 +361,11 @@ export function startContainerDeleteJob({ name, deleteFiles = true, log }) {
 
 /**
  * Apply a configuration update (`PATCH /api/containers/:name` other than an
- * `appConfig` save), a rename included, with its follow-ups. A body `name`
- * other than `name` is a step of its own: the rename and its follow-ups, then
- * the rest under the new name — a failure of the rest leaves the rename, and
- * its follow-ups, standing. Every branch writes container.json, so it holds
- * the lock; a rename also holds the target name's, so nothing starts on it
- * mid-move. An app container's env and mounts come from its appConfig, and its
- * devices when its app derives them: changing them here is refused before
- * anything is written.
+ * `appConfig` save), with its follow-ups. A rename is a step of its own, first:
+ * a failure of the rest leaves it, and its follow-ups, standing. It also holds
+ * the new name's lock, so nothing starts on that name mid-move. An app
+ * container's env and mounts come from its appConfig, and its devices when its
+ * app derives them: changing them here is refused before anything is written.
  */
 export async function editContainerConfig({ name, changes, log }) {
   const { name: requestedName, ...rest } = changes;
@@ -577,17 +563,14 @@ export function writeContainerMountFile({ name, mountName, stage }) {
 }
 
 /**
- * Receive a zip for a directory mount and extract it, as one job holding the
- * container's lock from the upload's first byte to the end of the extract:
- * the job's check — under that lock, before the job exists — refuses an
- * app-managed or non-directory mount, has `stage(path)` write the whole
- * upload to a staging file inside the container's directory (on the mount
- * data's disk, not a tmpfs /tmp), and plans the extract from it; the job's
- * run extracts. So no rename, delete or edit lands between the staging and
- * the extract, and what the check throws is the request's answer, never a
- * failed job. The staging file goes when the extract ends, or with the check
- * that failed; it carries the atomic-write suffix, so one a crash leaves is
- * removed at the next start (bootCleanup.js). `done`: `{ name, mount }`.
+ * Extract an uploaded zip into a directory mount, as one job holding the
+ * container's lock from the upload's first byte, so no rename, delete or edit
+ * lands between the staging and the extract. The job's check receives the
+ * upload: `stage(path)` writes it whole to a staging file in the container's
+ * directory (on the mount data's disk, not a tmpfs /tmp). What the check throws
+ * is the request's answer, never a failed job. The staging file carries the
+ * atomic-write suffix, so one a crash leaves is removed at the next start
+ * (bootCleanup.js). `done`: `{ name, mount }`.
  */
 export function startContainerZipExtractJob({ name, mountName, stage, log }) {
   const stagingPath = atomicTmpName(join(getContainerDir(name), '.wisp-upload'));

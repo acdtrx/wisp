@@ -1,14 +1,8 @@
 /**
- * Every command that changes a VM (app glue): one purpose-named function per
- * command, with its lock and its follow-ups, which the routes and the MCP
- * tools call. A job takes the VM's operation lock through the job starter
- * (`subject`), for the whole job; an instant command through
- * `withVmOperationLock`, for the call. No route takes a lock itself
- * (docs/specs/BACKUPS.md → Per-VM operation lock).
- *
- * The follow-ups outside the VM's own record — its section assignment and its
- * last backup attempt — are lib/workloadFollowUps.js's, the same as a
- * container's.
+ * Every command that changes a VM (app glue): one function per command, which
+ * takes the VM's operation lock and runs the follow-ups (docs/specs/BACKUPS.md,
+ * Per-VM operation lock). A job takes the lock through the job starter
+ * (`subject`), an instant command through `withVmOperationLock`.
  */
 import {
   assertVMNameAvailable,
@@ -135,7 +129,7 @@ export function startVmStartJob({ name, log }) {
   });
 }
 
-/** How long a stop waits for the guest to shut down (API-VMS.md). */
+/** How long a stop waits for the guest to shut down (VM-MANAGEMENT.md, States). */
 const VM_STOP_WAIT_MS = 5 * 60 * 1000;
 
 function isOffIn(list, name) {

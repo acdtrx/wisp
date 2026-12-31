@@ -5,13 +5,8 @@ import UsageFigures from '../shared/UsageFigures.jsx';
 
 /**
  * The container's figures, shown in `Form` (the row or the card, docs/specs/UI.md,
- * Workload pages), by its state: running, its stats stream's figures as far as
- * the stream has them (none before its first frame): address, local name and uptime,
- * then CPU and memory. The address and local name are the stream's alone: both are
- * assigned after the start, so the config read when the page opened has neither, and
- * each is left out until the stream has it. Paused or stopped, they say so; another
- * state, its word. A stats read that failed shows its error in their place until the
- * next good frame.
+ * Workload pages). The address and local name come from the stats stream alone: both are
+ * assigned after the start, so the config read when the page opened has neither.
  */
 export default function ContainerFigures({ state, Form }) {
   const stats = useContainerStatsStore(liveData);

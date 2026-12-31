@@ -1,13 +1,9 @@
 /**
- * OCI image update checker.
- *
- * Bulk or per-image: re-pulls every image via the Transfer service (idempotent — containerd
- * skips layer downloads when the digest matches). Update availability is never persisted on
- * containers — it's derived at read time from (`container.imageDigest` != current library digest)
- * + (task RUNNING/PAUSED). This module just reports how many containers WOULD now show the flag
- * so the UI can surface counts. Every check ends by refreshing the image-meta sidecar (the
- * library digests `updateAvailable` is derived from) and the container list cache, so
- * every caller surfaces the result the same way.
+ * OCI image update check, of every image or of one: pulls it again (containerd
+ * skips the layers it has) and counts the containers that run an older one.
+ * Nothing is stored on them: `updateAvailable` is worked out at each read, from
+ * the library digests in the image-meta sidecar. Every check ends by refreshing
+ * the sidecar and the container list cache, so every caller shows its result.
  */
 
 import { containerError, containerState } from './containerManagerConnection.js';

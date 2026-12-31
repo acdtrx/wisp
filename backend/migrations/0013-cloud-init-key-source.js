@@ -1,7 +1,7 @@
 /**
- * A VM's first boot setup (`cloud-init.json`) loses `sshKeySource` since 2026-11-21:
+ * A VM's first boot setup (`cloud-init.json`) loses `sshKeySource`:
  * a VM's keys are named by Wisp's list of SSH keys (docs/specs/SETTINGS.md, SSH keys),
- * and nothing reads where a key came from any more. This removes the field from every
+ * and nothing reads where a key came from. This removes the field from every
  * `<vmsPath>/*\/cloud-init.json`, kept directories of deleted VMs included. Wisp's own
  * file (lib/cloudInit.js), not a manager's, so it is rewritten here: atomically, 0600
  * as every save writes it (it holds the password hash). The seed ISO stays: the field

@@ -1,5 +1,5 @@
 /**
- * A popover anchored to a control (FRONTEND-RULES, Layers): it joins the layer
+ * A popover anchored to a control (docs/specs/UI.md, Shell): it joins the layer
  * stack (Escape closes it alone), closes on a pointerdown outside it and its
  * anchor, moves focus to its first item and back to the anchor, and is
  * clamped to the viewport — rendered in a portal with fixed coordinates, it

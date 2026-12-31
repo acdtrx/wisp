@@ -5,9 +5,9 @@ import Button from './Button.jsx';
 import { WorkloadBusyContext } from './workloadBusy.js';
 
 /**
- * The confirm of a destructive or weighty action (docs/FRONTEND-RULES.md, Confirmation
- * and alert dialogs). Over a workload's page its button is off, saying why, while a job
- * holds the workload.
+ * The confirm of a destructive or weighty action (docs/FRONTEND-RULES.md, Modal form
+ * editor). Over a workload's page its button is off, saying why, while a job holds the
+ * workload.
  */
 export default function ConfirmDialog({
   open,

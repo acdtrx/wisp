@@ -67,14 +67,10 @@ export async function resolveBackupDestinations(destinationIds) {
 }
 
 /**
- * Run one backup per destination, in order, as a single job's progress
- * stream (VM and container backups, manual and scheduled).
- *
- * Each destination owns an equal slice of the job's 0–100% bar. With several
- * destinations, progress text and a failing destination's error message are
- * prefixed with its label. A finished destination emits `destination-done` —
- * never `done`: only the job store's completion emits the terminal `done`, so
- * a later destination's failure still reaches the client as the job's error.
+ * Run one backup per destination, in order, as a single job's progress stream
+ * (docs/specs/BACKUPS.md, API). A finished destination emits
+ * `destination-done`, never `done`: the job's own completion emits that, so a
+ * later destination's failure still reaches the client as the job's error.
  *
  * @template T
  * @param {Array<{ id: string, path: string, label: string }>} destinations - from resolveBackupDestinations

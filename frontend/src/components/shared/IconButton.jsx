@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 /*
- * The one icon-only button (docs/FRONTEND-RULES.md, Design: action buttons are
+ * The one icon-only button (docs/FRONTEND-RULES.md, Buttons: an action is
  * icon-only, named by `title` and `aria-label`). Its look comes from `variant`, `size`,
  * `tone` and `pressed`, never from the caller's classes. `className` is placement only
  * (position, margin, flex or grid self-placement), and the primitive sets none of those
@@ -83,14 +83,12 @@ export function IconLink({ to, href, icon, kindIcon, label, variant = 'plain', s
 }
 
 /**
- * An icon-only button: `icon` (an Add pairs a `Plus` with the kind it adds, `kindIcon`),
- * named by `label` on hover and to a screen reader. A disabled action says why in
- * `reason`, shown in its place; `busy` while its command runs (a spinner, off).
- * `pressed` (true or false) makes it a toggle: while on, its icon is filled and it takes
- * the accent wash. `variant` plain | danger | positive | neutral | neutral-danger |
- * primary | field | bare; `size` xs | sm | md | lg; `tone` running | stopped; `badge` is
- * drawn at its corner; `children` replace the icon (the `bare` variant's content).
- * `title` overrides the hover text when it says more than the name.
+ * An icon-only button, named by `label`: `icon`, which an Add pairs with the kind it adds
+ * (`kindIcon`). `reason` says why it is off; `busy` while its command runs. `pressed` (true
+ * or false) makes it a toggle. `variant` plain | danger | positive | neutral |
+ * neutral-danger | primary | field | bare; `size` xs | sm | md | lg; `tone` running |
+ * stopped; `badge` is drawn at its corner; `children` replace the icon (the `bare`
+ * variant's content). `title` overrides the hover text when it says more than the name.
  */
 export default function IconButton({
   icon, kindIcon, label, reason, title, busy = false, pressed, variant = 'plain', size = 'md',

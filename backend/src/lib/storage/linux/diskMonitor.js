@@ -35,8 +35,7 @@ const IGNORED_FSTYPES = new Set([
 ]);
 
 /**
- * One filesystem found under /dev/disk/by-uuid — the shape `enumerateDisks()`
- * produces and `getDetectedDisks()` hands out.
+ * One filesystem found under /dev/disk/by-uuid, as `getDevices()` returns it.
  *
  * @typedef {object} DetectedDisk
  * @property {string} uuid        filesystem UUID (the by-uuid entry name)
@@ -56,7 +55,7 @@ let cache = null;
 /** @type { ReturnType<typeof fsWatch> | null } */
 let uuidWatcher = null;
 
-/** @type { Set<() => void> } */
+/** Emits, with no payload, when the list of detected disks changes. */
 const disksChange = createEmitter('storage: disk change', storageLogger);
 
 let debounceTimer = null;

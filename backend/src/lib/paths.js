@@ -89,15 +89,10 @@ export async function isPathInsideAllowedRoots(absPath, vmName) {
 }
 
 /**
- * Defense-in-depth check for VM attach/create paths supplied by API callers
- * (libvirt happily opens any host file QEMU has access to as a block/CDROM
- * device, so "/etc/shadow" would be a host-file-read primitive). Resolves
- * absPath and asserts it lives under the image library or this VM's own
- * per-VM directory. Throws PATH_NOT_ALLOWED (mapped to 422) otherwise.
- *
- * Lives here (Wisp app glue) rather than inside vmManager because the
- * "allowed roots" are Wisp policy — a reusable vmManager has no opinion on
- * which host paths a deployment considers safe.
+ * Refuse a VM disk or ISO path from a caller that is outside the image library
+ * and this VM's own directory (docs/specs/VM-MANAGEMENT.md, Allowed paths):
+ * QEMU would open any other host file as a device. It is here and not in
+ * vmManager because which paths are allowed is Wisp's policy.
  */
 export async function assertPathInsideAllowedRoots(absPath, vmName) {
   if (typeof absPath !== 'string' || !absPath.startsWith('/')) {

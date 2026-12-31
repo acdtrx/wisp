@@ -2,7 +2,7 @@
  * The CLI's downloads and its version check on the real app (built without
  * listening, as in app.test.js), from a development checkout: its cli/ holds
  * the install scripts and no binary. A staged tree's binaries are verified on
- * a host (CODING-RULES §14).
+ * a host.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,13 +1,9 @@
 /**
- * containerManager-internal slot for the embedder's per-container operation
- * lock. The manager's own background starts — the restart policy and the
- * backend-start autostart pass — must not run while the embedder has another
- * operation in flight on the same container (two starts tear each other's
- * netns and snapshot down; a start under a backup or restore races the files).
- *
- * The lock itself is policy and lives with the embedder (Wisp:
- * lib/containerOperationLock.js); it is pushed in via
- * `containerManager.configure({ tryAcquireOperationLock })`. Contract: a sync
+ * containerManager-internal slot for the embedder's per-container operation lock,
+ * which the manager's own background work takes too (docs/specs/CONTAINERS-LIFECYCLE.md,
+ * Per-container operation lock). The lock is the embedder's (Wisp:
+ * lib/containerOperationLock.js), given via
+ * `containerManager.configure({ tryAcquireOperationLock })`: a sync
  * `(name, operation) => release | null` — null when the container is busy,
  * otherwise an idempotent release function.
  */

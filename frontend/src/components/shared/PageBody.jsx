@@ -1,6 +1,6 @@
 /**
  * A page's content under its header: the one set of gutters every page's cards stack
- * in (docs/FRONTEND-RULES.md, Cards). `narrow` holds the content to a centred column
+ * in (docs/FRONTEND-RULES.md, Cards and rows). `narrow` holds the content to a centred column
  * (the create forms); `rail` is that column with a second one beside it on a wide window
  * (the workload pages, docs/specs/UI.md, Workload pages), the two centred together, the
  * rail held in place while the column scrolls, and the column alone narrower. The rail

@@ -1,15 +1,7 @@
 /**
- * Origin check for WebSocket upgrade requests. CORS does not apply to WS, so
- * without this an attacker page on any origin can open a WS to /ws/console/...
- * and (combined with a stolen JWT) drive the VM's VNC. Refusing connections
- * whose Origin header doesn't match the served frontend closes that gap.
- *
- * Dev: only http://localhost:5173 (Vite dev server).
- * Prod: same-origin only — Origin's host must equal the request Host header.
- *       Frontends served from a different origin would need an explicit
- *       allow-list via WISP_ALLOWED_WS_ORIGINS (comma-separated).
- *
- * Returns true if the origin is allowed; false otherwise.
+ * Whether a WebSocket upgrade's Origin may connect (docs/specs/CONSOLE.md, Who
+ * may connect): its host equals the request's Host, or WISP_ALLOWED_WS_ORIGINS
+ * (comma-separated) lists it, or it is the Vite dev server in development.
  */
 const DEV_ORIGINS = new Set(['http://localhost:5173']);
 

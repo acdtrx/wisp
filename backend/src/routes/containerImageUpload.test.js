@@ -1,6 +1,6 @@
 /*
- * The image archive upload's answers before any import (docs/specs/API-CONTAINERS.md →
- * POST /api/containers/images/upload): its scope, and the multipart answers it shares
+ * The image archive upload's answers before any import (docs/specs/API-CONTAINERS.md,
+ * Changing images): its scope, and the multipart answers it shares
  * with the mount uploads. lib/containerImageImport.js is mocked (node --test
  * --experimental-test-module-mocks): the stand-in stages the upload as the real one
  * does, into a file of its own, and answers a job's ack.

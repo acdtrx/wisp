@@ -113,7 +113,7 @@ export async function createAndAttachDisk(name, slot, sizeGB, bus = 'virtio') {
   const sizeG = Math.max(1, parseInt(sizeGB, 10) || 32);
   const diskPath = await reserveNewDiskFile(getVMBasePath(name));
   try {
-    await execFile('qemu-img', ['create', '-f', 'qcow2', diskPath, `${sizeG}G`], { timeout: 20_000 }); // sparse: seconds at most (CODING-RULES §6)
+    await execFile('qemu-img', ['create', '-f', 'qcow2', diskPath, `${sizeG}G`], { timeout: 20_000 }); // sparse: seconds at most
     await makeDiskImageGroupWritable(diskPath);
     await defineWithNewDisk(domPath, name, slot, diskPath, bus, 'qcow2');
   } catch (err) {

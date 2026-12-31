@@ -79,14 +79,10 @@ function LibraryDiskSelect({ value, onChange }) {
 }
 
 /**
- * Modal form editor for one VM block disk (see docs/FRONTEND-RULES.md § Modal form
- * editor). Two entry points: edit — the `disk` row (`sda` / `sdb`): its size, its bus
- * shown — or add, with `disk` null, where the mode picker chooses between a
- * new empty volume and attaching a library image (plain select; the full
- * ImageLibraryModal stays the direct-action path for ISO slots).
- *
- * It takes the disk's values when it opens. Saves through the row-scoped disk APIs,
- * each one ending at its answer; closes after the last, stays open on failure.
+ * Modal form editor for one VM block disk (docs/FRONTEND-RULES.md, Modal form editor):
+ * with `editing`, the size of `disk`, its bus shown; else a new disk in `slot`, an empty
+ * volume or a library image. Saves through the row-scoped disk APIs, closes after the
+ * last answer and stays open on failure.
  */
 export default function DiskEditorModal(props) {
   return props.open ? <DiskEditor {...props} /> : null;

@@ -42,9 +42,9 @@ const STATE_PILL = {
 };
 
 /**
- * The run's figures (UI-RUNNER.md, A run's page): while it is on, its address and LAN
- * name from its record, and how long it has been on, CPU and memory from its stream,
- * laid out as a container's; once it ended, how it ended.
+ * The run's figures (docs/specs/UI-RUNNER.md, A run's page): while it is on, its address
+ * and LAN name from its record, and how long it has been on, CPU and memory from its
+ * stream, laid out as a container's; once it ended, how it ended.
  */
 function RunFigures({ run, Form }) {
   const stats = useRunStatsStore(liveData);

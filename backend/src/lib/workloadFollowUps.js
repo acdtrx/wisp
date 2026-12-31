@@ -1,16 +1,10 @@
 /**
- * What a rename, a delete and a configuration update of a workload change
- * outside the workload's own record (app glue): for VMs and containers alike,
- * the sidebar section assignment (lib/sections.js) and the last backup attempt
- * (lib/backupStatus.js); for a container, its `.local` name too
- * (lib/containerMdnsReconciler.js) — a VM announces its own. A runner, which
- * has no backups and no name of its own on the LAN, has only its section
- * assignment, removed with it. The operation
- * modules (lib/vmOperations.js, lib/containerOperations.js) call these once
- * the command itself has succeeded, under the workload's lock.
- *
- * Each follow-up is best effort: the command has already happened, so a
- * failed follow-up is logged and never fails it.
+ * What a rename, a delete or a configuration update of a workload changes
+ * outside its own record (app glue): its section assignment, its last backup
+ * attempt, and a container's `.local` name (a VM announces its own). A runner
+ * has only the section assignment. The operation modules call these under the
+ * workload's lock, once the command has succeeded, so each is best effort: a
+ * failure is logged and never fails the command.
  */
 import { renameWorkloadAssignment, removeWorkloadAssignment } from './sections.js';
 import { moveBackupStatus, forgetBackupStatus } from './backupStatus.js';

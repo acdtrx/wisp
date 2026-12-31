@@ -2,7 +2,7 @@
  * The GitHub keys lookup's answers, with the SSRF-guarded fetch mocked
  * (node --test --experimental-test-module-mocks): a test cannot reach
  * github.com, and the guard refuses a local stub. The lookup itself, through
- * the real guard, is verified on a host (CODING-RULES §14).
+ * the real guard, is verified on a host.
  */
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';

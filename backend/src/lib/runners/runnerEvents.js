@@ -1,9 +1,9 @@
 /**
- * What changed among the runners, for the events stream
- * (docs/specs/API.md): the list (`runners` topic) changes when a runner is
- * created, edited or deleted and when a run changes state; a runner's record
- * or one of its runs (`changes`, kind `runner`) on every write of either; what
- * the runners' images are, when one is created, deleted or given another image.
+ * What changed among the runners, for the events stream (docs/specs/API.md,
+ * Events stream (SSE)): the list (`runners` topic) changes when a runner is
+ * created, edited or deleted and when a run changes state; a runner's record or
+ * one of its runs (`changes`, kind `runner`) on every write of either; what the
+ * runners' images are, when one is created, deleted or given another image.
  */
 import { createEmitter } from '../base/index.js';
 import { log } from '../log.js';

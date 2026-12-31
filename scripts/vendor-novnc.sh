@@ -2,7 +2,8 @@
 # Vendor noVNC (core + pako) at its pinned release into frontend/public/vendor/novnc.
 # Usage: bash scripts/vendor-novnc.sh   (no arguments)
 #
-# The one place the noVNC version is named (docs/specs/noVNC.md). The frontend's
+# The one place the noVNC version is named (docs/specs/CONSOLE.md, The
+# vendored noVNC). The frontend's
 # `npm run build` runs this first, so every build fetches through it (CI and the
 # dev machine, both through scripts/stage-release.sh; hosts never build). `novnc/.pinned` records what the tree
 # holds; a tree holding anything else is replaced, and a failed fetch fails the
@@ -71,7 +72,7 @@ if is_pinned; then
 fi
 
 echo "  Fetching noVNC ${NOVNC_TAG}..."
-# Bounded (CODING-RULES §6) by git's low-speed abort — portable, unlike timeout(1)
+# Bounded by git's low-speed abort — portable, unlike timeout(1)
 # on the macOS dev machine: under 1 KB/s for 60 s gives up.
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 -c advice.detachedHead=false \
   clone --quiet --depth 1 --branch "$NOVNC_TAG" --config core.hooksPath=/dev/null \

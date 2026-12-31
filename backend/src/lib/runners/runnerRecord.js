@@ -88,10 +88,10 @@ export function newRunnerRecord(body, { image, bridge }) {
 }
 
 /**
- * A PATCH's changes applied to a runner's record (API-RUNNERS.md, PATCH
- * /api/runners/:name): `folders` replaces the list, `envPatch` works as a
- * container's, `iconId` null or empty removes the icon. Answers the new
- * record; the one given is left as it was.
+ * A PATCH's changes applied to a runner's record (PATCH /api/runners/:name;
+ * docs/specs/API-RUNNERS.md, Runners): `folders` replaces the list, `envPatch`
+ * works as a container's, `iconId` null or empty removes the icon. Answers the
+ * new record; the one given is left as it was.
  * @param {object} record - runner.json
  * @param {object} changes - the PATCH's checked body
  */
@@ -148,8 +148,8 @@ export function runEnv(runnerEnv = {}, startEnv = {}) {
 }
 
 /**
- * A run as its runner's detail lists it (API-RUNNERS.md, GET /api/runners/:name):
- * what the Runs table shows.
+ * A run as its runner's detail lists it (GET /api/runners/:name;
+ * docs/specs/API-RUNNERS.md, Runners): what the Runs table shows.
  * @param {object} run - run.json
  */
 export function runListItem(run) {

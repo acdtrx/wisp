@@ -1,5 +1,6 @@
 /**
- * Caddy Reverse Proxy app module (docs/specs/CUSTOM-APPS.md, App: Caddy).
+ * Caddy Reverse Proxy app module (docs/specs/CUSTOM-APPS.md, App: Caddy
+ * Reverse Proxy).
  * Its sites are `<subdomain>.<domain>` under the host's certificate, which Wisp
  * gets and renews (docs/specs/CERTIFICATES.md): Caddy only loads the two
  * `tls-` files, so the stock image serves them, and the app holds no domain,

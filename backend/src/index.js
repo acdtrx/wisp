@@ -132,8 +132,8 @@ function checkConfigLocation() {
 }
 
 /**
- * The checks stored state must pass once the migrations have run (CODING-RULES
- * §4): runtime.env strictly, retired keys included; wisp-config.json through
+ * The checks stored state must pass once the migrations have run:
+ * runtime.env strictly, retired keys included; wisp-config.json through
  * the strict schema; the password file; certificate.json; WISP_DEFAULT_BRIDGE
  * naming a host bridge. Throws the first problem, naming it.
  */
@@ -208,7 +208,7 @@ async function main() {
   await resumeStalePausedContainersAtBackendBoot(app.log);
   await startAutostartContainersAtBackendBoot(app.log);
   // Runs a restart of Wisp or of the host left recorded as on: followed
-  // again, or ended (docs/specs/RUNNERS.md, Its states). After mDNS connects:
+  // again, or ended (docs/specs/RUNNERS.md, A run). After mDNS connects:
   // a run that is on gets its .local name again.
   await reconcileRunsAtBoot();
 

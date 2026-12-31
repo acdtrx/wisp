@@ -1,14 +1,10 @@
 /**
- * Minimal MCP server — streamable HTTP transport in stateless single-JSON-
- * response mode (the spec allows a plain application/json response per POST;
- * no SSE stream, no session ids, no server-initiated messages). Tools-only:
- * initialize / ping / tools/list / tools/call, notifications accepted with 202.
- * Hand-rolled on purpose (no SDK dependency) — same precedent as the in-house
- * JWT and OIDC implementations.
+ * The MCP server: streamable HTTP, stateless, one JSON answer per message, tools
+ * only (docs/specs/MCP.md, Transport). Hand-rolled on purpose, with no SDK
+ * dependency.
  *
- * Auth happens BEFORE this layer: the global auth hook admits only bearer API
- * tokens to /mcp and passes the token scope in. Per-tool scope is enforced
- * here (tools/list hides what the token can't call; tools/call double-checks).
+ * The global auth hook admits only bearer API tokens to /mcp and passes the
+ * token's scope in; the scope each tool needs is enforced here.
  */
 import { scopeCovers } from '../apiTokenScopes.js';
 import { createAppError, errorBody, schemaValidationError } from '../appErrors.js';

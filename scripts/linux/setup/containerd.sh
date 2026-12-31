@@ -39,7 +39,7 @@ CTD_GID="$(getent group containerd | cut -d: -f3)"
 
 # The configuration, worked out in a staged copy (containerd's default when
 # there is none) and written by write_if_changed. The gid is set by a line
-# edit: docs/BACKLOG.md, "containerd's config.toml edited by line".
+# edit: docs/BACKLOG.md, "containerd's config.toml is edited by line".
 STAGED="$(staged_file)"
 if [[ -f "$CONFIG" ]]; then
   cp "$CONFIG" "$STAGED"

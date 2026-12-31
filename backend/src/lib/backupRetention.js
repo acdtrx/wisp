@@ -1,21 +1,10 @@
 /**
- * Retention policy for scheduled container backups (GFS-lite):
- * keep the newest scheduled backup per calendar day for the last
- * `retainDays` days, plus the newest scheduled backup per ISO week for the
- * `retainWeeks` most recent weeks older than that daily window. Everything
- * else that is scheduled-origin is pruned.
+ * Retention of scheduled container backups (docs/specs/BACKUPS.md, Scheduled
+ * backups). Weeks are counted among those that have a backup, not on the
+ * calendar: a gap in the schedule must not delete the only old backups left.
  *
- * Manual backups — and backups predating the manifest `origin` field, which
- * list as 'manual' — are never returned for deletion.
- *
- * Weekly keeps are presence-based (the most recent N weeks that actually
- * have backups), not calendar-based: a gap in the schedule (host off,
- * scheduler disabled for a while) must not cause the only remaining old
- * backups to be deleted.
- *
- * Pure module: no imports, no I/O. Timestamps are the backup-dir form
- * `YYYY-MM-DDTHH-mm-ss` (UTC, from toISOString) so lexicographic order is
- * chronological and `slice(0, 10)` is the UTC day key.
+ * Pure. Timestamps are the backup folder's `YYYY-MM-DDTHH-mm-ss` in UTC, so
+ * their order as strings is their order in time and `slice(0, 10)` is the day.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;

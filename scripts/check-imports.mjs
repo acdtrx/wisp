@@ -4,21 +4,18 @@
  * migrations (backend/migrations/) and the wire's names (shared/) — resolves to a
  * real file. Run with `npm run check-imports` from the repo root.
  *
- * Why this exists: the backend is plain Node ESM with no build step and no test
- * suite, so nothing validates import paths ahead of runtime. Static imports at
- * least fail loudly at boot — but a *dynamic* import only resolves when its code
- * path runs, so a stale path can sit unnoticed until a user hits that one route.
- * That is exactly how `managedBridges.js` kept importing `../../vmManager.js`
- * after the manager relocation: VLAN bridge delete 500'd, create was fine, and
- * the backend started up perfectly.
+ * Why this exists: the backend is plain Node ESM with no build step, so nothing
+ * validates import paths ahead of runtime. Static imports at least fail loudly at
+ * boot — but a *dynamic* import only resolves when its code path runs, so a stale
+ * path can sit unnoticed until a user hits that one route.
  *
  * Deliberately a dumb string scan rather than a linter: it catches specifiers
  * ESLint's import/no-unresolved cannot see, including the literals inside the
  * platform ternaries the facades use —
  *   await import(platform() === 'linux' ? './linux/x.js' : './darwin/x.js')
  * — and JSDoc `import('./x.js')` type references. False positives are possible
- * in principle (any string that merely looks like a relative module path); none
- * exist today, and a real one is worth the noise.
+ * in principle (any string that merely looks like a relative module path), and
+ * worth the noise.
  *
  * Frontend is not scanned: Vite already fails the build on unresolved imports,
  * and it resolves extensionless and aliased specifiers this scan does not model.
@@ -57,7 +54,7 @@
  *   - a module with both a `linux/` and a `darwin/` folder whose facade binds
  *     neither.
  *
- * Import order (CODING-RULES §11), over every first-party script, the frontend's
+ * Import order, over every first-party script, the frontend's
  * included: the three groups in order with a blank line between them, read from a
  * real parse (importOrder.mjs).
  *

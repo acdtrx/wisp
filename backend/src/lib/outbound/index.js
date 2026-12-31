@@ -1,13 +1,9 @@
 /**
  * Outbound module facade: the one home of outbound HTTP, and nothing else.
- * undici and the global `fetch` are fenced to its two fetch files
- * (CODING-RULES §7).
- *
- * `ssrfSafeFetch` for every URL from user input or a public source (private
- * and loopback addresses refused, each redirect re-checked), and
- * `fetchOperatorEndpoint` for an endpoint only the operator sets, the OIDC
- * issuer (private addresses allowed, no redirect followed). What speaks a
- * remote API through them lives with its own subject.
+ * `ssrfSafeFetch` takes every URL from user input or a public source, and
+ * `fetchOperatorEndpoint` the OIDC issuer alone, which may be on the LAN
+ * (docs/specs/IMAGE-LIBRARY.md, SSRF protection). What speaks a remote API
+ * through them lives with its own subject.
  */
 export {
   isPrivateIPv4,

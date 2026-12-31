@@ -17,7 +17,7 @@ const BUS_LABEL = { virtio: 'VirtIO', scsi: 'VirtIO SCSI', sata: 'SATA', ide: 'I
 const fileName = (path) => (path ? path.split('/').pop() : null);
 
 /**
- * The VM's disks (Add, Edit size and bus, Remove: while it is shut off) and its CDs
+ * The VM's disks (Add, Edit the size, Remove: while it is shut off) and its CDs
  * (Insert, Change, Eject: at any time). The first boot setup's disk is that group's.
  * Every change is the page's command (`act`), one at a time.
  */

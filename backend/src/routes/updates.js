@@ -46,15 +46,11 @@ export default async function updatesRoutes(fastify) {
   });
 
   /**
-   * Check the install can start (an update available, no install in flight,
-   * no other job that must finish unless forced), claim it and answer 202
-   * with a job. The job downloads, verifies and extracts the release, then triggers
-   * wisp-updater.service. The updater is a separate systemd unit — it runs in
-   * its own cgroup, with its own stdio, and stops this backend as its first
-   * real step. The UI polls GET /api/host wispVersion to detect completion;
-   * updater steps are in journald (`journalctl -u wisp-updater.service`).
-   *
-   * Pass ?force=1 to bypass the active-jobs guard (UI confirms first).
+   * Checks that the install can start, claims it and answers 202 with a job,
+   * which ends by starting wisp-updater.service: a unit of its own, since its
+   * first real step stops this backend. The UI polls GET /api/host wispVersion
+   * to detect completion (docs/specs/UPDATES.md, Pieces).
+   * `?force=1` bypasses the active-jobs guard; the UI confirms first.
    */
   fastify.post('/updates/install', {
     config: { auth: 'admin' },

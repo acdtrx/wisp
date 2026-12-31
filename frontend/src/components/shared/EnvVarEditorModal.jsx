@@ -62,10 +62,9 @@ function envSent(form, row) {
 }
 
 /**
- * The `envPatch` map a container's or a runner's PATCH takes for what Save writes (see
- * docs/FRONTEND-RULES.md — **Container environment**, the documented whole-`env`
- * exception): a delta for an unchanged key, remove-plus-upsert for a rename, a full
- * entry for a new variable.
+ * The `envPatch` map a container's or a runner's PATCH takes for what Save writes
+ * (docs/specs/API-CONTAINERS.md, PATCH /api/containers/:name): a delta for an unchanged
+ * key, remove-plus-upsert for a rename, a full entry for a new variable.
  */
 function envPatch(sent, row) {
   const entry = sent.secret ? { value: sent.value ?? '', secret: true } : { value: sent.value };
@@ -80,7 +79,7 @@ function envPatch(sent, row) {
 /**
  * Modal form editor for one environment variable of a container or a runner (`kind`,
  * the workload's word: its subtitle names it) — create when `rowKey` is null, edit the
- * variable of that key otherwise (see docs/FRONTEND-RULES.md § Modal form editor).
+ * variable of that key otherwise (see docs/FRONTEND-RULES.md, Modal form editor).
  * `note` is a line at the top of the form about when the change applies. Its record is
  * the workload's config; it hands the `envPatch` to `onSubmit`, which owns the API call.
  */

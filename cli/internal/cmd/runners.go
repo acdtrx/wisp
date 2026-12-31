@@ -398,8 +398,8 @@ func printRun(c *call, r *runRecord) {
 	printRunFolders(c, r)
 }
 
-// The settings flags of `runners create` and `runners set` (docs/specs/CLI.md,
-// A runner's settings flags) that containers do not have.
+// The settings flags of `runners create` and `runners set` that containers
+// do not have.
 var (
 	runnerFolderFlag = flagDef{Name: "folder", Value: "<name>:<container-path>[:keep]", Repeat: true,
 		Usage: "A folder every run gets, empty or filled by its start, at that path in the container; keep makes it the run's output, kept when the run ends. May be repeated."}

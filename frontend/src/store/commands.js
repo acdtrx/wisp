@@ -1,12 +1,10 @@
 import { awaitJob } from './backgroundJobsStore.js';
 
 /**
- * How a command runs, pure of React so it can be tested (hooks/useCommand.js), made
- * over the job wait so a test can stand in for it: `fn` sends the command and resolves
- * with its answer, the ack. A command that runs as a job (`job`) answers its ack
- * (`onAck` gets it: the job's id, for a view of its progress), and is followed to the
- * job's end (a failed or cancelled job is the command's failure). Nothing waits for a
- * stream frame: the screen follows through the stream as it always does.
+ * How a command runs, made over the job wait so a test can stand in for it: `fn` sends
+ * the command and resolves with its ack. With `job`, `onAck` gets the ack (the job's id,
+ * for a view of its progress) and the command ends as its job does. Nothing waits for a
+ * stream frame: the screen follows the stream.
  *
  * @param {{ awaitJob: (jobId: string) => Promise<unknown> }} deps
  */

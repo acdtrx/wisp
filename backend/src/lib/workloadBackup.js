@@ -20,10 +20,8 @@ import { startJob } from './jobs/index.js';
 /**
  * Back a workload up to each destination and record the attempt, success or
  * failure, before answering: run inside a job. Resolves `{ timestamp }`, the
- * last destination's backup folder name (its host path stays on the server).
- * A failure no factory coded (a tool's exit, a write on a full disk) is still
- * a failed backup: it is recorded and thrown as `BACKUP_FAILED`, the tool's
- * text its cause.
+ * last destination's backup folder name. A failure no factory coded (a tool's
+ * exit, a full disk) is recorded and thrown as `BACKUP_FAILED`.
  *
  * @param {object} opts
  * @param {{ type: 'vm' | 'container', name: string }} opts.subject
@@ -49,10 +47,9 @@ export async function backUpWorkload({ subject, origin, destinations, backupOne,
 
 /**
  * Start a backup of one workload as a job holding its operation lock, and
- * answer the ack. Under the lock, before the job exists, `check` refuses what
- * the backup cannot start on and the destinations resolve: what they throw is
- * the caller's error (busy, not found, an unknown destination, a failed
- * mount), never a failed job, and no attempt is recorded for it.
+ * answer the ack. What `check` and the destinations' resolution throw, under
+ * the lock and before the job exists, is the caller's error: no job fails, and
+ * no attempt is recorded.
  *
  * @param {object} opts
  * @param {string} opts.kind - the workload's backup kind

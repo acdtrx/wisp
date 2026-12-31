@@ -15,12 +15,12 @@ import { folderForm, folderProblems, folderSent, foldersWith, foldersWithout, LA
 const FOLDER_KEY = 'folder:';
 
 /**
- * The folders each run gets (UI-RUNNER.md, Folders): its name, its path in the
- * container, and whether it is kept once the run ended. Add and Edit open its editor;
- * Remove acts at once and deletes nothing, the runs that had it keep theirs. Every
+ * The folders each run gets (docs/specs/UI-RUNNER.md, The runner's page): its name, its
+ * path in the container, and whether it is kept once the run ended. Add and Edit open its
+ * editor; Remove acts at once and deletes nothing, the runs that had it keep theirs. Every
  * change sends the whole list, so while one Remove runs every folder control is off, and
- * the next change starts from the list the server took: the one last sent, until the
- * record is read again.
+ * the next change starts from the list the server took: the one last sent, until the record
+ * is read again.
  */
 export default function RunnerFoldersGroup({ config, busy, act, update }) {
   /* The open editor: the name of the folder it edits (null: a new one). */

@@ -1,21 +1,8 @@
 /**
- * VM rename mechanics: relocate the on-disk directory and rewrite every
- * absolute path that referenced the old directory.
- *
- * Used by renameVM (vmManagerConfig).
- *
- * State touched:
- *   - libvirt domain XML: `<disk><source file>`, `<os><nvram>`, `<os><loader>`,
- *     and any other `@_file` attribute under devices that points at the per-VM
- *     directory.
- *
- * Out of scope:
- *   - Image library / shared images (those live under getImagePath, not the
- *     per-VM dir, so rewriting wouldn't apply).
- *   - Backups (they reference vmBasePath in the manifest at backup time;
- *     a rename happens after a backup was taken, so the backup keeps the old
- *     path — that's expected, restore re-creates the per-VM dir under the
- *     current name).
+ * VM rename mechanics, for renameVM (vmManagerConfig): move the VM's directory
+ * and rewrite the paths under it in the domain XML (disk sources, NVRAM, loader).
+ * A path elsewhere, such as a library image's, stays. A backup taken before
+ * keeps the old directory in its manifest, and restore rewrites from that.
  */
 import { rename as fsRename } from 'node:fs/promises';
 import { basename } from 'node:path';

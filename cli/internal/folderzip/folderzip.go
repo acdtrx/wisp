@@ -1,6 +1,6 @@
 // Package folderzip writes a folder as a zip, as it is read, so a folder is
 // sent to a folder mount with nothing installed beside the CLI
-// (docs/specs/CLI.md, containers upload).
+// (docs/specs/CLI.md, Changing a container).
 package folderzip
 
 import (

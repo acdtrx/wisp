@@ -22,16 +22,13 @@ import { configure as configureMdns } from './mdns/index.js';
 import { tryAcquireContainerOperationLock } from './containerOperationLock.js';
 
 /**
- * Push the start's logger into every fenced module (the managers, host,
- * storage, networking, mdns), and Wisp paths, the storage-mount resolver and
- * the per-container operation lock (taken by the manager's own restart-policy
- * and autostart starts) into the managers. Call before any
- * manager-internal code runs; after it, vmManager and containerManager have no
- * Wisp-glue dependencies — they read everything from the configure() slots. The
- * resolver is sync: wisp-config.json is small and the OS caches the read.
- * `getConfig` reads the config: the strict `getConfigSync` for normal work; the
- * migrations pass the tolerant reader (migrations/lib/tolerantConfig.js), since
- * they run before migration 0007 has repaired what older releases wrote.
+ * Hand the fenced modules what they may not import: the start's logger to each,
+ * and to the managers their paths, the storage-mount resolver and the
+ * container operation lock. Call before any of their code runs. `getConfig` is
+ * the strict `getConfigSync`; the migrations pass the tolerant reader
+ * (migrations/lib/tolerantConfig.js), since they run before migration 0007 has
+ * repaired an older file. The resolver reads it at each call: the file is small
+ * and the OS caches it.
  */
 export function configureManagers({ getConfig = getConfigSync, logger } = {}) {
   const cfg = getConfig();
@@ -54,18 +51,13 @@ export function configureManagers({ getConfig = getConfigSync, logger } = {}) {
 }
 
 /**
- * Connect to libvirt and containerd. A failed connection is logged and left
- * down rather than thrown: each manager's operations then report the missing
- * connection themselves, and one unreachable daemon doesn't take the other
- * manager's operations down with it.
+ * Connect to libvirt and containerd. A failed connection is logged, not thrown:
+ * each manager's operations then report it themselves, and one daemon that is
+ * away leaves the other manager working.
  *
- * `watchEvents: false` connects without the managers' event-driven machinery —
- * no libvirt DomainEvent / containerd events subscription, so no container
- * restart policy, no network reconciler, no list caches, and none of the
- * event-driven writes (clearing outgrown restart-required flags, the network
- * probe). For the migrations, before the start connects for normal work: one
- * actor per concern, and every write they make is one they record.
- * Reads never write, in either mode.
+ * `watchEvents: false`, for the migrations, subscribes to no daemon event: no
+ * restart policy, no network events, no list caches and none of the writes that
+ * events cause, so every write made is one the migrations record.
  */
 export async function connectManagers(log, { watchEvents = true } = {}) {
   try {

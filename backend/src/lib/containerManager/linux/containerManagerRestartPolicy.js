@@ -1,42 +1,16 @@
 /**
- * Restart policy: applies `container.json` `restartPolicy` when a container's
- * main process exits on its own. Triggered by containerd's `/tasks/exit` event
- * (wired from the events stream in containerManagerList.js); the decision is
- * `handleContainerExit`, invocable directly.
+ * Restart policy: applies `container.json` `restartPolicy` when a container's main
+ * process exits on its own. What each policy does, the waits between restarts and
+ * `scheduledRestart`: docs/specs/CONTAINERS-LIFECYCLE.md, Restart policy.
  *
- *   never           never restarted
- *   on-failure      restarted when the exit status is non-zero
- *   unless-stopped  restarted on any exit
- *   always          same as unless-stopped — Docker's difference (daemon
- *                   restart revives user-stopped containers) belongs to
- *                   `autostart` in Wisp, the only boot/backend-start mechanism
+ * containerd's `/tasks/exit` events arrive from containerManagerList.js. An exit
+ * Wisp causes is skipped: those paths call `noteIntentionalStop(name, pid)` before
+ * signalling, and the match is by pid, so a late exit event of the previous task
+ * can't be mistaken for a crash of the next one.
  *
- * Under every policy an exit Wisp caused (Stop, Kill, Restart, Delete) is not
- * a failure: those paths call `noteIntentionalStop(name, pid)` before
- * signalling, and the matching exit is skipped. Matching is by pid, not by
- * name, so a late exit event of the previous task can't be mistaken for a
- * crash of the next one.
- *
- * Restarts back off per container: 1s, doubling to a 5 min cap; a run that
- * stayed up for RESET_AFTER_MS starts over at 1s. One pending restart per
- * container. When the timer fires it takes the embedder's per-container
- * operation lock (containerOperationGuard.js) for the whole attempt; when
- * another operation holds it (a backup, an app-config save, …) the attempt is
- * deferred to the next backoff step, logged, never raised. With the lock
- * held the current state is re-read — a container
- * deleted (no container.json, including delete-keep-files), switched to
- * `never`, or already started by someone else is left alone. Starts go through
- * the regular `startContainer`, so a failed attempt is logged and retried on
- * the next backoff step.
- *
- * Only exits observed while the backend is subscribed are acted on: an exit
- * during a backend restart or an events-stream gap is not replayed, and host
- * boot is `autostart`'s job.
- *
- * A scheduled restart is visible: `getScheduledRestart(name)` feeds the list
- * and detail payloads (`scheduledRestart`), and every schedule / cancel / fire
- * notifies `subscribeScheduledRestartChange` handlers so the list cache
- * refreshes.
+ * When the timer fires, the attempt holds the container's operation lock
+ * (containerOperationGuard.js) to its end and reads the current state again under
+ * it: a container deleted, switched to `never` or started meanwhile is left alone.
  */
 import { containerState } from './containerManagerConnection.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
@@ -154,18 +128,14 @@ async function runRestart(name, exitStatus, attempt) {
 
 /**
  * What Wisp's own stops do for their task, done for a task that exited on its
- * own: drop its SRV/TXT services and finalize its log run (`endedAt`, exit
- * code), so the run reads as ended and the live log delivers a last line
- * without a newline.
+ * own: drop its SRV/TXT services and finalize its log run, so it reads as ended.
  *
- * Skipped when the container already runs a different task (a late exit
- * event). The run is finalized under the container's operation lock, taken
- * in the same tick as that check: a start holding the lock may already have
- * allocated the next run, which this must never end, so a busy container is
- * left to its holder (start, stop, kill and delete finalize via `cleanupTask`).
- * The services are dropped without waiting — avahi calls are bounded but may
- * be slow, and nothing here depends on them. Best-effort: failures are
- * logged, and the restart policy applies either way.
+ * The run is finalized under the container's operation lock, taken in the same
+ * tick as the check that no newer task runs: a start holding the lock may already
+ * have allocated the next run, which this must never end. A busy container is left
+ * to its holder, which finalizes via `cleanupTask`. The services are dropped
+ * without waiting, since avahi may be slow. Failures are logged, and the restart
+ * policy applies either way.
  */
 async function settleUnexpectedExit(name, pid, exitCode) {
   let release = null;

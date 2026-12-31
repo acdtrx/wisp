@@ -15,12 +15,12 @@ import { RUN_TONE_CLASS, runIsOn, runLength, runStateText, runStateTone } from '
 const runPath = (runner, run) => `/runner/${encodeURIComponent(runner)}/run/${encodeURIComponent(run)}`;
 
 /**
- * Every run the runner holds, newest first (UI-RUNNER.md, Runs): its name and label,
- * its state or outcome, when it started, how long it lasted and its address while it is
- * on. A row opens the run's page; a run that is on has a Stop (`act`, the page's
- * command, holds a stop's error). While a job holds the runner (`busy`, naming it) a stop is off. On a phone
- * the table is a list: each run's name, label and state on one line, its start and
- * length under it.
+ * Every run the runner holds, newest first (docs/specs/UI-RUNNER.md, The runner's page):
+ * its name and label, its state or outcome, when it started, how long it lasted and its
+ * address while it is on. A row opens the run's page; a run that is on has a Stop (`act`,
+ * the page's command, holds a stop's error). While a job holds the runner (`busy`, naming
+ * it) a stop is off. On a phone the table is a list: each run's name, label and state on
+ * one line, its start and length under it.
  */
 export default function RunnerRunsGroup({ config, busy, act }) {
   const navigate = useNavigate();

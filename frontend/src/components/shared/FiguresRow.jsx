@@ -1,35 +1,20 @@
 import { meterFill, rowUnits } from './figures.js';
 
 /**
- * A running workload's figures, in one row (docs/specs/UI-VM.md and UI-CONTAINER.md,
- * Figures); on a wide window the same items are the card (FiguresCard). No line break
- * and no label's position depends on a live value.
+ * A running workload's figures, in one row (docs/specs/UI.md, Workload pages); on a wide
+ * window the same items are the card (FiguresCard). Not running, it is `stoppedText`.
  *
- * `identity`, what does not move, is one line without labels, a middle dot between its
- * items, `{ label, value, mono?, keep?, prefix?, copy? }`: `label` its accessible name,
- * `prefix` a word before the value ("up"), `copy` the one the card can copy (the
- * address). An item without a value is left out with its dot. The items that are not
- * `keep` come first and share one run that is cut at its end when the line is full: the
- * last of them (the name) gives way first, then the one before (the address), each with
- * its whole text as its title; a `keep` item (the uptime) is never cut.
+ * `identity`, what does not move: `{ label, value, mono?, keep?, prefix?, copy? }`. `label`
+ * is its accessible name, `prefix` a word before the value ("up"), `copy` marks the one the
+ * card can copy. An item without a value is left out. The items that are not `keep` come
+ * first and are cut when the line is full, the last of them first; a `keep` item never is.
  *
- * `live`, what moves, follows: `{ label, value, slot, unit?, percent?, phone? }`, a
- * small label before each value. The value sits at the end of a slot as wide as `slot`,
- * the widest text of its usual range, so a change of digits moves nothing and the value
- * stays by its unit and meter; a longer value grows the slot and is never cut. `unit`,
- * text, is written small after the value, once for a run of figures in that unit; a
- * screen reader hears the unit from the value itself. `percent` draws a meter beside it
- * from `sm` up, never on a phone. `phone`, a shorter `{ value, slot }`, takes the
- * value's place below `sm`; the form not shown is not displayed, so a screen reader
- * hears only the one seen.
- *
- * On a desktop the two share one row that never wraps: the live figures keep their width
- * at the right, the identity line takes what is left. On a phone they are two lines,
- * each spread across the width. The identity's items stand apart without dots, the
- * first at the left edge and the last at the right, and are cut in the same order.
- * The live figures follow under a hairline: three or more from edge to edge with equal
- * gaps, two about the middle, and they wrap only when they do not fit. Not running, the
- * row is `stoppedText` alone.
+ * `live`, what moves: `{ label, value, slot, unit?, percent?, phone? }`. The value sits at
+ * the end of a slot as wide as `slot`, the widest text of its usual range, so a change of
+ * digits moves nothing; a longer value grows the slot. `unit` is written once for a run of
+ * figures in that unit and hidden from a screen reader, so the value itself says it too.
+ * `percent` draws a meter, from `sm` up. `phone`, a shorter `{ value, slot }`, takes the
+ * value's place below `sm`.
  */
 export default function FiguresRow({ identity = [], live = [], stoppedText }) {
   if (stoppedText) {

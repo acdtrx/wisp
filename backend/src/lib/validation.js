@@ -5,7 +5,7 @@
  */
 
 /*
- * A VM's name is a path segment under its directory (docs/specs/VM-MANAGEMENT.md):
+ * A VM's name is a path segment under its directory (docs/specs/VM-MANAGEMENT.md, Names):
  * letters, digits, dots, hyphens and underscores,
  * a leading letter or digit (so never `.` or `..`), no `..` anywhere, used
  * verbatim (never trimmed, so surrounding whitespace is refused).
@@ -29,7 +29,7 @@ export const containerNameSchema = { type: 'string', maxLength: 63, pattern: CON
  */
 export const containerBridgeSchema = { type: ['string', 'null'], pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$' };
 
-/** A container run's id, as the run log files are named (`2026-10-16T18-34-18-915Z`). */
+/** A container run's id, as the run log files are named (`YYYY-MM-DDTHH-mm-ss-SSSZ`). */
 export const runIdSchema = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z$' };
 
 /**

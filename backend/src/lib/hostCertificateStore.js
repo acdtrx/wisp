@@ -35,7 +35,7 @@ function strings(obj, keys, where) {
   for (const key of keys) if (typeof obj[key] !== 'string' || !obj[key]) throw storeInvalid(`${where}.${key}`);
 }
 
-/** The file read strictly (CODING-RULES §4): only what this module writes. */
+/** The file read strictly: only what this module writes. */
 function parseStore(data) {
   onlyKeys(data, ['account', 'certificate', 'lastAttempt', 'txtRecords'], 'the file');
   const out = emptyStore();
@@ -92,7 +92,7 @@ export async function readStore() {
 }
 
 /**
- * The start's strict read of the file (CODING-RULES §4), with the other stored
+ * The start's strict read of the file, with the other stored
  * config: one that is not what Wisp writes stops the start, naming it, rather
  * than failing every read later (the stats topic among them). Once read, only
  * this module's writes change it.

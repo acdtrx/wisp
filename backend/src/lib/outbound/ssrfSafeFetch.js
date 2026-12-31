@@ -1,15 +1,9 @@
 /**
- * The SSRF-guarded fetch: only HTTP/HTTPS URLs, private and loopback
- * addresses refused.
- *
- * SSRF design:
- *  - Single DNS resolve via dns.lookup (no redirect-time re-lookup that could
- *    diverge from the validated address).
- *  - undici Agent with a `connect.lookup` hook pins the connection to the
- *    pre-validated IPs. DNS rebinding cannot bypass us because the second
- *    lookup never happens.
- *  - `redirect: 'manual'`: we follow up to MAX_REDIRECTS ourselves and re-run
- *    `assertUrlNotPrivate` on every Location target.
+ * The SSRF-guarded fetch (docs/specs/IMAGE-LIBRARY.md, SSRF protection): only
+ * HTTP/HTTPS URLs, private and loopback addresses refused. The host is resolved
+ * once, and a `connect.lookup` hook pins undici's connection to the addresses
+ * checked, so DNS rebinding has no second lookup to answer. Redirects are
+ * followed by hand, each target checked the same way.
  */
 
 import { lookup } from 'node:dns/promises';
@@ -135,10 +129,10 @@ function makePinnedLookup(pinnedAddrs) {
 }
 
 /*
- * Explicit, not undici's defaults (CODING-RULES §6): a connect that takes 10 s
- * is a dead host; 30 s to the response headers; and between body chunks 120 s —
- * an idle bound, not a total one, so a large image download on a slow link
- * still finishes while a stalled one fails.
+ * Explicit, not undici's defaults: a connect that takes 10 s is a dead host;
+ * 30 s to the response headers; and between body chunks 120 s — an idle bound,
+ * not a total one, so a large image download on a slow link still finishes
+ * while a stalled one fails.
  */
 const CONNECT_TIMEOUT_MS = 10_000;
 const HEADERS_TIMEOUT_MS = 30_000;
@@ -247,27 +241,18 @@ function untilAborted(promise, signal) {
 }
 
 /**
- * The fetch for every URL from user input, and for a public source whose
- * redirects Wisp does not control; only an endpoint the operator sets (the
- * OIDC issuer) goes through `fetchOperatorEndpoint` instead. Refuses a host
- * that resolves to a private or loopback address (SSRF_BLOCKED).
+ * The fetch for every URL from user input and every public source; only the
+ * OIDC issuer goes through `fetchOperatorEndpoint`. What it refuses and which
+ * redirects it follows: docs/specs/IMAGE-LIBRARY.md, SSRF protection. A 3xx it
+ * does not follow is the answer.
  *
- * Fetch with manual redirect handling. Each Location target is re-validated by
- * `assertUrlNotPrivate` and DNS-pinned to a fresh undici Agent — one per hop,
- * since its lookup answers that hop's addresses whatever the host. Up to
- * `MAX_REDIRECTS` redirects are followed, never one from `https` to `http`
- * (SSRF_BLOCKED). A request that carries a body or an `Authorization` header
- * follows none: its 3xx is the answer, so a credential or a signed payload
- * reaches only the URL the caller named.
+ * Each hop has an Agent of its own, since an Agent's lookup answers one hop's
+ * addresses whatever the host. It is closed as soon as the answer's headers are
+ * in: undici's close is graceful, so the body, read by the caller at its own
+ * pace, completes first.
  *
- * Each hop's Agent is closed as soon as its answer's headers are in: undici's
- * close is graceful, so the request in flight — its body, read by the caller
- * at its own pace — completes first, and the Agent's sockets go when it has.
- *
- * Pass `method` (`'GET'` / `'HEAD'`) and any standard fetch options, and
- * `maxBodyBytes` for an answer read whole: the body then fails with
- * DOWNLOAD_FAILED past it (see `limitBody`). Returns a Response whose `body`
- * (web ReadableStream) can be piped.
+ * Takes the standard fetch options, and `maxBodyBytes` for an answer read whole
+ * (see `limitBody`).
  */
 export async function ssrfSafeFetch(urlStr, { maxBodyBytes, ...init } = {}) {
   const followsRedirects = init.body == null && !new Headers(init.headers).has('authorization');

@@ -17,7 +17,7 @@ const execFile = promisify(execFileCb);
  */
 const CONVERT_STALL_MS = 10 * 60_000;
 
-/** qemu-img info / resize touch only metadata (resize grows sparsely): 20 s means hung (CODING-RULES §6). */
+/** qemu-img info / resize touch only metadata (resize grows sparsely): 20 s means hung. */
 const QEMU_IMG_TIMEOUT_MS = 20_000;
 
 /*
@@ -50,13 +50,10 @@ async function hasQcow2Magic(filePath) {
 }
 
 /**
- * The format of a library or user-supplied image file, from its extension:
- * `.qcow2` → qcow2 (the file must start with the qcow2 header magic), `.raw`
- * → raw, and `.img` — used for both (Ubuntu cloud images are qcow2 `.img`
- * files) — by that magic: qcow2 when the file starts with it, raw otherwise.
- * Only qcow2 is ever decided by content, and a qcow2 is then checked like any
- * other (`inspectDiskImage`). Any other extension (`.vmdk`, `.iso`, …) is
- * refused: convert the image to qcow2 on the host first.
+ * The format of a library or user-supplied image file, from its extension.
+ * `.img` names both formats (Ubuntu cloud images are qcow2 `.img` files), so
+ * the qcow2 magic decides: the one format content ever decides, and a qcow2 is
+ * then checked like any other (`inspectDiskImage`).
  *
  * @returns {Promise<'qcow2' | 'raw'>}
  * @throws DISK_FORMAT_UNSUPPORTED (422)

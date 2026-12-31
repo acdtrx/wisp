@@ -1,18 +1,11 @@
 /**
- * The one input validator (docs/TECH-STACK.md, Server): JSON Schema with ajv,
- * for every route's input and every MCP tool's arguments
- * (docs/specs/ERROR-HANDLING.md, Request validation).
- *
- * - Unknown keys are refused, never stripped: an object schema says which
- *   keys it takes (`additionalProperties: false`), and ajv removes nothing.
- * - JSON (a request body, a tool's arguments) is not coerced: a string is not
- *   a number. A querystring, params and headers arrive as strings, so those
- *   are coerced to the type their schema names.
- * - Strict: a schema ajv cannot read as written (an unknown keyword, a union
- *   type, `properties` without `type: 'object'`) fails at compile, so at boot.
- * - An object that takes keys it does not list says so on purpose
- *   (`openOnPurpose`); `npm run check` fails any other (routes/schemas.js,
- *   `routeSchemaProblems`).
+ * The one input validator, for every route's input and every MCP tool's
+ * arguments (docs/specs/ERROR-HANDLING.md, Request validation): JSON Schema
+ * with ajv. JSON is not coerced; a querystring, params and headers arrive as
+ * strings, so those are. A schema ajv cannot read as written (an unknown
+ * keyword, a union type, `properties` without `type: 'object'`) fails at
+ * compile, so at boot. An object that takes keys it does not list is marked
+ * `openOnPurpose`, or `npm run check` fails it (routes/schemas.js).
  */
 import Ajv from 'ajv';
 

@@ -1,6 +1,6 @@
 /**
  * A failed backup attempt's record in `config/backup-status.json` carries the
- * error body since 2026-11-20 (docs/specs/BACKUPS.md → Backup attempt status):
+ * error body (docs/specs/BACKUPS.md, Backup attempt status):
  * `error` is the failure's code, `detail` its text, as on every other channel.
  * Records written earlier hold the message in `error`. Each one gets that
  * message as its `detail` and `INTERNAL_ERROR` as its `error`: the code of a

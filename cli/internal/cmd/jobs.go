@@ -65,7 +65,7 @@ func (e *jobError) Error() string { return e.code + ": " + e.message }
 var errJobCancelled = errors.New("the job was cancelled: the Wisp stopped it as it shut down")
 
 // jobEvent is one event of a job's progress stream (docs/specs/API.md, Job
-// store contract).
+// routes).
 type jobEvent struct {
 	Step string `json:"step"`
 	// What the step is about, for a job of many: an image's ref, a container's name.

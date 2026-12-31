@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The release-shaped tree into the install folder, by the one rule of what an
-# install keeps (docs/specs/UPDATES.md, the keep rule), for an install and an update alike:
+# install keeps (docs/specs/UPDATES.md, An update is an install with a way back),
+# for an install and an update alike:
 # config/ holds the host's own files, which an install never deletes or
 # overwrites, and the tree's *.example files; everything else in the install
 # folder is the tree's, replaced, and removed when the tree no longer has it.
@@ -41,16 +42,13 @@ if [[ ! -f "$SOURCE_DIR/package.json" ]]; then
   exit 1
 fi
 
-# What the release-shaped tree holds is what is installed: scripts/stage-release.sh
-# decides it, and this puts each of its top-level entries in place of the one
-# installed, naming none, then removes the entries it no longer has.
-#
-# Each entry is copied beside its place (.wisp-new.<name>) and swapped in, the
-# installed one moved aside (.wisp-old.<name>) for the moment between two
-# renames: a copy that fails (a full disk) removes its part and leaves the
-# entry as it was, so a failed copy never leaves a hole. The parts a killed run
-# left are taken back first: an entry moved aside whose place is empty goes
-# back, then every part goes.
+# Each top-level entry of the tree, which scripts/stage-release.sh decides, takes
+# the installed one's place, and the entries the tree no longer has go. Each is
+# copied beside its place (.wisp-new.<name>) and swapped in, the installed one
+# moved aside (.wisp-old.<name>) between two renames, so a copy that fails (a
+# full disk) leaves the entry as it was. The parts a killed run left are taken
+# back first: an entry moved aside whose place is empty goes back, then every
+# part goes.
 shopt -s dotglob nullglob
 for part in "$INSTALL_DIR"/.wisp-old.*; do
   name="${part##*/.wisp-old.}"

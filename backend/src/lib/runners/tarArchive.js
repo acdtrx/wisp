@@ -1,8 +1,6 @@
 /**
  * Wisp's own tar reader and writer, for a run's input and output
- * (docs/specs/RUNNERS.md, Folders and Output): the archives are made and
- * read in the process, as they stream, with no `tar` binary between Wisp and
- * a caller's bytes.
+ * (docs/specs/RUNNERS.md, Folders and Output): in the process, as they stream.
  *
  * The reader takes ustar, pax (`x` headers: path, linkpath, size, mtime) and
  * GNU (`L`/`K` long names, base-256 numbers); a `g` header is skipped. The

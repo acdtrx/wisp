@@ -35,14 +35,12 @@ function refusesToken(status, data, badRequestIsToken) {
 }
 
 /**
- * One API call. A failure to reach Cloudflare, or an answer that is not its
- * JSON, is CERTIFICATE_DNS_UNAVAILABLE; a refused token (`refusesToken`)
- * CERTIFICATE_TOKEN_REJECTED; any other refusal CERTIFICATE_DNS_UNAVAILABLE
- * with Cloudflare's message (a record refused, e.g. 81058 "identical record
- * already exists", is not the token's fault). `badRequestIsToken`: a 400 can
- * only be the Authorization header (the zone lookup, a bare GET). A status in
- * `absentStatus` resolves null. The caller's `signal` aborting rejects with its
- * reason, untouched.
+ * One API call. Throws CERTIFICATE_TOKEN_REJECTED for a refused token
+ * (`refusesToken`), and CERTIFICATE_DNS_UNAVAILABLE for any other failure:
+ * Cloudflare unreachable, an answer that is not its JSON, or another refusal,
+ * with Cloudflare's message. `badRequestIsToken`: a 400 can only be the
+ * Authorization header (the zone lookup, a bare GET). The status `absentStatus`
+ * resolves null. The caller's `signal` aborting rejects with its reason.
  */
 async function call(token, method, path, { body, signal, absentStatus, badRequestIsToken = false } = {}) {
   const bound = AbortSignal.timeout(REQUEST_TIMEOUT_MS);

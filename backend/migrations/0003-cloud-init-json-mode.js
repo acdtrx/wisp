@@ -1,7 +1,7 @@
 /**
  * `cloud-init.json` holds the guest user's password hash and sits in the
- * group-readable per-VM directory; it is written 0600 since 2026-10-16. This
- * tightens every older copy under `vmsPath` — including the directories of
+ * group-readable per-VM directory; it is written 0600. This tightens every
+ * copy an earlier release wrote under `vmsPath` — including the directories of
  * VMs deleted with "keep disks" — to 0600. Wisp's own file (lib/cloudInit.js),
  * not a manager's, so it is chmodded here directly.
  *

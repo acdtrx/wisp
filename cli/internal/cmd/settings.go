@@ -13,10 +13,9 @@ import (
 	"github.com/acdtrx/wisp/cli/internal/term"
 )
 
-// The settings flags of `containers create` and `containers set`
-// (docs/specs/CLI.md, The settings flags). Each turns into the API's own
-// field; what a value may be is the Wisp's to say, but for the form the
-// command line gives it.
+// The settings flags of `containers create` and `containers set`. Each
+// turns into the API's own field; what a value may be is the Wisp's to say,
+// but for the form the command line gives it.
 var (
 	imageFlag     = flagDef{Name: "image", Value: "<ref>", Usage: "The image, as a registry reference (nginx:1.27, ghcr.io/me/app:v2) or a name \"wisp images list\" shows (localhost/myapp:v1)."}
 	envFlag       = flagDef{Name: "env", Value: "KEY=VALUE", Repeat: true, Usage: "Sets an env variable. May be repeated."}

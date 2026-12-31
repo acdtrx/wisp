@@ -1,26 +1,16 @@
 /**
- * Container network-state emitter (Linux).
- *
- * Owns the periodic IP probe + container.json persistence and exposes a single
- * subscription on the containerManager facade: `subscribeContainerNetworkChange`.
- *
- * Handler signature: (name, snapshot) where
+ * Container address probe, and the change event it feeds
+ * (`subscribeContainerNetworkChange`). Handler signature: (name, snapshot) where
  *   snapshot = { state, ip, ip6 }   when running
  *   snapshot = null                 when stopped or deleted
  *
- * `ip` is the DHCP IPv4; `ip6` is the kernel-SLAAC global IPv6 read from
- * /proc/<taskPid>/net/if_inet6 (null when the LAN advertises no prefix).
- * Nothing in the CNI/DHCP layer asks for IPv6 — it is observed here only.
+ * `ip` is the DHCP IPv4; `ip6` is the kernel-SLAAC global IPv6, null when the LAN
+ * advertises no prefix. It fires only when one of the three differs from the last
+ * snapshot, after the new address is written to container.json (a container
+ * another operation holds gets that write at a later probe).
  *
- * Fires only when (state | ip | ip6) differs from the last emitted snapshot.
- * List-cache change events fire on every containerd lifecycle event
- * (/tasks/start, /tasks/exit, /tasks/delete, etc.), so most transitions get a
- * fast-path emission; the 60s timer is the safety net for in-netns DHCP
- * renewals and SLAAC changes where neither containerd nor Wisp gets a signal.
- *
- * On address diff for a running container, the new addresses are
- * persisted to container.json before the event fires — containerManager owns
- * the durable record, glue (containerMdnsReconciler) reacts only to the event.
+ * A probe follows every container list change; the 60s timer is for the DHCP
+ * renewals and SLAAC changes in the netns, which signal nobody.
  */
 import {
   containerState,

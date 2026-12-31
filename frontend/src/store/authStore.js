@@ -18,7 +18,7 @@ export const useAuthStore = create((set) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
         credentials: 'include',
-        signal: AbortSignal.timeout(API_TIMEOUT_MS), // CODING-RULES §6
+        signal: AbortSignal.timeout(API_TIMEOUT_MS), // a bare fetch has no time limit of its own
       });
 
       if (!res.ok) {

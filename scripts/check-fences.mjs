@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Enforce the backend's import fences (docs/CODING-RULES.md §7). Run with
+ * Enforce the backend's import fences (docs/ARCHITECTURE.md, Boundaries). Run with
  * `npm run check-fences` from the repo root; exits 1 on any violation.
  *
  * Rules 1–5, checked over backend/src and backend/migrations (and shared/, rule 10):
@@ -16,7 +16,7 @@
  *      lib/appErrors.js, and nothing else of Wisp's glue.
  *      The base (lib/base/: the change emitter, the helper runner) imports only
  *      Node builtins and its own files, so every module may import its facade.
- *   5. No import cycles (docs/ARCHITECTURE.md, Repo layout) — over static
+ *   5. No import cycles (docs/ARCHITECTURE.md, Boundaries) — over static
  *      imports and the literal values of `import()` / `require()` calls, a
  *      ternary's both sides included: a cycle closed by a dynamic import still
  *      runs one module half-initialised. A reviewed cycle is one file → file
@@ -27,20 +27,21 @@
  *      does a listed file that left.
  *
  *   6. The backend alone runs the state migrations, at its start
- *      (CODING-RULES §16): over every file git lists outside docs/ and
- *      Markdown, comments stripped, none outside backend/src names the runner
- *      (lib/stateMigrations.js, lib/stateMigrationLedger.js), and none but the
- *      runner, the checks, the release stage (which ships it) and the root
- *      `test` script (its unit tests in backend/migrations/test/) reaches for
- *      the migrations directory.
+ *      (docs/specs/UPDATES.md, State migrations): over every file git lists
+ *      outside docs/ and Markdown, comments stripped, none outside
+ *      backend/src names the runner (lib/stateMigrations.js,
+ *      lib/stateMigrationLedger.js), and none but the runner, the checks, the
+ *      release stage (which ships it) and the root `test` script (its unit tests
+ *      in backend/migrations/test/) reaches for the migrations directory.
  *
- *   7. Routes take no operation lock (CODING-RULES §7; ARCHITECTURE.md, Repo
- *      layout), checked in the same import scan as rules 1–5: no file under
- *      backend/src/routes imports lib/vmOperationLock.js or
- *      lib/containerOperationLock.js. A command's lock is the job starter's or
- *      its operation module's (lib/vmOperations.js, lib/containerOperations.js).
+ *   7. Routes take no operation lock (ARCHITECTURE.md, Boundaries), checked in
+ *      the same import scan as rules 1–5: no file under backend/src/routes
+ *      imports lib/vmOperationLock.js, lib/containerOperationLock.js or
+ *      lib/runnerOperationLock.js. A command's lock is the job starter's or its
+ *      operation module's (lib/vmOperations.js, lib/containerOperations.js,
+ *      lib/runnerOperations.js).
  *
- *   8. Outbound HTTP has one home (CODING-RULES §7): over the same files,
+ *   8. Outbound HTTP has one home (ARCHITECTURE.md, Boundaries): over the same files,
  *      comments stripped, none but the two files that implement its two
  *      fetches (lib/outbound/ssrfSafeFetch.js for ssrfSafeFetch,
  *      lib/outbound/operatorEndpoint.js for fetchOperatorEndpoint) — the rest
@@ -64,7 +65,7 @@
  *        backend uses for other protocols (the console's TCP leg, DNS);
  *      - a child process that makes the request (curl, wget).
  *
- *   9. Who may use the operator fetch (CODING-RULES §9): `fetchOperatorEndpoint`,
+ *   9. Who may use the operator fetch (ARCHITECTURE.md, Subsystems): `fetchOperatorEndpoint`,
  *      which allows private and loopback addresses, is named (imported, or
  *      reached as a property) only in lib/outbound/ and lib/oidc.js — the OIDC
  *      issuer is the one endpoint only the operator sets. A new caller is a
@@ -81,7 +82,7 @@
  *      case) outside lib/base/. A reviewed allowance is an EXCEPTIONS line with
  *      the specifier `emitter`. Known limit: a handler Set under another name.
  *
- *  12. One logger (ARCHITECTURE.md, Managers are configured): no `console.` in
+ *  12. One logger (ARCHITECTURE.md, Events, says who hands it out): no `console.` in
  *      backend/src or backend/migrations, comments stripped. A module logs to
  *      the logger configure() handed it, the glue to lib/log.js; what runs
  *      before a logger exists or at exit writes to process.stderr. A reviewed
@@ -174,7 +175,7 @@ const HTTP_SERVER_NAMES = new Set(['createServer', 'createSecureServer']);
 /** Rule 9: the operator fetch, and the files that may name it beside lib/outbound/. */
 const OPERATOR_FETCH = /(?<![\w$])fetchOperatorEndpoint(?![\w$])/g;
 const OPERATOR_FETCH_USERS = new Set([`${LIB}/oidc.js`]);
-/** The carved modules a strict manager may import (CODING-RULES §7). */
+/** The carved modules a strict manager may import (ARCHITECTURE.md, Boundaries). */
 const MANAGER_CARVED = ['mdns', 'networking', 'storage'];
 /** The module every other one may import (its facade); it imports only Node builtins. */
 const BASE = 'base';

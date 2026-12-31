@@ -23,7 +23,7 @@ const nicSent = (form) => ({ source: form.source, model: form.model, mac: form.m
 
 /**
  * Modal form editor for one VM network interface — create when `opened` is null, edit
- * the NIC at `index` otherwise (see docs/FRONTEND-RULES.md § Modal form editor). It
+ * the NIC at `index` otherwise (see docs/FRONTEND-RULES.md, Modal form editor). It
  * takes the NIC's values when it opens. The section owns the full-array PATCH
  * (`onSubmit(fields, index)`).
  */

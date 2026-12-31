@@ -1,12 +1,8 @@
 /**
- * Per-workload busy and error state for the VM and container stores (one model for
- * both detail views), pure so it can be tested.
- *
- * Busy and errors are kept apart. `actions[name]` is the header action in flight on
- * workload `name` ('start', 'delete', …); `iconChanges[name]` the icon change in flight,
- * which is its own control's. `errors[name]` is the workload's one action error (an
- * icon change's included), shown until the user dismisses it and cleared when any of
- * its actions begins.
+ * Each workload's busy and error state for the workload stores (workloadStore.js), pure so
+ * it can be tested. An icon change is busy in a slot of its own (`iconChanges`), apart from
+ * the header action in flight (`actions`), since it has its own control; both fail into the
+ * workload's one error (`errors`).
  */
 
 export function withError(errors, name, message) {

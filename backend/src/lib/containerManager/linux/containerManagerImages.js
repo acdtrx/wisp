@@ -26,16 +26,12 @@ function protoTimestampToIso(ts) {
 }
 
 /**
- * The image ref a container stores for a user-given image: the literal name
- * when containerd holds an image by exactly that name (a `ctr image import`
- * like `myapp:v1`, or a name picked from the image library), else the
- * Docker-normalized ref (`nginx:1.27` → `docker.io/library/nginx:1.27`) —
- * the name a pull stores the image under. Create, PATCH and the MCP image
- * update all store refs through this, so a start always finds the image by
- * the stored name.
+ * The image ref a container stores for a user-given image: the literal name when
+ * containerd holds an image by exactly that name, else the Docker-normalized ref,
+ * the name a pull stores the image under. Every writer of a ref goes through
+ * this, so a start finds the image by the stored name. A name an import works
+ * under answers as one that is not there.
  * @param {string} imageRef - trimmed, non-empty
- * A name an import works under is no image a caller can name: it answers as
- * one that is not there.
  * @returns {Promise<{ ref: string, local: boolean }>} `local` when the literal name is present
  */
 export async function resolveContainerImageRef(imageRef) {

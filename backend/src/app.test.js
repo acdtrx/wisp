@@ -3,7 +3,7 @@
  * managers connected (on macOS the stub managers load, on Linux the real ones,
  * unconnected): only answers that no manager decides are tested here — the
  * framework's refusals, authentication, unknown routes and MCP's error shape.
- * Answers that need a manager are verified on a host (CODING-RULES §14).
+ * Answers that need a manager are verified on a host (docs/TECH-STACK.md, Testing & lint).
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -213,8 +213,8 @@ test('a token is made with each of the three scopes, its text prefixed by it; an
 });
 
 /*
- * Each body key an agent route refuses from an agent token (API-CONTAINERS.md, the
- * `An agent token:` lines), each in a request whose handler would answer otherwise:
+ * Each body key an agent route refuses from an agent token (docs/specs/AUTH.md, The
+ * `agent` scope), each in a request whose handler would answer otherwise:
  * the container `web` does not exist, and the app is unknown.
  */
 const NARROWED = [
@@ -288,7 +288,7 @@ test('a read token cannot start the OS package check: 403 SCOPE_INSUFFICIENT, an
 });
 
 /*
- * A VM's lifecycle is an agent token's (AUTH.md, The agent scope); what a VM is
+ * A VM's lifecycle is an agent token's (AUTH.md, The `agent` scope); what a VM is
  * stays admin. The VM `x` does not exist and no manager is connected: a route
  * the caller passes answers what the manager says, the same for both tokens.
  */

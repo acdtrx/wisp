@@ -1,12 +1,9 @@
 /*
- * ssrfSafeFetch's Agents, one per hop, against a stub on 127.0.0.1
+ * ssrfSafeFetch's Agents, redirects and body bound, against a stub on 127.0.0.1
  * (node --test --experimental-test-module-mocks): the DNS lookup is mocked to
  * answer a public address, so the guard lets the request out, and each Agent
- * the fetch makes connects to the stub instead. Each Agent is closed, and the
- * last one only once the caller has read the body; a body is bounded when
- * the caller asks, and a redirect's is cancelled, never read. A redirect is
- * not followed for a request with a credential or a body, nor from https to
- * http (the https stub's certificate is made by openssl for the run).
+ * the fetch makes connects to the stub instead. openssl makes the https stub's
+ * certificate for the run.
  */
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';

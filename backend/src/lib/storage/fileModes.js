@@ -43,11 +43,9 @@ export async function makeDiskImageGroupWritable(filePath) {
  * a symlink planted in its place never redirects the chmod.
  *
  * @param {string} path
- * @param {{ type: 'file' | 'dir' }} opts - `type` the entry must be; anything else (symlink, FIFO, the other type) is left alone
+ * @param {{ type: 'file' | 'dir' }} opts - what the entry must be; anything else is left alone
  * @returns {Promise<null | { path: string, type: 'file' | 'dir', from: number, to: number, reason?: string }>}
- *   null when there is nothing to change (absent, wrong type, already owner-only);
- *   a `reason` when the change was attempted but not made (the filesystem keeps
- *   its own modes, or refused the chmod)
+ *   null when there is nothing to change; a `reason` when the change was attempted but not made
  */
 export async function restrictToOwner(path, { type }) {
   let handle;

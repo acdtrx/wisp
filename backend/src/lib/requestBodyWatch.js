@@ -2,7 +2,7 @@
  * Body-inactivity bound for requests whose body can be large (uploads, mount
  * content writes): no total bound — a large file on a slow link takes as long
  * as it takes — but the request is dropped after REQUEST_BODY_IDLE_MS without
- * body bytes (CODING-RULES §6).
+ * body bytes.
  */
 import { createStallWatchdog } from './storage/index.js';
 

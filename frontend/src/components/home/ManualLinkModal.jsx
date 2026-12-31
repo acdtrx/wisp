@@ -12,7 +12,7 @@ import Button from '../shared/Button.jsx';
 const DEFAULT_ICON_ID = 'globe';
 
 /**
- * Modal for adding a manual Home link (docs/FRONTEND-RULES.md § Modal form editor):
+ * Modal for adding a manual Home link (docs/FRONTEND-RULES.md, Modal form editor):
  * its values are the add command's input, its own state. The parent only opens and
  * closes it — the store owns persistence.
  */

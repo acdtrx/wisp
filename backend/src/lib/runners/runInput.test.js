@@ -1,9 +1,9 @@
 /*
- * A run's input and output (docs/specs/RUNNERS.md, Folders, A run → What a
- * start takes, Output): what the check of a start's parts refuses, what they
- * unpack to, in their order, and that an output read back is what was sent —
- * modes, links, empty folders — with archives made by Wisp's writer, by hand,
- * and by the system's tar.
+ * A run's input and output (docs/specs/RUNNERS.md, Folders, A run and Output):
+ * what the check of a start's parts refuses, what they unpack to, in their
+ * order, and that an output read back is what was sent — modes, links, empty
+ * folders — with archives made by Wisp's writer, by hand, and by the system's
+ * tar.
  */
 import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';

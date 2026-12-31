@@ -11,21 +11,15 @@ import { pipeline } from 'node:stream/promises';
 import { createAppError } from './appErrors.js';
 
 /**
- * Stream the request's single file part to `stagingPath` while iterating the
- * parts, and resolve with the file name the client gave it; a request without
- * one answers UPLOAD_NO_FILE. The caller owns (and always removes) the staging
- * file.
+ * Stream the request's single file part to `stagingPath` and resolve with the
+ * file name the client gave it. The caller owns the staging file and always
+ * removes it: with the upload staged, every refusal comes before its target is
+ * touched.
  *
- * The file must be consumed as it arrives. busboy finishes the multipart body
- * only after every file stream has been read to its end, and @fastify/multipart
- * >= 10.1 ends the parts iterator only when busboy finishes — so holding a file
- * part unread while looking for more parts never completes.
- *
- * Staging, rather than streaming straight into the mount, keeps rejections
- * deterministic: fields are ignored, a second file part is drained and answers
- * BAD_MULTIPART_TOO_MANY_FILES once the body is read, and an upload over the
- * multipart fileSize limit answers UPLOAD_TOO_LARGE — in each case before the
- * mount is touched.
+ * The file is consumed as it arrives: busboy finishes the body only once every
+ * file stream is read to its end, and @fastify/multipart >= 10.1 ends the parts
+ * iterator only then, so a part held unread while looking for more never
+ * completes. A second file part is drained for that reason, then refused.
  */
 export async function stageSingleMultipartFile(request, stagingPath, { mode = 0o600, what = 'file' } = {}) {
   let staged = false;

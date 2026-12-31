@@ -1,19 +1,15 @@
 /**
- * A backup's domain.xml is untrusted input — anyone who can write to a backup
- * destination (an SMB share, a removable drive) can edit it — and restore
- * hands it to DomainDefineXML. libvirt opens, executes or exposes to the guest
- * whatever host paths a definition names: a CD-ROM on /etc/shadow, a disk on
- * /dev/sda, a `<hostdev>` PCI controller, a `<qemu:commandline>` argument, an
- * interface `<script>` run as root, a serial port logging into any file.
+ * A backup's domain.xml is untrusted input (docs/specs/BACKUPS.md, Restoring),
+ * and restore hands it to DomainDefineXML. libvirt opens, executes or exposes to
+ * the guest whatever host paths a definition names: a CD-ROM on /etc/shadow, a
+ * disk on /dev/sda, a `<hostdev>` PCI controller, a `<qemu:commandline>`
+ * argument, an interface `<script>` run as root, a serial port logging into any
+ * file.
  *
- * `assertRestorableDomain` checks the domain about to be defined (after
- * restore rewrote its name, UUID, MACs and paths) against what a Wisp VM can
- * hold: file-backed disks and CD-ROMs whose sources are inside the new VM's
- * directory — or, for CD-ROMs, a path the caller allows (the image library;
- * that policy is Wisp's, passed in) — NVRAM in the VM directory, firmware
- * from the distro's firmware directories, and an allowlist of device kinds
- * with their host-facing attributes pinned. Anything else is BACKUP_INVALID
- * with the rule that failed.
+ * `assertRestorableDomain` checks the domain about to be defined against an
+ * allowlist of what a Wisp VM can hold. Its disks lie in the new VM's directory;
+ * a CD-ROM may lie elsewhere where the caller allows it, since which places those
+ * are (the image library) is Wisp's policy.
  */
 import { resolve } from 'node:path';
 

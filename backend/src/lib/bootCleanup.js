@@ -1,15 +1,9 @@
 /**
- * Boot-time cleanup of atomic-write temp files.
- *
- * If the backend is killed between `writeFile(tmp)` and `rename(tmp, final)` —
- * crash, ENOSPC, OOM kill — the staged file is left behind. The destination
- * is intact (rename never happened), but the orphaned `*.tmp.<pid>.<ts>.<rand>`
- * file would otherwise sit on disk forever.
- *
- * Conservative by design: only removes regular files matching the suffix
- * pattern produced by writeJsonAtomic (and by a file-mount upload's temp file
- * in a container's files/, and a zip upload's staging file in a container's
- * folder), never a name a mount is configured under. Never touches user data.
+ * Removes at the start the temp files that a backend killed between an atomic
+ * write and its rename left behind. It takes only regular files with the
+ * suffix `atomicTmpName` gives, which a file mount's upload and a zip upload's
+ * staging file carry too, and never a name a mount is configured under: files/
+ * holds the user's data.
  */
 import { readdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

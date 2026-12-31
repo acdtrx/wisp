@@ -1,8 +1,6 @@
 /**
  * Where runners and runs are stored, and their records read and written
- * (docs/specs/RUNNERS.md): `<root>/<name>/runner.json`, and per run
- * `<root>/<name>/runs/<run>/` with `run.json`, `run.log` and `folders/`.
- * The root is `/var/lib/wisp/runners`; a test points it elsewhere.
+ * (docs/specs/RUNNERS.md, The runner).
  *
  * Every write of one record goes through that record's queue, so two
  * changes that read, change and write it never lose one another's

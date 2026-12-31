@@ -1,15 +1,8 @@
 /**
- * Per-VM operation lock (Wisp glue — vmManager stays policy-free, CODING-RULES §7).
+ * Per-VM operation lock (docs/specs/BACKUPS.md, Per-VM operation lock), app
+ * glue.
  *
- * Every command that changes a VM's state, definition or files takes this
- * lock, so at most one of them runs per VM at a time. A second one is refused
- * with 409 `VM_BUSY` instead of queueing: the caller retries once the running
- * operation finishes. A job takes it through the job starter (lib/jobs), for
- * the job's life; an instant command through `withVmOperationLock`, for the
- * call, in lib/vmOperations.js — no route takes it. The list lives in
- * docs/specs/BACKUPS.md → Per-VM operation lock.
- *
- * In-memory only: a backend restart ends every operation that held a lock.
+ * In memory only: a backend restart ends every operation that held a lock.
  * Acquire is synchronous, so a caller that acquires before its first `await`
  * after the check cannot race another request for the same VM.
  */

@@ -1,9 +1,8 @@
 /**
- * The one place programmatic focus goes through (FRONTEND-RULES, Phones and
- * touch): on a touch device only a tap on a field may open the keyboard, so a
- * field is never focused by code there. Focusing a non-field element (a dialog
- * container, a menu item, the button that opened a layer) stays unconditional:
- * it opens no keyboard.
+ * The one place programmatic focus goes through: on a touch device only a tap on a field
+ * may open the keyboard, so a field is never focused by code there. Focusing a non-field
+ * element (a dialog container, a menu item, the button that opened a layer) stays
+ * unconditional: it opens no keyboard.
  */
 
 /** The same query as the 16px-field rule in index.css, so the two agree. */

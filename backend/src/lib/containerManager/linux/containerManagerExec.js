@@ -47,7 +47,7 @@ function getExecFifoSessionDir() {
  * is treated as a relative path and stat fails with "no such file".
  */
 function makeFifo(path) {
-  execFileSync('mkfifo', ['-m', '0600', path], { encoding: 'utf8', timeout: 5_000 }); // CODING-RULES §6
+  execFileSync('mkfifo', ['-m', '0600', path], { encoding: 'utf8', timeout: 5_000 }); // instant: at 5 s it hangs
 }
 
 /**
@@ -87,12 +87,8 @@ async function readContainerRunAsRoot(name) {
 }
 
 /**
- * Open our end of an exec FIFO as a non-blocking fd in a net.Socket, polled by the event loop.
- * Never an fs stream: its open()/read() pin a libuv threadpool thread while the other end is
- * absent or idle (docs/specs/CONTAINERS.md — Exec FIFO I/O).
- *
- * The opens never block, so callers open our ends **before** `Tasks.Start`; the shim's blocking
- * opens of the other ends (during Start) then find a partner and return at once.
+ * Open our end of an exec FIFO as a non-blocking fd in a net.Socket, before `Tasks.Start`
+ * and never as an fs stream: docs/specs/CONTAINERS.md, Console and exec.
  * - `read`: O_RDONLY|O_NONBLOCK succeeds with no writer; Linux reports no EOF until a writer has
  *   been seen, then EOF when the shim's last writer closes.
  * - `write`: O_WRONLY|O_NONBLOCK would fail with ENXIO until the shim's reader exists, so O_RDWR —

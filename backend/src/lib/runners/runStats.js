@@ -1,4 +1,4 @@
-/** A run's live figures (docs/specs/API-RUNNERS.md, GET …/runs/:run/stats). */
+/** A run's live figures (GET …/runs/:run/stats; docs/specs/API-RUNNERS.md, Runs). */
 import { readOneOffTaskStats } from '../containerManager/index.js';
 import { taskIdForMac } from './macPool.js';
 import { readRun, readRunner } from './runnerStore.js';

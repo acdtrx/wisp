@@ -1,6 +1,6 @@
 /**
  * A VM backup holds the guest's disks — and with them whatever secrets the
- * guest keeps — plus cloud-init.json's password hash. Since 2026-10-16 a VM
+ * guest keeps — plus cloud-init.json's password hash. A VM
  * backup's timestamp directory is created 0700 and its files 0600; earlier
  * releases left the directory, disks, domain.xml and manifest at the umask
  * default (0755 / 0644; VARS.fd and cloud-init.json were already 0600). This

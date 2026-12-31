@@ -153,24 +153,12 @@ export async function setPassword(newPassword) {
 }
 
 /**
- * Route access levels. Every route declares one in its own options as
- * `config: { auth: <level> }`; the auth hook enforces only that declaration and
- * never looks at the URL (docs/specs/AUTH.md § Route access levels):
- *
- *   public  — anyone (login, OIDC start/callback/status, static assets + SPA shell)
- *   session — browser session only; API tokens refused (/api/auth/*, consoles)
- *   read    — session, or an API token of any scope (GETs exposing no secrets)
- *   agent   — session, or an agent- or admin-scoped API token (building,
- *             running and updating containers)
- *   admin   — session, or an admin-scoped API token
- *   mcp     — API token only (any scope); per-tool scope is the MCP layer's job
- *
- * `read`, `agent` and `admin` are also token scopes, in that order: a token
- * passes such a route when its scope covers the level (lib/apiTokenScopes.js).
- *
- * A route that declares nothing, or an unknown level, is treated as `admin`:
- * fail closed. Development refuses to boot with such a route
- * (`checkRouteAccess`), so the default only ever applies in production.
+ * Route access levels; whom each admits is in docs/specs/AUTH.md, Route access
+ * levels. Every route declares one as `config: { auth: <level> }`, and the auth
+ * hook enforces only that, never the URL. A route that declares none, or an
+ * unknown one, is enforced as `admin`, so it fails closed; `checkRouteAccess`
+ * refuses it in development. `read`, `agent` and `admin` are also token
+ * scopes, in that order (lib/apiTokenScopes.js).
  */
 export const AUTH_LEVELS = Object.freeze(['public', 'session', 'read', 'agent', 'admin', 'mcp']);
 const AUTH_LEVEL_SET = new Set(AUTH_LEVELS);

@@ -1,13 +1,14 @@
 /**
- * Removable/fixed disk mount via `wisp-mount disk` helper. Same invocation pattern as smbMount.
+ * Removable and fixed disks through the `wisp-mount` helper: `disk-mount`, and
+ * the `unmount` and `unmount-lazy` that shares use too.
  */
 import { createAppError } from '../../appErrors.js';
 import { runWispMount } from './wispMountHelper.js';
 
 /*
- * Each ends after the helper's own worst case (docs/specs/STORAGE.md,
- * Timeouts), its commands' kill graces included: a mount's mkdir (10 s) and
- * mount (20 s); an unmount's 60 s, long enough to flush after a large backup.
+ * Each ends after the helper's own worst case, its commands' kill graces
+ * included: a mount's mkdir (10 s) and mount (20 s); an unmount's 60 s, long
+ * enough to flush after a large backup.
  */
 const MOUNT_TIMEOUT_MS = 40_000;
 const UNMOUNT_TIMEOUT_MS = 75_000;
@@ -25,9 +26,8 @@ function sanitizeStderr(msg) {
 }
 
 /**
- * Reject characters that have load-bearing meaning in the wisp-mount config
- * file format (line-oriented `key=value`). Newlines/CR would inject extra
- * keys; we conservatively reject commas too to stay symmetrical with smbMount.
+ * Refuse a line break or a comma, which separates mount options. The helper
+ * checks the form of each argument again.
  */
 function assertNoForbiddenChars(field, value) {
   if (value == null) return;

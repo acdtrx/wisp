@@ -1,12 +1,10 @@
 /*
  * Every answer a route's response schema serializes keeps every field and
- * every null (docs/TECH-STACK.md: response schemas are authoritative). Fastify
- * serializes a 2xx through fast-json-stringify, which drops a key its schema
- * does not list and turns a `null` under a non-nullable type into `""`, `0`,
- * `false` or `{}`, silently. Each fixture is an answer of a route — captured on
- * a host and scrubbed, or written by hand for a state the capture did not
- * catch — put through that route's own response schema by Fastify, on a test
- * route of a Fastify instance of its own, and compared with what went in.
+ * every null: Fastify silently drops a key the schema does not list and turns a
+ * `null` under a non-nullable type into `""`, `0`, `false` or `{}`
+ * (docs/TECH-STACK.md, Server). Each fixture is an answer of a route — captured
+ * on a host and scrubbed, or written by hand for a state the capture did not
+ * catch — put through that route's own schema and compared with what went in.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';

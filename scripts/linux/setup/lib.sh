@@ -26,8 +26,8 @@ no_kvm_statement() {
 # refuse <CODE> <message> [<line>...]: this host is refused, before anything
 # changes. The message names what was found and what to do, further lines
 # indented below it; CODE (the error-code style of
-# docs/specs/ERROR-HANDLING.md) is the row of docs/specs/DEPLOYMENT.md's
-# refusals table that says more, and scripts/check-refusals.mjs keeps the two in
+# docs/specs/ERROR-HANDLING.md, Codes) is the row of docs/specs/DEPLOYMENT.md's
+# refusals table (Supported hosts) that says more, and scripts/check-refusals.mjs keeps the two in
 # step. An explicit exit, so it holds where `set -e` does not.
 refuse() {
   local code="$1" line; shift

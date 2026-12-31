@@ -307,7 +307,7 @@ export default async function hostRoutes(fastify) {
   });
 
   // One sample of the host's live figures, the `stats` topic's payload, the
-  // MCP get_host_stats's body too (docs/specs/API-HOST.md).
+  // MCP get_host_stats's body too (docs/specs/API-HOST.md, Host).
   fastify.get('/host/stats', {
     config: { auth: 'read' },
     schema: { response: { 200: hostStatsSchema } },
@@ -315,7 +315,7 @@ export default async function hostRoutes(fastify) {
   });
 
   // The whole deployment in one answer, the MCP get_deployment_overview's
-  // body too (docs/specs/API-HOST.md).
+  // body too (docs/specs/API-HOST.md, Overview).
   fastify.get('/overview', {
     config: { auth: 'read' },
     schema: { response: { 200: overviewSchema } },

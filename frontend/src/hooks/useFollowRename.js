@@ -4,9 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { renamedElsewhere, renamedPath } from '../utils/renamedPath.js';
 
 /**
- * A workload page whose record is gone follows the workload to its new name when the
- * list shows its uuid under another one (a rename made elsewhere), keeping the tab: it
- * looks again whenever the list changes while the gone page shows.
+ * A workload page whose record is gone follows the workload to its new name, keeping the
+ * tab, when the list shows its uuid under another one (docs/specs/UI.md, View Switching).
  *
  * @param {'vm' | 'container'} kind
  * @param {string} name — the name the page shows

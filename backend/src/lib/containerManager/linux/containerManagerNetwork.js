@@ -1,12 +1,8 @@
 /**
- * CNI-based bridge networking for containers.
- * Invokes the bridge CNI plugin to attach containers as veth ports on a host Linux bridge
- * (br0 or a VLAN sub-bridge br0-vlanN), so containers look like VMs on the wire and the host
- * can reach them directly.
- *
- * Network namespace creation and CNI require privileges. As the deploy user (systemd
- * `User=`), the backend uses **`sudo -n`** with **`wisp-netns`** and **`wisp-cni`**
- * installed by `install-helpers.sh` (same pattern as `wisp-mount`).
+ * Bridge networking for containers: the bridge CNI plugin attaches a container
+ * as a veth port on a host bridge (docs/specs/CONTAINERS-NETWORK.md, Networking).
+ * Network namespaces and CNI need root, so both go through privileged helpers,
+ * `wisp-netns` and `wisp-cni`.
  */
 import { randomBytes } from 'node:crypto';
 import { access } from 'node:fs/promises';
@@ -220,20 +216,16 @@ const WISP_MDNS_STUB_IP = '169.254.53.53';
 const WISP_CONTAINER_RESOLV_CONF = '/var/lib/wisp/container-resolv.conf';
 
 /**
- * Whether the wisp DNS forwarder (`169.254.53.53`) is reachable from a container
- * on this bridge. The stub IP lives on the host's `wisp-dns0` dummy interface —
- * declared by `scripts/linux/setup/container-dns.sh` through the daemon that
- * runs the links — and the host answers ARP for it from the
- * primary bridge (weak host model). VLAN sub-bridges (`br0-vlan10`, `eth0.100`, …)
- * carry no host address, so the host has no on-link route back to containers
- * there and the forwarder's replies would leave via the default route instead:
- * containers attached there fall back to upstream resolvers and don't get
- * `.local` resolution.
+ * Whether the wisp DNS forwarder is reachable from a container on this bridge.
+ * Its stub address is on the host's `wisp-dns0`, and the host answers ARP for it
+ * from the primary bridge (weak host model). VLAN sub-bridges (`br0-vlan10`,
+ * `eth0.100`, …) carry no host address, so the forwarder's replies would leave
+ * via the default route instead.
  *
- * Decided by name (not by probing the bridge's current addresses): the stub IP
- * is asserted on every wisp start, so probing introduces a timing race
- * (container created during a window where the IP is briefly missing keeps
- * the wrong resolv.conf for its whole run).
+ * Decided by name, not by probing for the address: setup declares it and the host's
+ * network daemon holds it, so it can be missing for a moment while the network is
+ * applied again, and a container created then would keep the wrong resolv.conf for
+ * its whole run.
  */
 function bridgeHasMdnsForwarder(bridgeInterface) {
   return Boolean(bridgeInterface) && !isVlanLikeBridgeName(bridgeInterface);
@@ -241,12 +233,9 @@ function bridgeHasMdnsForwarder(bridgeInterface) {
 
 /**
  * Install an on-link /32 route for the mDNS stub IP inside the container's netns.
- *
- * Why: the container gets its default route via DHCP (LAN gateway). Without a specific
- * route for 169.254.53.53, the kernel forwards DNS queries to the LAN gateway, which
- * black-holes them (3-second timeout). Adding `169.254.53.53/32 dev eth0` makes the
- * container ARP directly on its veth; the host answers from br0 (the IP itself is
- * on wisp-dns0) and wisp's DNS forwarder handles the query.
+ * Without it the container's default route sends DNS queries to the LAN gateway,
+ * which black-holes them; with it the container ARPs on its veth, and the host
+ * answers from the bridge.
  *
  * Best-effort: a failure here logs a warning but does not block the container start.
  */
@@ -262,14 +251,12 @@ async function installMdnsStubRoute(name) {
 }
 
 /**
- * Determine the resolv.conf to bind-mount into a container.
- * On the primary bridge — where wisp's DNS forwarder is reachable — use the
- * shared `/var/lib/wisp/container-resolv.conf` (single `nameserver 169.254.53.53`
- * line) so `.local` names resolve through the forwarder; that file missing
- * (setup never ran) fails the step. On VLAN sub-bridges, use
- * the host's upstream resolvers — on systemd-resolved hosts, `/etc/resolv.conf`
- * points at the stub (`127.0.0.53`) which is unreachable from a container
- * netns, so prefer `/run/systemd/resolve/resolv.conf` when present.
+ * Determine the resolv.conf to bind-mount into a container. Where wisp's DNS
+ * forwarder is reachable, the shared file that names it; that file missing (setup
+ * never ran) fails the step. On VLAN sub-bridges, the host's upstream resolvers:
+ * on systemd-resolved hosts `/etc/resolv.conf` points at the stub (`127.0.0.53`),
+ * unreachable from a container netns, so `/run/systemd/resolve/resolv.conf` is
+ * preferred when present.
  */
 export async function resolveContainerResolvConf(bridgeInterface = null) {
   if (bridgeHasMdnsForwarder(bridgeInterface)) {

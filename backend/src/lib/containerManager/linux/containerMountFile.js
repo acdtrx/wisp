@@ -10,19 +10,16 @@ import { lstat, open, unlink } from 'node:fs/promises';
 import { containerError } from '../containerManagerShared.js';
 import { createStallWatchdog, stallMinutes } from '../../storage/index.js';
 
-/** A copy into a mount's file that moves no byte for this long is stopped (CODING-RULES §6). */
+/** A copy into a mount's file that moves no byte for this long is stopped. */
 const COPY_STALL_MS = 60_000;
 
 /**
  * Write `content` into the file at `dest`, in place: a Uint8Array, or
- * `{ fromPath }`, a whole staged upload to copy from. `mode`, when given, is
- * put on the file before any content lands in it (a secret mount's 0600, so
- * the new content never sits under a wider one); else an existing file keeps
- * its own and a new one is made at 0666 under the umask. The content is
- * written from the start and the file then cut to its length, so a reader
- * never meets it empty, and nothing of a longer old content is left. A
- * missing `dest` is made; a symbolic link at `dest` is removed and a file made
- * in its place, never followed out of the container's files. Answers the
+ * `{ fromPath }`, a whole staged upload to copy from. `mode`, when given, is put
+ * on the file before any content lands in it; else an existing file keeps its own
+ * and a new one is made at 0666 under the umask. The file is cut to its length
+ * after the write, so a reader never meets it empty. A symbolic link at `dest` is
+ * replaced by a file, never followed out of the container's files. Answers the
  * file's size and modified time.
  */
 export async function writeMountFileInPlace(dest, content, mode, { stallMs = COPY_STALL_MS } = {}) {

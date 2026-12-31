@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install a release-shaped tree into the install folder: the one sequence of an
-# install and an update (docs/specs/DEPLOYMENT.md, docs/specs/UPDATES.md). The
+# install and an update (docs/specs/DEPLOYMENT.md, Install;
+# docs/specs/UPDATES.md, An update is an install with a way back). The
 # installer runs the copy of this file in the tree it installs; the updater runs
 # the copy in the staged tree, and on its way back the one in the restored tree.
 #

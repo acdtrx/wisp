@@ -10,7 +10,7 @@ import { getContainerFilesDir, resolveMount } from './containerPaths.js';
 import { resolveMountHostPath } from './containerManagerMounts.js';
 import { measurePathSize } from '../../storage/index.js';
 
-/** The whole walk's budget (CODING-RULES §6): past it, sizes are partial. */
+/** The whole walk's budget: past it, sizes are partial. */
 const USAGE_WALK_MS = 20_000;
 
 /**

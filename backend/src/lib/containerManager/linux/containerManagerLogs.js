@@ -1,14 +1,11 @@
 /**
- * Per-run container log files.
- *
- * Layout under <containerDir>/runs/:
+ * Per-run container log files, under <containerDir>/runs/:
  *   <runId>.log   — stdout+stderr from containerd-shim-runc-v2 for one task run
  *   <runId>.json  — sidecar metadata: { runId, startedAt, endedAt, exitCode, imageDigest }
  *
- * `runId` is a filesystem-safe ISO timestamp (`2026-04-18T12-34-56-789Z`). The
- * most recent run is always the one with `endedAt === null` (if any), since
- * containers run tasks serially. Retention: the newest RUN_RETENTION runs are
- * kept; older pairs are pruned on every new-run allocation.
+ * `runId` is the start's ISO timestamp made filesystem-safe (YYYY-MM-DDTHH-mm-ss-SSSZ).
+ * The current run is the one with `endedAt === null`. Each new run prunes the
+ * oldest beyond RUN_RETENTION.
  */
 import { readFile, readdir, mkdir, stat, open, unlink } from 'node:fs/promises';
 

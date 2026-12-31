@@ -11,28 +11,27 @@
  *    below is the one the backend will read.
  * 2. wisp-config.json, read raw: the retired keys refreshIntervalSeconds,
  *    networkMounts and backupNetworkMountId are removed; every mount whose
- *    mountPath is outside /mnt/wisp/ (the mount helper refuses them since
- *    2026-04-29) is removed, its log line naming the containers whose mounts
+ *    mountPath is outside /mnt/wisp/ (the mount helper refuses them)
+ *    is removed, its log line naming the containers whose mounts
  *    use it as their source; a backupMountId naming no mount is cleared and
  *    schedule destinations that are neither 'local' nor the backupMountId are
  *    dropped. Anything else invalid is left for the start's strict check.
  *    Nothing before this step reads the config strictly (0005 and 0006 read
  *    their paths tolerantly), and nothing in this migration does after it.
- * 3. container.json shape — what releases before 2026-11-12 repaired when the
+ * 3. container.json shape — what earlier releases repaired when the
  *    config was read:
- *    - `env` as a flat `{ KEY: "value" }` dict (before 2026-04-15) becomes the
+ *    - `env` as a flat `{ KEY: "value" }` dict becomes the
  *      structured `{ KEY: { value } }`, non-secret; a missing env becomes `{}`;
- *    - a missing network, or a `network.type` other than `bridge` (macvlan,
- *      before 2026-04-14), becomes `bridge`, and a missing or malformed MAC is
- *      generated;
+ *    - a missing network, or a `network.type` other than `bridge` (macvlan),
+ *      becomes `bridge`, and a missing or malformed MAC is generated;
  *    - the ignored `network.vlan` field is removed.
  *    Env values are recorded by key count only: they may be secrets. A running
  *    container whose network type or MAC changed gets the restart-required flag
  *    (its task runs on the old network); the env conversion keeps every value,
  *    and `vlan` was never read, so neither flags.
- * 4. Backup origins: every manifest records `origin` (`manual` | `scheduled`)
- *    since scheduled container backups arrived (2026-07-14); VM and container
- *    backups written earlier have none. They get `origin: "manual"` — what they
+ * 4. Backup origins: every manifest records `origin` (`manual` | `scheduled`);
+ *    VM and container backups from releases without scheduled backups have
+ *    none. They get `origin: "manual"` — what they
  *    were — under the backup roots the backend lists (from the repaired config):
  *    the local path, and the backup mount when it is mounted. An unmounted
  *    backup mount is skipped (logged); its old backups keep no origin.

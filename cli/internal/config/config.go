@@ -1,5 +1,5 @@
 // Package config is the CLI's one file, its profiles (docs/specs/CLI.md,
-// Profiles): written by the CLI only, read strictly.
+// Signing in): written by the CLI only, read strictly.
 package config
 
 import (

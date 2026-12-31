@@ -15,7 +15,7 @@
 
 @theme {
   /* "Will-o'-the-Wisp" palette — luminous teal accent on cool neutrals that
-     carry a faint teal cast. Mirrored in docs/FRONTEND-RULES.md § Wisp's design. */
+     carry a faint teal cast. What each token is for: docs/FRONTEND-RULES.md, Look. */
   --color-surface: #f6faf9;
   --color-surface-sidebar: #edf4f2;
   --color-surface-card: #ffffff;
@@ -82,8 +82,7 @@
      the `@utility` rules below, the dark override actually lands.
 
      `--shadow-popover` is floating chrome — dropdowns, popovers, modals. Its
-     light value is exactly Tailwind's `shadow-lg`, which those elements used
-     before, so light rendering is unchanged. */
+     light value is Tailwind's `shadow-lg`. */
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08);
   --shadow-popover: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 }
@@ -97,24 +96,13 @@
 }
 
 /* ── Dark theme: "Dusk" ─────────────────────────────────────────────────────
-   Activated by `data-theme="dark"` on <html> (set before first paint by the
-   inline script in index.html, maintained by src/theme.js). Redefining the
-   `@theme` variables here is the whole mechanism — every `bg-surface-card`,
-   `text-text-muted`, `border-surface-border` follows without component work.
+   Set by `data-theme="dark"` on <html> (src/theme.js). Redefining the `@theme`
+   variables here is the whole mechanism: every utility follows without component work,
+   and `:root[data-theme]` outranks the `:root` that `@theme` emits in any layer order.
 
-   Surfaces are deep spruce: a very dark, desaturated green-teal (hue ~171°,
-   the same family as the light neutrals' teal cast), not slate and not black.
-   The light theme's depth order is kept rather than mirrored — sidebar
-   deepest, canvas above it, cards lightest — so "raised" still means lighter
-   and every component's existing surface choice stays meaningful.
-
-   `:root[data-theme]` (0,2,0) outranks the `:root` that `@theme` emits, so the
-   overrides land regardless of layer ordering.
-
-   Every text and status value below was contrast-checked against all three
-   surfaces plus the input well; ratios are recorded in
-   docs/FRONTEND-RULES.md § Wisp's design. Muted is the floor at 5.2:1 on a card.
-   Check before lightening a surface or darkening a text token. */
+   The light theme's depth order is kept rather than mirrored, so "raised" still means
+   lighter. Compute the contrast before lightening a surface or darkening a text token
+   (docs/FRONTEND-RULES.md, Look): muted is the floor, at 5.2:1 on a card. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
@@ -172,12 +160,8 @@
 @custom-variant hoverable (@media (hover: hover));
 
 /*
-  The default border color has changed to `currentcolor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
-
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
+  Tailwind CSS v4's default border color is `currentcolor`. These styles keep v3's
+  light gray for a `border` utility that names no color of its own.
 */
 @layer base {
   *,
@@ -261,24 +245,13 @@
   -moz-appearance: textfield;
 }
 
-/* iOS Safari zooms the page whenever a focused input/select/textarea computes
-   below 16px — and it never zooms back out — so on touch devices every
-   text-entry control renders at 16px minimum. Pointer devices keep the designed
-   text-sm / text-xs sizes untouched. The `maximum-scale=1` viewport meta is the
-   other way to stop the zoom and is rejected: it disables pinch-zoom for
-   everyone, Android included.
+/* iOS Safari zooms the page into a focused control below 16px, and never back out, so on
+   touch devices every text-entry control is at least 16px. The `maximum-scale=1` viewport
+   meta would stop the zoom too, and pinch-zoom with it, for everyone.
 
-   Deliberately *unlayered*: Tailwind's `text-sm`/`text-xs` utilities live in the
-   utilities layer, and an `@layer base` rule loses to them regardless of
-   specificity. Unlayered normal declarations outrank every layer, so this is the
-   one place that reliably wins — which also makes it the single home for the
-   rule; components must not try to opt out with a smaller `text-*` class.
-
-   `max(16px, 1em)` rather than a flat 16px: preflight gives form controls
-   `font: inherit`, so `1em` is the size the control would inherit from its
-   context — a control sitting in larger text keeps that size instead of being
-   shrunk. Checkbox and radio sizing does not follow font-size, so they ride
-   along inert. */
+   Deliberately *unlayered*: Tailwind's `text-*` utilities beat an `@layer base` rule, and
+   an unlayered declaration beats every layer. `1em` is the size the control inherits
+   (preflight's `font: inherit`), so one sitting in larger text keeps that size. */
 @media (hover: none) and (pointer: coarse) {
   input,
   select,
@@ -298,24 +271,14 @@
 }
 
 /* ── Home page: the "Lanterns" look ─────────────────────────────────────────
-   Every colour below is derived from the palette tokens above — the glow, the
-   motes, and the canvas wash are the accent at varying strengths, nothing new.
-   Motion is applied from the components as `animate-[…]` so Tailwind's
-   `motion-reduce:animate-none` can switch it off (docs/specs/UI-HOST.md, Tab: Home).
+   Every colour is a palette token at another strength: light lifts each mix toward white,
+   dark sinks it toward the surface and lets the accent emit (docs/specs/UI-HOST.md, What
+   it shows). Motion is applied from the components as `animate-[…]`, so Tailwind's
+   `motion-reduce:animate-none` can switch it off.
 
-   Light and dark are two settings of one system, not two designs: the theme
-   only changes which way each mix goes. Light *lifts toward white* — the wash
-   is a pale tint, an asleep tile sits a shade off the card, the glow is a hint.
-   Dark *sinks toward the surface and lets the accent emit* — the wash becomes a
-   teal luminance falling over the spruce, an asleep tile sinks back toward the
-   canvas, and the lit wells burn warmer and wider because on a dark page a
-   lantern is supposed to be the brightest thing in the frame.
-
-   The values live on `:root` instead of inside the utilities because the
-   breathe keyframes need them too: keyframes are global, so a second dark
-   keyframe set would mean a second animation name and a `dark:` class swap in
-   the component. One variable pair, read from both places, keeps that out of
-   the JSX — and a theme flip re-resolves them on the running animation. */
+   The values live on `:root` because the breathe keyframes read them too: keyframes are
+   global, so a second dark set would need a second animation name and a class swap in the
+   component. */
 :root {
   --wisp-canvas-wash: radial-gradient(
     1100px 420px at 18% -8%,

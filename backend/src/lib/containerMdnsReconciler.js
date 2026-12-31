@@ -1,25 +1,14 @@
 /**
- * Container mDNS reconciler — Wisp-glue between containerManager and the mDNS
- * module. Subscribe-only: containerManager fires `subscribeContainerNetworkChange`
- * whenever a container's `(state, ip, ip6)` differs from the last emitted
- * snapshot, including DHCP renewals and SLAAC changes (containerManager owns
- * the periodic netns probe and persists the new addresses into container.json
- * before firing). Both families are published under one `<name>.local` entry —
- * a dual-stack resolver that gets no AAAA answer stalls for its full local
- * timeout (~5s on macOS), so the AAAA rides along whenever the netns has a
- * global IPv6.
+ * Publishes the `.local` names of running containers with Local DNS on
+ * (docs/specs/CONTAINERS-NETWORK.md, Publishing): the glue between
+ * containerManager and the mDNS module. It acts on containerManager's network
+ * events; a Local DNS switch, a rename and a delete call `publishContainer` /
+ * `unpublishContainer` themselves (lib/workloadFollowUps.js).
  *
- * A single flat file: no platform split, no own polling, no own writes. The
- * container's configuration update, rename and delete call `publishContainer`
- * / `unpublishContainer` directly (lib/workloadFollowUps.js) — those are
- * metadata flips, not network changes.
- *
- * Every operation for one container — event handling and the direct calls —
- * runs on that container's promise chain, one at a time in arrival order.
- * Each handler awaits a config read before it acts, so without the chain a
- * "running" handler still reading could register after a later "stopped"
- * handler had already found nothing to deregister, leaving a stopped
- * container published.
+ * Everything for one container runs on its promise chain, in arrival order:
+ * each handler reads the config before it acts, so without the chain a
+ * "running" still reading could register after a later "stopped" had found
+ * nothing to deregister, and leave a stopped container published.
  */
 import { subscribeContainerNetworkChange, getContainerConfig } from './containerManager/index.js';
 import { deregisterAddress, registerAddress, sanitizeHostname } from './mdns/index.js';

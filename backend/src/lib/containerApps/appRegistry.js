@@ -1,16 +1,38 @@
 /**
- * App registry — maps app IDs to their backend modules.
- * Each module exports: getDefaultAppConfig, validateAppConfig, generateDerivedConfig, maskSecrets,
- * getReloadCommand, and optionally requiresRestartForChange,
- * getSecretMountNames(appConfig) (file mounts whose content is a secret — write-only on every
- * surface; an app that writes a secret into a file mount must list it), derivesDevices (true: its
- * derived config holds the container's `devices`, which nothing else may then set) and
- * agentWritableAppConfigFields (top-level appConfig keys the MCP update_app_config
- * tool may change; absent/empty = the app is not agent-configurable).
+ * App registry: app id → its entry and its backend module. What each part has to
+ * keep: docs/specs/CUSTOM-APPS.md, Backend app module interface.
  *
- * Registry-level flags:
- *   - `requiresRoot: true` flips on container.runAsRoot at create time. Use for apps that need
- *     UID 0 inside the container (e.g. smbd binding 445 + setuid per session).
+ * An entry: label, description, defaultImage, allowCustomImage, module, and where needed
+ *   requiresRoot: true   the container is created with runAsRoot, for an app that needs
+ *                        UID 0 inside (smbd binds 445 and does a setuid per session)
+ *   defaultServices      the mDNS services a new container starts with, [{ port, type, txt }]
+ *
+ * A module (`stored` is the appConfig in the record):
+ *   getDefaultAppConfig({ containerName })   the appConfig of a container created without one
+ *   validateAppConfig(appConfig, stored)     the appConfig to store, or throws INVALID_APP_CONFIG;
+ *                                            `stored` is null at a create
+ *   generateDerivedConfig(appConfig, { certificate })
+ *                                            { env, mounts, mountContents, devices?, appConfig? },
+ *                                            or a promise of it: env and mounts in the record's
+ *                                            form, mountContents as { <mount name>: text },
+ *                                            appConfig where what is stored differs from what
+ *                                            was validated
+ * and optionally:
+ *   maskSecrets(appConfig)                   the appConfig as answers show it
+ *   getReloadCommand()                       argv that reloads the running app, or null
+ *   requiresRestartForChange(stored, appConfig)
+ *                                            true: a reload does not apply this change
+ *   getMountRenames(appConfig, stored)       { <old mount name>: <new mount name> }, from the
+ *                                            appConfig as it was sent
+ *   getSecretMountNames(appConfig)           the file mounts whose content is a secret: every one
+ *                                            the app writes a secret into
+ *   getPublishedLinks(appConfig, { certificate })
+ *                                            [{ url, target?, label? }]
+ *   derivesDevices: true                     the derived `devices` are the container's, and
+ *                                            nothing else may set them
+ *   usesHostCertificate: true                `certificate` is given: { domain, chain, key } or null
+ *   agentWritableAppConfigFields             the top-level appConfig keys an agent may change;
+ *                                            absent or empty, none
  */
 import { caddyAppModule } from './caddy.js';
 import { zotAppModule } from './zot.js';

@@ -77,25 +77,18 @@ export async function getGuestHostnameFromIface(iface) {
 }
 
 /**
- * Per-VM guest-agent info cache, the one every reader of the guest's address and
- * name goes through (the stats stream, the VM read, the deployment overview).
- * qemu-ga `InterfaceAddresses` and `GetHostname` are expensive (libvirtd →
- * virtio-serial → guest agent process inside the VM) and the data they return
- * rarely changes — hostname is set at boot, IP changes on DHCP renewal
- * (typically hours). The per-VM stats SSE refreshes every 5 s but we only hit
- * the agent every GUEST_INFO_TTL_MS, so 5 in 6 ticks read straight from cache.
- *
- * Invalidation happens on three boundaries: cached state turns non-running (stop /
- * start cycles re-fetch on the next running tick), libvirt AgentLifecycle fires
- * (a fresh qemu-ga connect/disconnect collapses lag from up to 30 s to one stats
- * tick — important for first-boot installs via cloud-init), and TTL expiry covers
- * the rest (DHCP renewals, hostnamectl, missed signals).
+ * What each guest's agent said, for every reader of its address and name (the
+ * stats stream, the VM read, the deployment overview): asking goes through
+ * libvirtd to a process in the guest, and the answer rarely changes. An entry is
+ * dropped when the VM is off and when the agent connects or disconnects, so a
+ * first boot's address shows at the next tick; GUEST_INFO_TTL_MS covers what
+ * gives no signal (a DHCP renewal, hostnamectl).
  */
 const guestInfoCache = new Map(); // name -> { ip, hostname, fetchedAt }
 /** The wait for a question to a guest in flight, by VM name: its readers share it. */
 const guestInfoInFlight = new Map(); // name -> Promise<{ ip, hostname }>
 const GUEST_INFO_TTL_MS = 30_000;
-/** How long a read waits for the guest (API-VMS.md, `guestNetwork`). */
+/** How long a read waits for the guest (docs/specs/API-VMS.md, Reading VMs). */
 const GUEST_WAIT_MS = 2_000;
 
 function invalidateGuestInfo(name) {
@@ -104,15 +97,12 @@ function invalidateGuestInfo(name) {
 }
 
 /**
- * The guest's `{ ip, hostname }` from the cache, or asked of its agent when the
- * cache holds none younger than GUEST_INFO_TTL_MS. Either is null when the
- * agent does not answer: the two helpers swallow its errors, and the nulls are
- * kept like an answer, its age counting from the answer.
+ * The guest's `{ ip, hostname }`, from the cache or asked of its agent. Either is
+ * null when the agent does not answer, and nulls are cached like an answer.
  *
  * The wait is bounded, not the question: past GUEST_WAIT_MS its readers get
  * nulls, and it runs on to the call's own bound, its answer kept for the next
- * read. The wait stays settled while the question is in flight, so a reader
- * that comes later is answered at once and asks nothing again.
+ * read. A reader that comes meanwhile shares the wait and asks nothing again.
  */
 function readGuestInfo(name, agentIface) {
   const cached = guestInfoCache.get(name);
@@ -145,14 +135,13 @@ function readGuestInfo(name, agentIface) {
 subscribeAgentEvent((name) => { invalidateGuestInfo(name); });
 
 /**
- * libvirt-dbus emits AgentEvent on each domain's own object, so a listener is
- * attached to every running VM and detached once it leaves the running set,
- * in step with the VM list. One pass at a time, each attach awaited: an
- * attach checks, awaits the domain's proxy, then records its listener, so two
+ * libvirt-dbus emits AgentEvent on each domain's own object, so every VM that is
+ * on has a listener, attached and detached with the VM list. One pass at a time:
+ * an attach awaits the domain's proxy before it records its listener, so two
  * passes at once could attach one VM twice, or land an attach after the pass
- * that detached it. A list that arrives meanwhile is applied after the pass,
- * the newest only. On a disconnect (list null) the connection layer has
- * already dropped every listener.
+ * that detached it. Of the lists that arrive meanwhile, the newest is applied
+ * after the pass. On a disconnect (list null) the connection layer has already
+ * dropped every listener.
  */
 let pendingAgentList = null;
 let agentPassRunning = false;

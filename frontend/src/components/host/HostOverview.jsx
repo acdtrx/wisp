@@ -103,7 +103,7 @@ function normalizePciBdf(addr) {
 }
 
 /**
- * Plan order within bands: network → graphics → storage → HD audio → USB → communication → other.
+ * Order within bands: network → graphics → storage → HD audio → USB → communication → other.
  * @param {string} classCode sysfs-normalized 6 hex chars (lowercase)
  * @returns {number[]}
  */
@@ -259,7 +259,7 @@ function vendorShort(vendor) {
   return v.split(/\s+/)[0];
 }
 
-/* Device-kind icons replace the old Type column; the full type label lives in
+/* Device-kind icons; the full type label lives in
  * the icon tooltip. Prefix-matched against the sysfs PCI class code. */
 const PCI_CLASS_ICONS = [
   ['0c03', Usb],

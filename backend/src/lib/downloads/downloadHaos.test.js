@@ -1,7 +1,6 @@
 /*
  * The Home Assistant OS release lookup, with the SSRF-guarded fetch mocked
- * (node --test --experimental-test-module-mocks): a test cannot reach GitHub. The
- * lookup itself, through the real guard, is verified by running it (CODING-RULES §14).
+ * (node --test --experimental-test-module-mocks): a test cannot reach GitHub.
  */
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';

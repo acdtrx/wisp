@@ -1,13 +1,10 @@
 /**
- * The layer stack (FRONTEND-RULES, Layers): every modal, the phone drawer and
- * every popover pushes a layer while open. One Escape handler closes only the
- * top layer, wherever focus is; Tab is kept inside a trapping layer (a modal,
- * the drawer); what is under the top modal is made inert; closing a layer
- * returns focus to what opened it.
+ * The layer stack (docs/specs/UI.md, Shell): every modal, the phone drawer and every
+ * popover pushes a layer while open. The top one takes Escape and Tab wherever focus is,
+ * what is under the top modal is made inert, and closing returns focus to the opener.
  *
- * Escape is handled on `window` in the bubble phase, after the target's own
- * handlers: a control that uses Escape itself (an inline rename) claims it
- * with `preventDefault()`, and the layer stack leaves it alone.
+ * Escape is handled on `window` in the bubble phase, after the target's own handlers: a
+ * control that uses Escape itself (an inline rename) claims it with `preventDefault()`.
  */
 import { useLayoutEffect, useRef } from 'react';
 

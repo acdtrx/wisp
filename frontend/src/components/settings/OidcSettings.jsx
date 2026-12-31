@@ -28,8 +28,8 @@ function RedirectUri({ uri }) {
 }
 
 /**
- * Single sign-on (docs/specs/AUTH.md, OIDC): the provider's issuer, the client and
- * whether its secret is set (never the secret), the redirect URI to register with the
+ * Single sign-on (docs/specs/AUTH.md, OIDC / SSO login): the provider's issuer, the client
+ * and whether its secret is set (never the secret), the redirect URI to register with the
  * provider, and SSO on or off as a switch, which waits for all three. The Edit holds the
  * provider's values; the secret field starts empty and keeps the stored one unless typed.
  */

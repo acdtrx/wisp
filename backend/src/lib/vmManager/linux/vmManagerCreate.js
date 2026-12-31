@@ -353,7 +353,7 @@ async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primar
     } else {
       emit('creating-disk');
       const sizeGB = Math.max(1, parseInt(dspec.sizeGB, 10) || 32);
-      await execFile('qemu-img', ['create', '-f', 'qcow2', destPath, `${sizeGB}G`], { timeout: 20_000 }); // sparse: seconds at most (CODING-RULES §6)
+      await execFile('qemu-img', ['create', '-f', 'qcow2', destPath, `${sizeGB}G`], { timeout: 20_000 }); // sparse: seconds at most
       await makeDiskImageGroupWritable(destPath);
     }
   }
@@ -440,16 +440,10 @@ export async function deleteVM(name, deleteDisks = false) {
   const ownVmDir = getVMBasePath(name);
   const nvramInOwnDir = nvramFile && (nvramFile === join(ownVmDir, 'VARS.fd') || nvramFile.startsWith(`${ownVmDir}/`));
 
-  // Symmetric on-disk semantics:
-  //   deleteDisks=true  → tell libvirt to remove its managed NVRAM, then
-  //                       rm -rf the per-VM dir at the end. Everything goes.
-  //   deleteDisks=false → KEEP_NVRAM and leave the per-VM dir untouched.
-  //                       Operator picked "keep my data" — that means disks,
-  //                       NVRAM, cloud-init.iso, cloud-init.json all stay.
-  // Wisp has no snapshot feature, but a VM can carry libvirt snapshot
-  // metadata made outside it (e.g. `virsh snapshot-create`), which makes a
-  // plain Undefine refuse; SNAPSHOTS_METADATA drops that metadata with the
-  // domain. Snapshot data inside the disk images goes (or stays) with them.
+  // The VM's directory goes whole or stays whole: with the disks kept, its NVRAM
+  // is kept too (docs/specs/VM-MANAGEMENT.md, Deletion). A plain Undefine refuses
+  // a VM with snapshot metadata, which one can carry from outside Wisp (`virsh
+  // snapshot-create`): SNAPSHOTS_METADATA drops it with the domain.
   let undefineFlags = VIR_DOMAIN_UNDEFINE_SNAPSHOTS_METADATA;
   if (hasNvram) {
     // Only let libvirt delete the NVRAM file when it lives inside this VM's

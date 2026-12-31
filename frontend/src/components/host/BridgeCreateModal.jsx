@@ -8,7 +8,7 @@ import { autoFocusField } from '../../lib/focus.js';
 
 /**
  * Modal form editor for creating one managed VLAN bridge (see
- * docs/FRONTEND-RULES.md § Modal form editor). The bridge name is derived
+ * docs/FRONTEND-RULES.md, Modal form editor). The bridge name is derived
  * (`<parent>-vlan<id>`) and shown as a preview. The new bridge reaches the list
  * on the `network-bridges` cue its job announces.
  */

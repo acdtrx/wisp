@@ -1,18 +1,13 @@
 /**
- * The kernel mount table (`/proc/self/mounts`) as structured entries — the one
- * reader for every "what is mounted where" question in the backend.
+ * The kernel mount table (`/proc/self/mounts`): the one reader for every "what
+ * is mounted where" question in the backend, and the table the `wisp-mount`
+ * helper checks, so both mean the same by "mounted" (docs/specs/STORAGE.md,
+ * Mount table).
  *
- * `/proc/self/mounts` rather than `/proc/self/mountinfo`: it is the table the
- * `wisp-mount` helper checks before unmounting, so the backend and the helper
- * agree on what "mounted" means, and no consumer needs mountinfo's extra fields
- * (mount ids, bind-mount roots, propagation).
- *
- * Format: one mount per line, single-space separated fields
- * `source mountPoint fsType options dump pass`. The kernel octal-escapes space,
- * tab, newline and backslash inside fields (`\040`, `\011`, `\012`, `\134`), so
+ * The kernel octal-escapes space, tab, newline and backslash inside fields, so
  * splitting on raw newlines and spaces is safe once each field is decoded.
- * Entries keep kernel order, which is mount order: when several mounts are
- * stacked on one path, the last entry for it is the one visible there.
+ * Entries keep mount order: of several mounts stacked on one path, the last is
+ * the one visible there.
  */
 import { readFileSync } from 'node:fs';
 

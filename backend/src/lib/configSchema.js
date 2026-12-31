@@ -1,18 +1,11 @@
 /**
- * The one schema of config/wisp-config.json (CODING-RULES §4): read strictly,
- * so a typo fails instead of silently becoming a default. config.js (the sync
- * readers) and settings.js (the single writer) both parse the file here, and the
- * write paths validate with the same field checks, so a value the UI saved
- * always passes the next read — and the startup read that gates boot.
+ * The one schema of config/wisp-config.json (docs/specs/CONFIGURATION.md,
+ * Strict reading). config.js (the sync readers) and settings.js (the single
+ * writer) parse the file here, and the write paths use the same field checks,
+ * so a value Wisp saved always passes the next read, the start's included.
  *
- * What parse rejects, with CONFIG_INVALID naming the key: an unknown key at any
- * level, a wrong type, an out-of-range value, and a backupMountId or schedule
- * destination naming no mount (the write paths prune those references in the
- * write that deletes or swaps the mount, and migration 0007 cleans what older
- * releases left).
- * What it fills in: a missing key takes its default. What it still drops: an
- * assignment to a removed section — an assignment names a workload, and a
- * section delete removes its assignments in the same write anyway.
+ * What parse refuses is CONFIG_INVALID naming the key, and a missing key takes
+ * its default. An assignment to a section that is gone is dropped, not refused.
  */
 import { isIP } from 'node:net';
 import path from 'node:path';
@@ -330,7 +323,7 @@ export function validName(raw) {
 /**
  * Accept only absolute http/https URLs. Tiles are rendered as links the user
  * clicks, so anything else (javascript:, data:, a bare hostname) is refused at
- * the API boundary rather than sanitized later (CODING-RULES §9). Null when not.
+ * the API boundary rather than sanitized later. Null when not.
  */
 export function validTileUrl(raw) {
   if (typeof raw !== 'string') return null;

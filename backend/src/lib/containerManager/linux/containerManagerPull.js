@@ -15,7 +15,7 @@ import {
 
 /**
  * An image pull runs as long as the image is big: no total bound, but it is
- * stopped after PULL_STALL_MS without progress (CODING-RULES §6). Progress is
+ * stopped after PULL_STALL_MS without progress. Progress is
  * the transfer service's own progress stream: bytes fetched, bytes extracted.
  */
 const PULL_STALL_MS = 5 * 60_000;
@@ -122,7 +122,7 @@ export async function readContent(digest) {
  * Walks OCI index / Docker manifest list (and nested indexes) — never uses manifests[0] as fallback.
  */
 async function resolveManifest(imageRef) {
-  // An import's own name, stored before callers were refused it: not there.
+  // A config can hold an import's own name: it answers as one that is not there.
   if (isImageImportWorkName(imageRef)) throw containerError('CONTAINER_IMAGE_NOT_FOUND', `No image ${imageRef} on this host`);
   const imgRes = await callUnary(getClient('images'), 'get', { name: imageRef });
   const digest = imgRes.image?.target?.digest;

@@ -4,13 +4,9 @@ import { cardLines } from './figures.js';
 
 /**
  * A running workload's figures as a card, "Right now", for the column beside the groups
- * on a wide window (docs/specs/UI.md, Workload pages): the same items as FiguresRow's,
- * the lines `cardLines` gives. What does not move first, then the live figures: each a
- * line, its label (and unit) at the left and its value at the right edge, a percent with
- * a meter under it as wide as the card. Every value ends at the right edge and has a
- * line of its own, so a change of digits moves no label and no other value; a name too
- * long for its line is cut, its whole text on hover. Not running, the card is
- * `stoppedText`.
+ * on a wide window (docs/specs/UI.md, Workload pages): FiguresRow's items, as the lines
+ * `cardLines` gives. Every value ends at the right edge on a line of its own, so a change
+ * of digits moves nothing else. Not running, the card is `stoppedText`.
  */
 export default function FiguresCard({ identity = [], live = [], stoppedText }) {
   const lines = cardLines({ identity, live });

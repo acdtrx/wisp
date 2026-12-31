@@ -1,7 +1,8 @@
 /**
  * The route schemas more than one route file uses, the boundary every route
  * gets (`completeRouteSchema`), and the rules `npm run check` holds each
- * route's declaration to (`routeSchemaProblems`; docs/specs/API.md, Errors).
+ * route's declaration to (`routeSchemaProblems`; docs/specs/ERROR-HANDLING.md, Request
+ * validation).
  */
 import { OPEN_ON_PURPOSE } from '../lib/schemaValidation.js';
 import { containerNameSchema, runIdSchema, vmNameSchema } from '../lib/validation.js';

@@ -1,29 +1,17 @@
 /**
- * Avahi-backed mDNS for Wisp (Linux):
- *   - publishes <container>.local on the LAN via avahi's EntryGroup API
- *   - browses LAN services by type via avahi's ServiceBrowser API
- *     (subscribeServiceBrowse), resolving each hit to host/port/TXT
- *   - hands its name lookups to forwarder.js (startForwarder), which answers
- *     container DNS queries from 169.254.53.53
- *   - tracks avahi's own host name (getHostFqdn) so the forwarder can answer
- *     the host's `.local` name without an avahi round-trip
+ * Avahi-backed mDNS for Wisp (Linux), over one shared system-bus connection:
+ * publishes `.local` names and services (EntryGroup), browses LAN services by
+ * type (ServiceBrowser), and answers forwarder.js's name lookups
+ * (docs/specs/CONTAINERS-NETWORK.md, Local DNS (mDNS)).
  *
- * Single shared system-bus connection, watched for avahi restarts via
- * NameOwnerChanged, and reopened on a backoff when the bus itself fails (dbus
- * restarted). When avahi-daemon goes away and comes back, or the bus is
- * reopened, every registered entry is re-added and every browser re-created —
- * without this, a restart of avahi-daemon or of dbus silently drops every
- * container publication until wisp restarts.
+ * `state` keeps what is wanted apart from what avahi holds for it, so everything
+ * is published and browsed again when avahi comes back (NameOwnerChanged) or a
+ * failed bus is reopened.
  *
- * Every committed entry group's state is tracked so groups left probing by an
- * interface removal can be re-published — see commitGroup() for the avahi 0.8
- * probe-counter bug behind it.
- *
- * All avahi calls are best-effort: failures never break VM/container ops.
- * Every call on the publishing path is bounded (`bounded`, AVAHI_CALL_TIMEOUT_MS):
- * a hung avahi-daemon answers nothing, and an unbounded call would stall the
- * workload's mDNS chain — and every later operation queued behind it — for
- * good. Browser and resolver creation (discovery) are not on that path.
+ * All avahi calls are best-effort: a failure never breaks a VM or container
+ * operation. Every call is bounded (`bounded`): a hung avahi-daemon answers
+ * nothing, and an unbounded call would stall the workload's mDNS chain, and
+ * every later operation queued behind it, for good.
  */
 import dbus from 'dbus-next';
 
@@ -330,13 +318,9 @@ async function createGroup() {
  * Why the state is tracked: avahi 0.8 leaks a group's probe counter when an
  * interface the group is still probing on goes away (`remove_announcer` never
  * decrements `n_probing`; fixed upstream in avahi commit cb15988, not in any
- * release Ubuntu ships). The group then sits in REGISTERING forever: none of
- * its records are announced or answered — `<name>.local` stops resolving on
- * the host and the LAN — and avahi emits no further signal. Wisp removes such
- * interfaces itself (a container start deletes the veth its previous run left
- * behind; a VM stop takes its tap with it), so the glue calls
- * republishProbingGroups() after each removal and every group still
- * REGISTERING then is re-committed.
+ * release Ubuntu ships). The group then sits in REGISTERING for ever, its
+ * records neither announced nor answered, and avahi emits no further signal:
+ * republishProbingGroups() commits it again.
  *
  * @param {GroupHandle} handle
  * @param {(iface: object) => Promise<void>} fill adds the group's records
@@ -362,15 +346,11 @@ async function commitGroup(handle, fill, logCtx) {
 }
 
 /**
- * Re-publish every entry group still probing. Called by the glue after Wisp
- * removed a network interface (container netns teardown, VM stop) — avahi
- * has already dropped the interface by then, so a group that was probing on
- * it is stuck for good, and a group committed after the removal probes only
- * the interfaces that remain. Reset zeroes the leaked counter; the group is
- * refilled with the same records and committed again.
- *
- * Interfaces removed outside Wisp (manual `ip link del`, a NIC or Wi-Fi
- * dropping) have no trigger and are not covered.
+ * Re-publish every entry group still probing, once Wisp has removed a network
+ * interface (lib/mdnsProbeRecovery.js; docs/specs/CONTAINERS-NETWORK.md,
+ * Publishing). avahi has dropped the interface by then: a group that was probing
+ * on it is stuck (commitGroup), and one committed after the removal probes only
+ * the interfaces that remain. Reset zeroes the leaked counter.
  *
  * @param {object} trigger what removed the interface, for the log line
  */
@@ -434,7 +414,7 @@ function onGroupStateChanged(path, groupState, error) {
   if (!record) return;
   record.groupState = groupState;
   if (groupState === AVAHI_ENTRY_GROUP_COLLISION || groupState === AVAHI_ENTRY_GROUP_FAILURE) {
-    // Not recovered (no rename on collision) — logged so it is no longer silent.
+    // Not recovered: Wisp renames nothing on a collision.
     state.logger?.warn?.({ ...record.logCtx, groupState, err: error }, '[mdns] entry group not published');
   }
 }
@@ -608,7 +588,7 @@ function txtMapToAvahi(txt) {
  * Publish an mDNS service (SRV+TXT) for a host already published via registerAddress.
  *
  * @param {string} serviceKey  unique key (we use `${containerName}#${port}`)
- * @param {string} instanceName  service instance name (defaults to host on collision)
+ * @param {string} instanceName  service instance name
  * @param {string} type  e.g. "_smb._tcp"
  * @param {number} port  1..65535
  * @param {object} txt  flat key/value map (values stringified)
@@ -1052,11 +1032,8 @@ export function subscribeServiceBrowse(type, handlers) {
 }
 
 /**
- * Look up a Wisp-published `.local` name in our own in-memory state.
- *
- * Used by forwarder.js for a fast path that avoids DBus + avahi entirely
- * for names we know we own. Returns the per-family addresses (either may be
- * null), or null if the name is not published by this Wisp instance.
+ * The addresses of a `.local` name this Wisp publishes, from memory: no DBus call
+ * for a name we know we own. Either family may be null; null for any other name.
  *
  * @param {string} fqdn FQDN (trailing dot tolerated, case-insensitive).
  * @returns {{ip4: string|null, ip6: string|null} | null}
@@ -1082,12 +1059,9 @@ export function getHostFqdn() {
 }
 
 /**
- * Resolve a `.local` name → IP via avahi's DBus API.
- *
- * Used by forwarder.js to answer container DNS queries without going through
- * multicast (avahi returns its own published records for DBus callers, so
- * same-host container→container resolution works — no multicast loop-prevention
- * edge case). Returns null on any failure (name not found, avahi unavailable).
+ * Resolve a `.local` name through avahi's DBus API; null on any failure. Asked
+ * this way avahi returns its own published records too, which multicast's loop
+ * prevention could hide from a caller on the same host.
  *
  * @param {string} name FQDN like "foo.local" (trailing dot tolerated).
  * @param {'inet'|'inet6'|'any'} family Preferred address family.

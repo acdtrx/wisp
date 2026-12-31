@@ -18,19 +18,13 @@ const SSE_READ_IDLE_MS = 60_000;
 const SSE_STALE_MS = 30_000;
 
 /**
- * Wire the two events that mean "this stream may have died while we weren't watching":
- * the page returning to the foreground, and the network coming back. Returns a detach
- * function. Callers decide in `resync` whether a reconnect is actually warranted.
+ * `resync` runs when the stream may have died unwatched: the page is visible again, or the
+ * network is back. (iOS freezes a backgrounded home-screen app: its socket dies, and no
+ * watchdog or retry timer runs until it resumes.) The caller decides whether to reconnect.
  *
- * iOS freezes a backgrounded home-screen app's JS context. The socket dies with it, but
- * neither the read watchdog nor the retry timer can run while frozen — so on resume the
- * app would otherwise keep rendering whatever it had at suspend time until the watchdog
- * and backoff elapse. These are real signals, not polling: nothing fires on a timer.
- *
- * And the two that say the page went into the browser's back-forward cache and came
- * back out of it: `park` and `unpark`. A page kept there keeps its open connections,
- * which count against the six a browser allows one origin over HTTP/1.1, so the page
- * loaded after it would wait for them.
+ * `park` and `unpark` run as the page enters and leaves the back-forward cache: a page kept
+ * there keeps its connections, which count against the six the next page has. Returns a
+ * detach function.
  */
 function onPageEvents({ resync, park, unpark }) {
   const onVisible = () => {
@@ -85,15 +79,11 @@ async function failedAnswer(res) {
 }
 
 /**
- * The one SSE client, for the events stream, the scoped streams and job
- * progress alike. Auth flows via the wisp_session cookie (sent by the browser
- * on same-origin fetches with credentials). It reconnects with backoff after a
- * lost connection, a 5xx or an answer that is not Wisp's, until it is closed,
- * Wisp refuses it (`failedAnswer`), or a frame `endsAt` matches: that frame is
- * the stream's last (a job's terminal event; the server ends the response
- * after it). A lost session sends the user to sign in. While its page sits in
- * the back-forward cache it holds no connection, and opens one again when the
- * page is shown.
+ * The one SSE client, for the events stream, the scoped streams and job progress
+ * alike. It reconnects with backoff until it is closed, Wisp refuses it
+ * (`failedAnswer`), or a frame `endsAt` matches: that frame is the stream's last (a
+ * job's terminal event). While its page sits in the back-forward cache it holds no
+ * connection, and opens one again when the page is shown.
  *
  * @param {string} url
  * @param {(frame: any) => void} onFrame - each `data:` frame, parsed

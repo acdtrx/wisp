@@ -1,7 +1,7 @@
 /*
- * A run's live figures (docs/specs/API-RUNNERS.md, GET …/runs/:run/stats): with
- * the container manager mocked (node --test --experimental-test-module-mocks), a
- * running run's figures are its task's, every other state's are null.
+ * A run's live figures (docs/specs/API-RUNNERS.md, Runs): with the container
+ * manager mocked (node --test --experimental-test-module-mocks), a running run's
+ * figures are its task's, every other state's are null.
  */
 import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';

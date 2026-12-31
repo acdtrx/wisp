@@ -66,19 +66,13 @@ DEPLOY_GROUP="$(stat -c %G "$INSTALL_DIR")"
 PREV_DIR="${INSTALL_DIR}.prev"
 SERVICE_UNIT=wisp
 
-# The bounds. Each layer owns its own: the updater bounds what it runs itself;
-# the install (install-tree.sh) ends within setup's own stop bound once sent a
-# TERM (scripts/linux/setup/bounds.sh), so the updater sends it a TERM and
-# waits, and never kills it. When the unit's start times out, systemd sends this script
-# TERM (KillMode=mixed: this process only) and gives it TimeoutStopSec before
-# SIGKILL: the stopped setup ending, then the rollback, each of its parts
-# bounded here — stop wisp, restore the tree, the restored tree's install (its
-# setup and its start; past its limit, a TERM, and setup's own stop bound
-# again), the read of wisp's state, the start made here when that install did
-# not start it, and the read of its state for the last line; a part that runs
-# past its bound gets KILL_GRACE_SEC more to die. scripts/check-bounds.mjs (npm run check) sums the
-# worst case from these numbers and setup's, and fails when the unit's
-# TimeoutStopSec (systemd/linux/wisp-updater.service) is below it.
+# The bounds of what the updater runs itself; a part that runs past its own gets
+# KILL_GRACE_SEC more to die. The install (install-tree.sh) is never killed: sent
+# a TERM, it ends within setup's own stop bound (scripts/linux/setup/bounds.sh).
+# When the unit's start times out, systemd sends this script alone a TERM, and
+# its TimeoutStopSec has to cover the stopped install ending and the whole
+# rollback: scripts/check-bounds.mjs (npm run check) sums that worst case from
+# these numbers and setup's.
 KILL_GRACE_SEC=10
 STOP_WISP_SEC=40
 ROLLBACK_RESTORE_SEC=120
@@ -179,7 +173,7 @@ run_child() {
 # not restored is neither set up nor started, part old and part new; the
 # rollback ends there and names the manual finish. A rollback that cannot
 # complete leaves `rollback-warning:` lines in the journal
-# (docs/specs/UPDATES.md). Its last line says what it left in place.
+# (docs/specs/UPDATES.md, Rollback). Its last line says what it left in place.
 rollback() {
   echo "step:rollback"
   # After a failed start the new backend may be cycling through
@@ -249,10 +243,11 @@ echo "step:install"
 # The new tree's own install, by path from the staged tree: whatever THIS
 # release's install does is what the update does, with no change here. Editing
 # THIS file, by contrast, only takes effect one release later — see
-# docs/specs/UPDATES.md. The install's setup refreshes the privileged wisp-*
-# helpers — this script and wisp-updater.service among them, by atomic rename,
-# so the running inode finishes this update. It runs under the lock taken above
-# (fd 8); its start is the health gate.
+# docs/specs/UPDATES.md, The updater runs one release late. The install's setup
+# refreshes the privileged wisp-* helpers — this script and
+# wisp-updater.service among them, by atomic rename, so the running inode
+# finishes this update. It runs under the lock taken above (fd 8); its start is
+# the health gate.
 install_started=1
 run_child 0 own-bound "$STAGING/$INSTALL_TREE" "$STAGING" "$INSTALL_DIR" "$DEPLOY_USER" "$DEPLOY_GROUP" \
   || fail "the new release's install failed (above)"

@@ -100,20 +100,15 @@ function sameFolderNames(a = [], b = []) {
 }
 
 /**
- * Start a run of the runner `name` (POST …/runs): answers the run's name once
- * it is named and its record written, `starting`; what follows is in its
- * record. Refused RUNNER_BUSY while a job holds the runner,
- * RUNNER_NOT_FOUND for a runner that is not there, SHUTTING_DOWN once Wisp
- * is stopping.
+ * Start a run of the runner `name`: answers the run's name once it is named and
+ * its record written; what follows is in its record. Refused RUNNER_BUSY,
+ * RUNNER_NOT_FOUND or SHUTTING_DOWN.
  *
- * A start with an input gives `receive(stagingDir)`, which reads the
- * request (its label, its env, then its file parts, staged in `stagingDir`)
- * and answers `{ label, env, parts }`: every part is checked against the
- * runner's folders before the run is named (RUNNER_INPUT_*), and a start
- * it refuses makes no run. The runner is held only from once the input is
- * in, to name the run: an upload in progress never keeps a job off the
- * runner, and a start whose runner was deleted, or taken by a job, while its
- * input came in answers as a start then would, its input removed.
+ * With an input, `receive(stagingDir)` reads the request and stages its file
+ * parts, each checked before the run is named (docs/specs/RUNNERS.md, A run).
+ * The runner is held only to name the run, once the input is in: an upload in
+ * progress never keeps a job off the runner, and a start whose runner was
+ * deleted, or taken by a job, meanwhile answers as a start then would.
  * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (stagingDir: string) => Promise<{ label?: string, env?: Record<string, string>, parts: { name: string, file: string, sizeBytes: number }[] }> }} args
  * @returns {Promise<{ name: string }>}
  */
@@ -186,9 +181,8 @@ export async function stopRunnerRun({ name, run, kill = false }) {
 /**
  * Delete a runner as a job (kind `runner-delete`): every run of it that is
  * on is killed and its end waited for, then its directory goes with every
- * record, log and kept folder, and its section assignment (RUNNERS.md,
- * Deleting a runner). `done`:
- * `{ name }`.
+ * record, log and kept folder, and its section assignment (RUNNERS.md, The
+ * runner). `done`: `{ name }`.
  * @param {{ name: string, log: object }} args
  */
 export function startRunnerDeleteJob({ name, log }) {

@@ -1,23 +1,16 @@
 /**
- * A run from its start to its end (docs/specs/RUNNERS.md, A run): naming it,
- * launching its task (folders, image, network), following it to its end, the
- * stop and the kill, and what its end does — the task, the netns, the lease
- * and its name gone, its folders that are not kept deleted, its record
- * ended. The task is a containerManager one-off task; everything Wisp keeps
- * of a run is in its record.
+ * A run from its start to its end (docs/specs/RUNNERS.md, A run). Its task is a
+ * containerManager one-off task; everything Wisp keeps of it is in its record.
  *
- * Every run that is on has a handle here: the pool addresses the runs hold
- * are the handles', and the end of each is followed by a wait on its task
- * (retried with a backoff when containerd goes away), never by a sleep. A
- * restart of Wisp drops the handles and leaves the runs on; the boot's
- * reconcile (runnerBoot.js) makes them again.
+ * Every run that is on has a handle here, which holds its pool address and
+ * follows its end by a wait on its task (retried with a backoff when containerd
+ * goes away). A restart of Wisp drops the handles and leaves the runs on; the
+ * boot's reconcile (runnerBoot.js) makes them again.
  *
- * Once a run's task is seen ended, its handle is `ending`: a stop or a kill
- * answers RUNNER_RUN_NOT_ON, no signal is sent for it, and its task is
- * removed only once the signals already sent have been answered. A pool
- * address is given back only after that, so no signal of a run reaches the
- * next one on its address. Nothing of containerd's is removed for a run
- * without looking at it first: a container whose task runs is never removed,
+ * Once a run's task is seen ended, its handle is `ending`: no stop, kill or
+ * signal is taken for it, and its task is removed and its address given back
+ * only once the signals already sent have been answered, so none reaches the
+ * next run on that address. A container whose task runs is never removed,
  * whatever the handles say.
  */
 import { mkdir, open, stat } from 'node:fs/promises';
@@ -113,8 +106,9 @@ export function runHandlesOf(runner) {
 }
 
 /**
- * How many runs are on (starting or running) over every runner, from the handles
- * Wisp follows them by (HOST-MONITORING.md, runningRuns): no record is read.
+ * How many runs are on (starting or running) over every runner
+ * (docs/specs/HOST-MONITORING.md, Host Stats), from the handles Wisp follows
+ * them by: no record is read.
  */
 export function countRunsOn() {
   return handles.size;
@@ -690,10 +684,10 @@ export async function adoptRun(runnerRecord, record) {
  * A run recorded as `starting` that Wisp did not start in this process: Wisp
  * stopped while it started. A task of its own that was started (it runs, or
  * it has exited since) means the start got that far: the run is recorded
- * `running` and followed, so one that exited meanwhile ends `exited` with its
- * code, as any run on at a restart does (RUNNERS.md). Otherwise (no task, or
- * one made and never started) what its launch made is removed (a container
- * at its address that is not its own is left), and it ends `interrupted`.
+ * `running` and followed, as any run on at a restart (docs/specs/RUNNERS.md, A
+ * run). Otherwise (no task, or one made and never started) what its launch made
+ * is removed (a container at its address that is not its own is left), and it
+ * ends `interrupted`.
  */
 export async function reconcileStartingRun(runnerRecord, record) {
   const id = record.network.mac ? taskIdForMac(record.network.mac) : null;

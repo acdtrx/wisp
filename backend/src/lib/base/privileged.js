@@ -14,10 +14,10 @@
  *   `missing` (the command is not there: setup has not installed it),
  *   `refused` (sudo refused: no rule for it), `timed-out`, `aborted`, or the
  *   command's own non-zero exit (`exitCode`, `stderr`). For a helper that exit
- *   is the dialect's (CODING-RULES §12): `invalid` (64, an argument is wrong),
- *   `not-found` (2, the thing named is not there), `busy` (75, try again), and
- *   `failed` for anything else. Any other command's exit (the updater's
- *   `systemctl start`) keeps that command's meaning: `failed`.
+ *   is the dialect's (backend/scripts/wisp-helper-lib.sh): `invalid` (64, an
+ *   argument is wrong), `not-found` (2, the thing named is not there), `busy`
+ *   (75, try again), and `failed` for anything else. Any other command's exit
+ *   (the updater's `systemctl start`) keeps that command's meaning: `failed`.
  *   Callers answer with their own codes, read from `reason`, never from the
  *   command's words.
  */

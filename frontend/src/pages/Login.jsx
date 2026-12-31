@@ -52,7 +52,7 @@ export default function Login() {
     const sso = new URLSearchParams(window.location.search).get('sso');
     if (sso && SSO_NOTICES[sso]) setSsoNotice(SSO_NOTICES[sso]);
 
-    /* Before a session exists, so not a record (FRONTEND-RULES, Data): aborted on unmount. */
+    /* Before a session exists, so not a record (docs/ARCHITECTURE.md, The client): aborted on unmount. */
     const controller = new AbortController();
     getOidcStatus({ signal: controller.signal }).then((status) => {
       if (controller.signal.aborted) return;

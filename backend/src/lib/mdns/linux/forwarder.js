@@ -1,31 +1,11 @@
 /**
  * In-process DNS forwarder on 169.254.53.53:53 (UDP + TCP) for Wisp containers.
+ * What it answers, and from where: docs/specs/CONTAINERS-NETWORK.md, Resolution.
+ * avahi is the sole owner of port 5353, so the forwarder asks it over DBus
+ * (avahi.js), never on the wire.
  *
- * Each container's /etc/resolv.conf points at 169.254.53.53 (the Wisp mDNS stub
- * IP, held on the wisp-dns0 dummy interface and answered on the containers'
- * bridge). This forwarder receives those queries and:
- *   - `<name>.local` forward (A/AAAA) for a Wisp-published workload → answered
- *     from avahi.js's in-memory registry (no avahi round-trip)
- *   - the host's own `.local` name (avahi's current host name) → answered from
- *     the addresses on the containers' bridge (no avahi round-trip)
- *   - any other `<name>.local` forward (A/AAAA) → resolved via avahi DBus
- *     (avahi.js); link-local results are dropped
- *   - `<ip>.in-addr.arpa` / `<ip>.ip6.arpa` (PTR) → tried via avahi first
- *     (so containers in the Wisp registry get nice reverse names); falls
- *     through to upstream on miss so real reverse zones still work
- *   - everything else → relayed raw to the host's upstream DNS, parsed
- *     once from /etc/resolv.conf's first `nameserver` line, over the same
- *     transport (UDP or TCP) the query arrived on
- *
- * Replaces the previous design (systemd-resolved with MulticastDNS=resolve +
- * bind-mounted /etc/hosts per container) which conflicted with avahi on
- * port 5353. Here avahi is the sole owner of 5353; the forwarder talks to
- * avahi over DBus, not the wire.
- *
- * Binding port 53 needs CAP_NET_BIND_SERVICE — granted via AmbientCapabilities
- * in wisp.service. If binding fails (missing capability, stub IP not
- * on wisp-dns0, etc.) the failure is logged and the backend continues without the
- * forwarder — container operations work, only `.local` in containers breaks.
+ * Binding port 53 needs CAP_NET_BIND_SERVICE, granted by AmbientCapabilities in
+ * wisp.service. A bind that fails throws DNS_FORWARDER_UNAVAILABLE.
  */
 import dgram from 'node:dgram';
 import net from 'node:net';
@@ -257,14 +237,10 @@ function isRoutableIPv6(address) {
 }
 
 /**
- * The host's usable addresses of one family on the containers' bridge, read
- * from the kernel at query time (os.networkInterfaces — one getifaddrs call;
- * only queries for the host's own name pay it). Containers reach the host
- * on-link over this bridge, so these are the addresses that work for them;
- * other uplinks (a second NIC, wg0, virbr0) may not be reachable from the
- * container's segment. IPv4: everything except link-local (the wisp-dns0
- * stub lives on its own interface, so it never shows up here). IPv6: global
- * and ULA only. Kernel order is kept; the client applies RFC 6724.
+ * The host's addresses of one family on the containers' bridge, read from the
+ * kernel at query time. Another uplink's (a second NIC, wg0, virbr0) may not be
+ * reachable from a container. IPv4: all but link-local. IPv6: global and ULA
+ * only. Kernel order is kept; the client applies RFC 6724.
  *
  * @param {'inet'|'inet6'} family
  * @returns {string[]}
@@ -305,14 +281,14 @@ function ptrNameToIPv6(qname) {
 // ---------------------------------------------------------------------------
 
 /**
- * Produce the raw DNS response bytes for a query, or null to drop (malformed).
- * Never throws — upstream/avahi failures become SERVFAIL/NXDOMAIN responses.
- * `transport` is the one the query arrived on; relayed queries go upstream
- * over the same one (a TCP query is usually a retry after a truncated UDP
- * answer — relaying it over UDP would just truncate again).
+ * The raw DNS response bytes for a query, or null to drop it (malformed). Never
+ * throws: a failed upstream is answered SERVFAIL, a name avahi does not find with
+ * no address. `transport` is the one the query arrived on, and a relay keeps it: a
+ * TCP query is usually a retry after a truncated UDP answer, which UDP would
+ * truncate again.
  *
- * Exported for harness-driven verification: the sockets bind an address that
- * exists only on the Linux host.
+ * Exported to be driven without the sockets, whose address exists only on the
+ * Linux host.
  *
  * @param {Buffer} packet
  * @param {'udp'|'tcp'} transport
@@ -346,9 +322,9 @@ export async function answerQuery(packet, transport) {
 
     // Host fast path: the host's own name (avahi's current one — it follows a
     // conflict rename to `<host>-2`). Answered from the containers' bridge
-    // addresses: avahi's slow path both stalled in production (bursts of
-    // NODATA past the 1.5 s cap) and answered AAAA with a random veth's
-    // fe80:: address. NODATA for a family the bridge has no usable address in.
+    // addresses: asked for it, avahi stalls in bursts, past
+    // AVAHI_LOOKUP_TIMEOUT_MS, and answers AAAA with a random veth's fe80::
+    // address. NODATA for a family the bridge has no usable address in.
     if (q.qname === state.lookups.getHostFqdn()) {
       const rdatas = hostBridgeAddresses(wantedFamily)
         .map((a) => (q.qtype === QTYPE_A ? encodeIPv4(a) : encodeIPv6(a)))

@@ -1,5 +1,5 @@
 /**
- * `wisp/catch-says-why`: a catch that drops its error says why (CODING-RULES §5).
+ * `wisp/catch-says-why`: a catch that drops its error says why.
  *
  * A `catch` clause, or a function written inline as a promise's rejection
  * handler (`.catch(fn)`, or `.then(onOk, fn)`'s second argument), handles its error when it reads the error's binding or throws.

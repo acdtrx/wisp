@@ -1,7 +1,6 @@
 /**
- * A run's log, `run.log` (docs/specs/API-RUNNERS.md, the logs stream and
- * the download): read with the log readers containers use, and followed to
- * the run's end.
+ * A run's log, `run.log` (docs/specs/API-RUNNERS.md, Runs): read with the log
+ * readers containers use, and followed to the run's end.
  */
 import {
   readLogFileTail, readLogFileHistory, followLogFile, logFileReadStream,

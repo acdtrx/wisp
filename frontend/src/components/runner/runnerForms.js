@@ -7,7 +7,7 @@ import { formatCommandLine, parseCommandLine } from '../../utils/commandLine.js'
  * (`changedFields`).
  */
 
-/** What every runner form says: an edit reaches later runs only (UI-RUNNER.md). */
+/** What every runner form says: an edit reaches later runs only (docs/specs/RUNNERS.md, The runner). */
 export const LATER_RUNS_NOTE = 'Runs that are on keep what they started with: the change reaches the next run.';
 
 const blank = (value) => value === '' || value == null;

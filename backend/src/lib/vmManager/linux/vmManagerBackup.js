@@ -34,13 +34,12 @@ import { assertRestorableDomain } from './vmManagerRestoreCheck.js';
 import { writeJsonAtomic } from '../../base/index.js';
 
 /*
- * Bounds (CODING-RULES §6; contracts in docs/specs/BACKUPS.md § Timeouts). A
- * disk's data runs through an in-process pipeline (read → gzip → write, and
- * back on restore) as long as the disk is big: no total cap, but the pipeline
- * is destroyed after STREAM_STALL_MS without bytes passing through. A write
- * blocked inside the kernel (a hung network mount) can't be cancelled from
- * here; the destroy takes effect once it returns. The only `cp` copies
- * cloud-init.json, a few KB: a fixed bound.
+ * Bounds (docs/specs/BACKUPS.md, Timeouts). A disk's data runs through an
+ * in-process pipeline (read → gzip → write, and back on restore) as long as the
+ * disk is big: no total cap, but the pipeline is destroyed after STREAM_STALL_MS
+ * without bytes passing through. A write blocked inside the kernel (a hung
+ * network mount) can't be cancelled from here; the destroy takes effect once it
+ * returns. The only `cp` copies cloud-init.json, a few KB: a fixed bound.
  */
 const execFile = promisify(execFileCb);
 const STREAM_STALL_MS = 10 * 60_000;
@@ -541,15 +540,13 @@ export async function listBackups(destinations, vmName = null) {
 }
 
 /**
- * Resolve `(rootPath, vmName, timestamp)` to the absolute backup directory
- * `<root>/vms/<name>/<ts>/`. Throws BACKUP_NOT_FOUND if it does not exist.
- * Routes use this before calling restoreBackup / deleteBackup so the layout
- * stays inside vmManager.
- *
- * @param {string} rootPath - Configured backup destination root
+ * The absolute directory of one backup, `<root>/vms/<name>/<timestamp>/`, for a
+ * caller that knows its parts: the layout stays inside vmManager. Throws
+ * BACKUP_NOT_FOUND when it is not there.
+ * @param {string} rootPath - the backup destination's root
  * @param {string} vmName
  * @param {string} timestamp
- * @returns {Promise<string>} absolute backup directory
+ * @returns {Promise<string>}
  */
 export async function resolveVmBackupDir(rootPath, vmName, timestamp) {
   const dir = pathUnder(rootPath, VMS_BACKUP_DIRNAME, vmName, timestamp);
@@ -678,7 +675,7 @@ async function readBackupDomain(backupPath) {
   const config = parseVMFromXML(xml);
   if (!config) throw vmError('PARSE_ERROR', 'Failed to parse backup domain.xml');
   /* Every VM Wisp defines has a profile; a backup that holds none is refused, not
-   * given one (docs/specs/BACKUPS.md). */
+   * given one (docs/specs/BACKUPS.md, What a backup is). */
   const current = config.profile
     && typeof manifest.vmName === 'string' && manifest.vmName
     && typeof manifest.vmBasePath === 'string' && manifest.vmBasePath;
@@ -892,18 +889,16 @@ async function copyBackupPayload(backupPath, payload, destBase, onProgress) {
 }
 
 /**
- * Check a restore as `newVmName` and return its plan for `restoreBackup`. The
- * backup is untrusted input: the name must be free, its domain XML is checked
- * (assertRestorableDomain) and its payload files opened (regular files only,
- * never through a symlink). It copies nothing; the plan holds the payload
- * files open until `restoreBackup` closes them, so a caller runs it right
- * before the restore.
- * @param {string} backupPath - Full path to the backup directory (<root>/vms/<vmName>/<timestamp>)
+ * Check a restore as `newVmName` and return its plan for `restoreBackup`: the
+ * name is free, the backup's domain XML passes assertRestorableDomain, and its
+ * payload files are opened (regular files only, never through a symlink). It
+ * copies nothing. The plan holds the payload files open until `restoreBackup`
+ * closes them, so a caller runs it right before the restore.
+ * @param {string} backupPath - the backup's directory (<root>/vms/<vmName>/<timestamp>)
  * @param {string} newVmName
  * @param {{ isExternalSourceAllowed?: (absPath: string) => Promise<boolean> }} [opts]
  *   isExternalSourceAllowed: whether a CD-ROM may keep a source outside the new
- *   VM directory (the caller's policy, e.g. its image library); without it,
- *   every source must be inside the new VM directory.
+ *   VM directory (the caller's policy, e.g. its image library); without it, none may.
  */
 export async function planBackupRestore(backupPath, newVmName, { isExternalSourceAllowed } = {}) {
   await assertVMNameAvailable(newVmName);

@@ -32,19 +32,15 @@ const LOADING = Object.freeze({ data: null, status: 'loading', error: null, read
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * The records the views show, read from the server (docs/FRONTEND-RULES.md, Data):
- * a record is read while something shows it, once for everyone showing it, again on
- * its cues and when the events stream (re)connects — a page load therefore reads each
- * record twice, its first read and the connect frame's — and the read is aborted when
- * nothing shows it any more. A keyed record is then dropped; a singleton keeps its last
- * data for the session, until `clear()` (sign-out).
+ * The records the views show, read from the server (docs/ARCHITECTURE.md, The client):
+ * once for everyone showing one, again on its cues and at each (re)connect of the events
+ * stream, so a page load reads each record twice. When nothing shows it the read is
+ * aborted and a keyed record dropped; a singleton keeps its last data until `clear()`
+ * (sign-out).
  *
- * The one guard against a stale answer (docs/specs/ERROR-HANDLING.md, Stale
- * responses): every read is numbered. An answer is applied only when it is newer than
- * the last one applied, so a view never shows an older answer after a newer one. A
- * failure counts only when it is the newest read sent: a failed read that a newer
- * read has replaced shows nothing. A failure keeps the data already shown, and
- * stays until a read sent after it succeeds or the user dismisses it.
+ * The one guard against a stale answer (docs/specs/ERROR-HANDLING.md, Stale responses):
+ * reads are numbered, an answer is applied only when it is newer than the last one
+ * applied, and a failure counts only when it is the newest read sent.
  *
  * @param {Record<string, RecordKind>} kinds
  */

@@ -1,16 +1,11 @@
 /**
- * Zot OCI Registry app module.
- * Manages zot config.json, htpasswd auth, OIDC single sign-on, and persistent
- * registry storage.
+ * Zot OCI Registry app module (docs/specs/CUSTOM-APPS.md, App: Zot OCI Registry).
  *
- * zot has no user table. Both auth paths resolve a login to a bare *identity string*,
- * and that string is the only thing tying together an access-control policy, an API key,
- * and a session:
- *   - htpasswd → the username in the file (basic auth; what `docker login` speaks).
- *   - OIDC     → the value of one claim from the ID token (browser redirect flow).
- * The two are the same user iff the strings are equal, which is why the username claim
- * is configurable (see DEFAULT_USERNAME_CLAIM). They are independent code paths in zot's
- * `basicAuthn`, so htpasswd keeps working when the identity provider is down.
+ * zot has no user table: htpasswd and OIDC each resolve a login to a bare identity
+ * string, which is all that ties together an access-control policy, an API key and a
+ * session. That is why the username claim is configurable (DEFAULT_USERNAME_CLAIM).
+ * The two are independent code paths in zot's `basicAuthn`, so htpasswd goes on
+ * working when the identity provider goes away.
  */
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -50,7 +45,7 @@ const SESSION_ENCRYPT_KEY_BYTES = 24;
  */
 function hashPassword(password) {
   return new Promise((resolve, reject) => {
-    // CODING-RULES §6: a local hash takes milliseconds; 10 s means it hung.
+    // A local hash takes milliseconds; 10 s means it hung.
     const proc = spawn('openssl', ['passwd', '-6', '-stdin'], { stdio: ['pipe', 'pipe', 'pipe'], timeout: 10_000 });
     let stdout = '';
     let stderr = '';

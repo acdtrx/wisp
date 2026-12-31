@@ -1,18 +1,12 @@
 /**
- * State migrations, run by the backend at every start before anything else
- * reads stored state: they bring what an earlier release wrote (domain XML,
- * container.json, config and file modes) up to the shape the current code
- * targets. Contract: docs/specs/UPDATES.md → State migrations; the rules with
- * no I/O are lib/stateMigrationLedger.js.
+ * State migrations, run at every start before anything else reads stored state
+ * (docs/specs/UPDATES.md, State migrations). The rules with no I/O are in
+ * lib/stateMigrationLedger.js.
  *
- * Ledger: <config dir>/migrations.json, beside wisp-config.json, so
- * WISP_CONFIG_PATH moves it too. With nothing pending a start reads the ledger
- * and the migration file names, and connects to nothing.
- *
- * Nothing reads wisp-config.json strictly before the migrations have run:
- * migration 0007 repairs what older releases left in it, so the manager setup
- * and ctx.getConfig() read its paths tolerantly (migrations/lib/tolerantConfig.js).
- * The start checks the config strictly once this has returned.
+ * The ledger, migrations.json, is beside wisp-config.json, so WISP_CONFIG_PATH
+ * moves it too. With nothing pending a start connects to nothing. The manager
+ * setup and ctx.getConfig() read the config tolerantly
+ * (migrations/lib/tolerantConfig.js), because migration 0007 repairs it.
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';

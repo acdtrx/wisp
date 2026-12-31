@@ -1,5 +1,5 @@
 // Package cmd is the CLI's commands: the command line read, one command run,
-// its output and its exit code (docs/specs/CLI.md, Commands).
+// its output and its exit code (docs/specs/CLI.md).
 package cmd
 
 import (

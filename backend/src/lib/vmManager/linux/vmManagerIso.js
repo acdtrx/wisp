@@ -17,15 +17,12 @@ import { isShutOff } from './libvirtConstants.js';
 
 /**
  * Attach an ISO to a CDROM slot.
- *
  * @param {string} name - VM name
- * @param {string} slot - target dev (e.g. 'sdc', 'sdd', 'sde')
- * @param {string} isoPath - absolute path to the ISO file (route-validated)
- * @param {{ createIfMissing?: boolean }} [opts] - if `createIfMissing` is true and the
- *   slot doesn't exist in the domain XML, the slot is created (sata, readonly cdrom) in
- *   the saved definition instead of throwing DISK_NOT_FOUND; a VM that is on gets the
- *   restart-required flag. Used by cloud-init's first-enable path where the sde slot
- *   may not exist yet.
+ * @param {string} slot - target dev (e.g. 'sdc')
+ * @param {string} isoPath - absolute path to the ISO file, checked by the caller
+ * @param {{ createIfMissing?: boolean }} [opts] - createIfMissing: add a slot the
+ *   VM lacks to its saved definition instead of throwing DISK_NOT_FOUND, and flag
+ *   a VM that is on for a restart (cloud-init's `sde`, made when first needed)
  */
 export async function attachISO(name, slot, isoPath, opts = {}) {
   const { createIfMissing = false } = opts;
@@ -76,13 +73,11 @@ export async function attachISO(name, slot, isoPath, opts = {}) {
 
 /**
  * Eject the ISO from a CDROM slot.
- *
  * @param {string} name - VM name
  * @param {string} slot - target dev
- * @param {{ removeSlot?: boolean }} [opts] - if `removeSlot` is true: a missing slot
- *   is already done (no DISK_NOT_FOUND), and on an offline VM the device is removed
- *   from the domain XML entirely. Used by cloud-init's detach path to clean up the
- *   sde entry when cloud-init is disabled. A step that fails fails the eject.
+ * @param {{ removeSlot?: boolean }} [opts] - removeSlot: a missing slot is already
+ *   done (no DISK_NOT_FOUND), and a VM that is off loses the device too
+ *   (cloud-init's `sde`, once cloud-init is disabled)
  */
 export async function ejectISO(name, slot, opts = {}) {
   const { removeSlot = false } = opts;

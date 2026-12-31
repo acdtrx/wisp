@@ -1,14 +1,7 @@
 /**
- * Mutating container tools — agent scope (an admin token calls them too).
- * Deliberately a SUBSET of the
- * REST API: agents get deploy/update/lifecycle and a filtered app-config
- * surface, never mounts, devices, runAsRoot, deletes, or secret-bearing
- * fields. Human-only concerns stay in the UI.
- *
- * Deploy, image update, the lifecycle and the image check are jobs, as on the
- * REST API: the tool checks what it can at once (those errors return
- * immediately), starts the job and returns its ack
- * `{ jobId, kind, title, subject }`; `get_job` reads it to the end.
+ * The container tools that change something, agent scope. They do less than the
+ * REST API on purpose (docs/specs/MCP.md, Tools): none takes a mount, a device
+ * or runAsRoot, deletes, or answers with a secret.
  */
 import { getContainerConfig } from '../../containerManager/index.js';
 import { maskContainerConfigSecrets } from '../../containerApps/index.js';

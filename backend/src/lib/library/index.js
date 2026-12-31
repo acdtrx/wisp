@@ -129,19 +129,16 @@ export async function listLibraryFiles(type) {
 }
 
 /**
- * Stream a multipart upload into the library under its own file name (its
- * last segment). The name is reserved with an exclusive create, as downloads
- * do: a check then a write lets two same-name uploads both pass and clobber
- * each other, and would follow a symlink planted at the name. On any failure
- * after the reserve the partial file is removed — this call created it — to
- * avoid a disk-fill DoS; that announces too, as the partial file was listed
- * meanwhile.
+ * Stream a multipart upload into the library under its own file name (its last
+ * segment). The exclusive create reserves the name: of two uploads of one name
+ * the second is refused, and a symlink planted there is never followed. A
+ * failure after it removes the partial file, and announces too: a listing may
+ * have caught that file.
  *
- * Throws INVALID_FILENAME, LIBRARY_FILE_EXISTS, UPLOAD_TOO_LARGE (the file
- * passed multipart's size limit: the stream failed with it, or multipart
- * truncated the file), the stream's own error, or LIBRARY_IO_FAILED.
+ * Throws INVALID_FILENAME, LIBRARY_FILE_EXISTS, UPLOAD_TOO_LARGE, the stream's
+ * own app error, or LIBRARY_IO_FAILED.
  *
- * @param {string} uploadName — the multipart part's file name
+ * @param {string} uploadName
  * @param {import('node:stream').Readable & { truncated?: boolean }} file
  */
 export async function saveLibraryUpload(uploadName, file) {

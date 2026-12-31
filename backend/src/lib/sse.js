@@ -62,7 +62,7 @@ export function setupSSE(reply) {
 
 /**
  * A scoped stream's error frame: the one error body (`{ error, detail }`) as its
- * `data:` line (docs/specs/ERROR-HANDLING.md, Every channel).
+ * `data:` line (docs/specs/ERROR-HANDLING.md, The error body).
  * @param {import('node:http').ServerResponse} raw
  */
 export function writeSSEError(raw, err) {

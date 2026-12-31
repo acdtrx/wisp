@@ -1,30 +1,13 @@
 /**
- * Container backup and restore.
- *
- * A backup is a single `data.tar.gz` of the container directory plus a
- * sibling `manifest.json` (uncompressed for inspection):
+ * Container backup and restore. What a backup holds and leaves out, and what a
+ * restore makes of it: docs/specs/BACKUPS.md.
  *
  *   <dest>/containers/<name>/<timestamp>/
- *     ├── manifest.json
- *     └── data.tar.gz   (tar of container.json + files/ + runs/)
+ *     ├── data.tar.gz     the container directory: container.json, files/, runs/
+ *     └── manifest.json   written last; its `origin` is manual or scheduled
  *
- * The container's writable rootfs is ephemeral (re-prepared from the image
- * on every start — see `startExistingContainer`), so there's no analog to
- * a VM's qcow2 disk to capture. State that survives stop/start lives only
- * in Local mounts (`files/<mountName>/`), which travel with the dir.
- *
- * Running containers are backed up without stopping: the task is paused
- * (cgroup freezer) for the duration of the archive and resumed in a finally
- * block, giving a point-in-time capture. `manifest.origin` records whether
- * a backup was taken manually or by the scheduler (retention only ever
- * prunes scheduled backups).
- *
- * Restore creates an independent copy under a new name with a fresh MAC.
- * The image referenced in `container.json` is re-pulled if not already in
- * containerd's content store. Storage-sourced mounts are preserved
- * verbatim — `assertBindSourcesReady` surfaces any missing storage at
- * start time with a clear 503 (`CONTAINER_MOUNT_SOURCE_NOT_MOUNTED`),
- * which is the right place to address the host-specific config drift.
+ * A Storage mount is restored as it was saved: a storage this host lacks is
+ * reported at the start, by `assertBindSourcesReady`.
  */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -63,7 +46,7 @@ import { validateAndNormalizeDevices } from './containerManagerDevices.js';
 import { createStallWatchdog, stallMinutes, killProcessGroup } from '../../storage/index.js';
 
 /* tar runs as long as the data is big: no total cap, but it is killed after
- * this long without progress (CODING-RULES §6) — bytes out of tar when
+ * this long without progress — bytes out of tar when
  * archiving (the container stays frozen meanwhile, hence the shorter bound),
  * GNU tar's checkpoint dots when restoring. */
 const BACKUP_TAR_STALL_MS = 5 * 60_000;
@@ -591,15 +574,11 @@ async function extractArchiveToStaging(archivePath) {
 }
 
 /**
- * A backup archive is untrusted input: its `container.json` never went through
- * create/PATCH validation, yet restore persists it and later starts build an OCI
- * spec from it (device nodes, bind sources joined from mount names). Run the
- * fields that reach the host through the same validators as create/PATCH so a
- * tampered archive can't map `/dev/mem` as a `gpu` device or name a mount `..`.
- *
- * Storage `sourceId`s are checked structurally only (no `resolveMount`): a
- * restore onto a host where the referenced storage mount is gone is legitimate,
- * and `assertBindSourcesReady` reports it at start time.
+ * A backup archive is untrusted input. Run the fields that reach the host (device
+ * nodes, bind sources joined from mount names) through the validators of a create,
+ * so a tampered archive can't map `/dev/mem` as a `gpu` device or name a mount `..`.
+ * A Storage `sourceId` is checked in form only: restoring onto a host without that
+ * storage is legitimate, and `assertBindSourcesReady` reports it at the start.
  *
  * @param {unknown} config parsed `container.json` (mounts/devices replaced in place)
  */
@@ -771,16 +750,10 @@ export async function restoreContainerBackup({ newName: newNameTrim, manifest, a
 }
 
 /**
- * Restore a container backup over the live container it was taken from
- * ("restore in place"). The target is identified by the backup's manifest
- * name, must still exist on disk, and must be stopped — the container
- * directory is swapped under whatever would be reading it otherwise.
- *
- * Identity is preserved: same name, same MAC (and therefore the same DHCP
- * lease), same containerd record (kept if present, recreated if missing —
- * the rootfs snapshot is re-prepared from the image on next start either
- * way). The archived container.json replaces the live one wholesale, so
- * config edits made after the backup was taken revert with it.
+ * Restore a container backup over the live container its manifest names, which
+ * must exist and be stopped: its directory is swapped whole, so config edits made
+ * after the backup go with it. The name and the live container's `uuid` stay, and
+ * so does the containerd record, made again when it is missing.
  */
 export async function restoreContainerBackupInPlace(backupPath, { onProgress } = {}) {
   const emit = (step, data = {}) => {

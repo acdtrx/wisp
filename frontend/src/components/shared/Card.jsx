@@ -6,7 +6,7 @@ import HelpIcon from './HelpIcon.jsx';
 import { usePageIndexEntry } from './pageIndex.js';
 
 /**
- * The one card a page's content sits in (docs/FRONTEND-RULES.md, Cards): a title,
+ * The one card a page's content sits in (docs/FRONTEND-RULES.md, Cards and rows): a title,
  * with an optional icon and help, and the card's actions (`actions`) at the right of
  * its header. `lockReason` puts a small lock by the title that says why the card's
  * Edit and Add are off. The card's errors (its command hooks', `commands`), one

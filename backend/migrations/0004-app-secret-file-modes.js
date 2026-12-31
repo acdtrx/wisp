@@ -1,7 +1,7 @@
 /**
  * App-declared secret files (tiny-samba `tiny-samba-passwords`, zot `htpasswd`
- * / `session-keys` and its OIDC `config-json`) are written 0600 since
- * 2026-10-16; earlier releases left them at the umask default (0644). This
+ * / `session-keys` and its OIDC `config-json`) are written 0600; earlier
+ * releases left them at the umask default (0644). This
  * tightens the existing ones through containerManager. The container keeps
  * reading them: its process runs as the deploy user that owns the file, or
  * with runAsRoot as root through the mount's idmap (checked with tiny-samba:

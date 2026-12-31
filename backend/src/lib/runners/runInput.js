@@ -1,14 +1,9 @@
 /**
- * A run's input (docs/specs/RUNNERS.md, A run → What a start takes): parts,
- * each a `.tar.gz` of the content of the runner's folder it is named for, or
- * one file for the path in a folder it is named for. Every part is checked,
- * in the order sent, before the run is named, and unpacked in that order as
- * its launch's first step. Nothing is written outside the run's folders: no
- * path, a part's or an entry's, may be absolute, leave its folder or pass
- * through a symbolic link the input makes, and an entry is a file, a folder
- * or a symbolic link. An entry named `._<name>`, or under a folder
- * so named, is left out before any check: macOS's `tar` adds one beside each
- * file with extended attributes.
+ * A run's input (docs/specs/RUNNERS.md, Folders and A run): the check of a
+ * start's parts, made before the run is named, and their unpacking, its launch's
+ * first step, both in the order sent. Nothing is written outside the run's
+ * folders, whatever a part or an entry is named or links to. An entry named
+ * `._<name>`, or under a folder so named, is left out before any check.
  */
 import { constants, createReadStream } from 'node:fs';
 import { chmod, lutimes, mkdir, open, rename, symlink, unlink, utimes } from 'node:fs/promises';

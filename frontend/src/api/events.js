@@ -2,22 +2,11 @@ import { openStream } from './sse.js';
 import { CHANGE_KIND, TOPIC } from '../../../shared/wireNames.js';
 
 /**
- * Topic subscriptions over the single always-on `/api/events` SSE stream.
- *
- * The server multiplexes every continuously-needed feed (host stats, VM list,
- * container list, sections, discovered peers, change references) as
- * `{ topic, data }` frames on one connection, because browsers cap
- * plain-HTTP/1.1 connections at 6 per origin and each SSE stream holds one for
- * its lifetime — five dedicated streams plus a per-entity stats stream used to
- * exhaust the pool and queue every further fetch indefinitely.
- *
- * One shared connection lives while at least one topic subscriber is attached:
- * the first `subscribeTopic` opens it, the last unsubscribe closes it.
- * Reconnect/backoff/dead-TCP detection all come from `openStream`; on every
- * (re)connect the server replays a snapshot of each topic. The last frame per
- * topic (except `changes`) is cached here so a subscriber attaching mid-stream
- * (a remounting component) is seeded immediately instead of waiting for the
- * next push.
+ * Topic subscriptions over the one always-on `/api/events` stream (docs/specs/API.md,
+ * Events stream (SSE)): the first `subscribeTopic` opens it, the last unsubscribe closes
+ * it, and `openStream` reconnects it. The last frame of each topic (except `changes`) is
+ * kept here, so a subscriber that attaches mid-stream is seeded at once instead of waiting
+ * for the next push.
  */
 
 const TOPICS = new Set(Object.values(TOPIC));
@@ -72,12 +61,11 @@ function hasSubscribers() {
  * Attach a handler to one topic on the shared events stream.
  *
  * @param {string} topic — a `TOPIC` (prefer `subscribeChanges` for `TOPIC.CHANGES`)
- * @param {(data: any) => void} onData — called per frame; error frames arrive here
- *   too, carrying the topic's usual `{ error, detail, code? }` shape.
+ * @param {(data: any) => void} onData — called per frame; an error frame arrives here
+ *   too, as `{ error, detail }`.
  * @param {(refusal?: import('./errors.js').ApiError) => void} [onStreamDown] — called
- *   with nothing when the shared connection drops (before openStream's backoff
- *   reconnect); with the ApiError when Wisp refused the stream, which ended it (on
- *   subscribing too, while that refusal stands).
+ *   with nothing when the connection drops (it reconnects); with the ApiError when Wisp
+ *   refused the stream, which ended it (on subscribing too, while that refusal stands).
  * @returns {() => void} unsubscribe
  */
 export function subscribeTopic(topic, onData, onStreamDown) {
@@ -119,11 +107,10 @@ export function reconnectEvents() {
 }
 
 /**
- * Follow the `changes` topic: references to records saved on the server
- * (`{ kind, id? }`). `onChange` runs for every frame whose kind is in `kinds`, and
- * for the `{ kind: 'all' }` each (re)connect opens with — anything may have changed
- * while the stream was down. The caller GETs what it shows, on mount as well: no
- * frame is replayed to a late subscriber.
+ * Follow the `changes` topic (docs/specs/API.md, `changes` topic payload): `onChange`
+ * runs for every frame whose kind is in `kinds`, and for the `{ kind: 'all' }` each
+ * (re)connect opens with. No frame is replayed to a late subscriber, so the caller also
+ * GETs what it shows on mount.
  *
  * @param {string[]} kinds — `CHANGE_KIND`s, e.g. `[CHANGE_KIND.SETTINGS]`
  * @param {(change: { kind: string, id?: string }) => void} onChange

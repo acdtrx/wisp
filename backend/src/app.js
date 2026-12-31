@@ -49,18 +49,13 @@ const isDev = process.env.NODE_ENV === 'development';
 const distPath = resolve(projectRoot, 'frontend/dist');
 const indexHtmlPath = resolve(distPath, 'index.html');
 
-// In prod the backend also serves the SPA, with baseline security headers on
-// every response (buildApp). `style-src 'unsafe-inline'` is required because xterm.js and
-// noVNC inject inline style attributes; tightening it would need CSP nonces.
-// `img-src data:` covers favicons / lucide-react inline data URIs. HSTS is
-// intentionally not set — Wisp is often deployed on plain HTTP behind a LAN;
-// the operator's reverse proxy enforces HSTS where TLS terminates.
-// The one inline script Wisp ships is the no-flash theme resolve in
-// frontend/index.html — it has to run before first paint, so it cannot move
-// into the bundle, and 'self' alone would block it. Its hash is pinned here
-// rather than opening 'unsafe-inline'. Vite copies the script through
-// verbatim, so source and dist hash alike; if that script is edited, refresh
-// this constant (a stale hash blocks it, and dark devices flash light on load):
+// The security headers of every response in prod (buildApp). `style-src
+// 'unsafe-inline'`: xterm.js and noVNC inject inline style attributes. `img-src
+// data:`: favicons and icons. No HSTS: Wisp often runs on plain HTTP on a LAN,
+// and the proxy that terminates TLS sets it.
+// The hash is the theme script's in frontend/index.html, inline because it has
+// to run before first paint. Refresh it when that script changes: a stale hash
+// blocks the script, and dark devices flash light on load.
 //   node -e "const m=require('fs').readFileSync('frontend/index.html','utf8').match(/<script>([\s\S]*?)<\/script>/);console.log('sha256-'+require('crypto').createHash('sha256').update(m[1]).digest('base64'))"
 const THEME_INIT_SCRIPT_HASH = "'sha256-j2zDGxDR0XLnp4WwmvJ+mV1TOkaJklFtKEh668AC76A='";
 
@@ -76,15 +71,11 @@ const CSP =
   "form-action 'self'";
 
 /**
- * The path the 404 / SPA-shell handler and the cache policy key on — neither is
- * an auth decision (routes declare their own access level, see lib/auth.js).
- * The router decodes percent-encoded characters before matching, so the raw URL
- * can disagree with the route that actually runs (`/%61pi/vms` dispatches to
- * `/api/vms`). When a route matched, its registered pattern is authoritative;
- * an unmatched request gets its decoded path without the query string, so
- * `/%61pi/nope` is treated as the `/api` miss it reads as (JSON 404) rather
- * than as a client-side route. A malformed escape never reaches here — the
- * router answers 400 first — but falls back to the raw path regardless.
+ * The path the 404 / SPA-shell handler and the cache policy key on; neither is
+ * an auth decision (lib/auth.js). The router decodes before it matches, so the
+ * raw URL can disagree with the route that runs (`/%61pi/vms`): a matched
+ * request is its route's pattern, and any other its decoded path without the
+ * query, so `/%61pi/nope` is the `/api` miss it reads as, not a client-side route.
  */
 function routePath(request) {
   const matched = request.routeOptions?.url;
@@ -98,18 +89,12 @@ function routePath(request) {
 }
 
 /**
- * Cache policy for the SPA shell and its assets. Set here rather than through
- * `@fastify/static`'s `setHeaders` for two reasons: that hook writes to
- * `reply.raw` and is immediately overwritten by the plugin's own `reply.headers()`
- * call, and it never runs for the deep-link shell served by setNotFoundHandler.
- *
- * The service worker controls every navigation, so a stale `sw.js` or `index.html`
- * pinned in the HTTP cache would outlive a self-update. Both revalidate. Assets
- * under /assets/ are content-hashed by Vite — a changed file gets a changed name,
- * so a cached copy can never be wrong and pins for a year. That holds only for a
- * file actually served: a miss under /assets/ (a chunk a pre-update page still
- * asks for) is a 404 that must not be cached, or the URL would stay broken for
- * a year if the file ever appeared.
+ * Cache policy for the SPA shell and its assets (docs/specs/UPDATES.md, Service
+ * worker interaction). Not `@fastify/static`'s `setHeaders`: the plugin's own
+ * `reply.headers()` call overwrites what that hook writes, and it never runs for
+ * the deep-link shell setNotFoundHandler serves. A miss under /assets/ (a chunk a
+ * page from before an update still asks for) must not be cached, or the URL would
+ * stay broken for a year if the file ever appeared.
  */
 function applyShellCachePolicy(request, reply) {
   const path = routePath(request);

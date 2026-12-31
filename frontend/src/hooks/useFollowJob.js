@@ -12,10 +12,9 @@ export function useRunningJob(match) {
 }
 
 /**
- * Follow a job already running as the view's own command (`command`, a `useCommand`):
- * the one way a view takes up a job it did not start, to its end — its busy state, its
- * progress (`onAck` gets the id), its result (`onDone`) or its error, as if the view had
- * started it. Each job is taken up once.
+ * Follow a job already running as the view's own command (`command`, a `useCommand`), to
+ * its end, as if the view had started it: `onAck` gets its id, `onDone` its result. Each
+ * job is taken up once.
  *
  * @param {ReturnType<import('./useCommand.js').useCommand>} command
  * @param {string | null} jobId

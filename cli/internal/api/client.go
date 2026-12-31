@@ -20,9 +20,9 @@ import (
 // VersionHeader carries the CLI's version on every request.
 const VersionHeader = "Wisp-Cli-Version"
 
-// The bounds (CODING-RULES §6): a short request has a fixed total, since a Wisp
-// answers every one within 45 s; a stream, a download or an upload has a bound
-// on the time without data, since it shows progress. A stream's Wisp writes a
+// The bounds: a short request has a fixed total, since a Wisp answers every
+// one within 45 s; a stream, a download or an upload has a bound on the
+// time without data, since it shows progress. A stream's Wisp writes a
 // keepalive every 25 s; a Wisp drops an upload whose body sends nothing for
 // 60 s.
 const (

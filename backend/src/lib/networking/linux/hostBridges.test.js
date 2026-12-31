@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { bridgesDefaultFirst, defaultRouteInterfaceFromText, ipv4CidrFromFibTrieText } from './hostBridges.js';
 
-/** A busybox container's fib_trie on the test host's br0 (2026-11-22), read as the service user. */
+/** A busybox container's fib_trie on a host's br0, read as the service user. */
 const TINI = `Main:
   +-- 0.0.0.0/0 3 0 5
      +-- 0.0.0.0/4 2 0 2

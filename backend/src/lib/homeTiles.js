@@ -1,24 +1,11 @@
 /**
- * Home page tile derivation — turns the live deployment plus the persisted
- * overlay into the `{ tiles, groups }` envelope the Home tab renders and the
- * `home` topic on /api/events pushes.
+ * The Home page's tiles (docs/specs/UI-HOST.md, Which tiles there are): turns
+ * the live deployment and the stored overlay into the `{ tiles, groups }` the
+ * Home tab renders and the `home` topic sends.
  *
- * Zero-config is the point: a Wisp with no `homepage` key still renders every
- * URL it can prove exists. Three sources in descending priority, deduped by
- * URL (CODING-RULES §4 — read each link from where its contract puts it, never
- * by scanning for URL-shaped strings):
- *
- *   1. App modules' `getPublishedLinks(appConfig)` — every container carrying
- *      `metadata.app`, never a hardcoded container name, so zero, one, or many
- *      Caddy instances all work. An app that uses the host's certificate is
- *      given it: its links are under the certificate's domain.
- *   2. Declared `_http._tcp` / `_https._tcp` mDNS services on containers with
- *      Local DNS on.
- *   3. Manual links the user added.
- *
- * Each link then joins back to a workload by target/mDNS hostname, which is
- * what gives the tile its live state. A link with no matching workload (a Caddy
- * host fronting another machine) renders as a stateless external tile.
+ * Each link is read from where its contract puts it, never found by scanning
+ * for URL-shaped strings. App links are asked of every container that carries
+ * `metadata.app`, never of one by name, so any number of Caddy containers work.
  */
 import { appPublishedLinks } from './containerApps/index.js';
 import { gatherDeployment } from './deploymentOverview.js';

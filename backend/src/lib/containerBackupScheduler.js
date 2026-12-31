@@ -1,30 +1,13 @@
 /**
- * Daily scheduler for container backups (app-glue).
+ * The daily container backups (docs/specs/BACKUPS.md, Scheduled backups), app
+ * glue. A minute tick fires when the configured time was crossed since the
+ * last one; `lastTickAt` is in memory only, so a time that passes while Wisp
+ * is down waits for the next day.
  *
- * Every minute, checks whether the configured wall-clock time
- * (`settings.backupSchedule.time`, host-local) was crossed since the last
- * tick; when it fires, backs up every container with `autoBackup: true` in
- * its container.json — sequentially, so at most one container is paused at
- * a time — then prunes scheduled-origin backups per the GFS-lite retention
- * policy (see lib/backupRetention.js).
- *
- * No missed-window catch-up: the boundary must be crossed while the backend
- * is running (the server is assumed 24/7); a boot after the scheduled time
- * waits for the next day. State (`lastTickAt`) is in-memory only — nothing
- * new is persisted, so the self-updater needs no changes.
- *
- * Each container's backup is the container backup operation
- * (lib/containerOperations.js, through the one backup orchestration) with the
- * `scheduled` origin — a job like a manual backup's, listed and followed like
- * any other. The job holds the container's operation lock; a container busy
- * with another operation (a manual backup, a start, a restore, …) or gone
- * meanwhile is skipped for this run, and a backup that cannot start for any
- * other reason (an unreachable destination) ends the run before the next
- * container is touched.
- *
- * The run itself is `runScheduledBackups({ trigger })`, invocable on its own
- * (ARCHITECTURE.md, Backend: events); the minute tick is one trigger. Every run logs its
- * trigger, and at most one runs at a time whatever triggered it.
+ * Containers are backed up one at a time, so at most one is paused, each
+ * through the container backup operation (lib/containerOperations.js) with the
+ * `scheduled` origin. The tick is one trigger of `runScheduledBackups`
+ * (docs/ARCHITECTURE.md, Events); at most one run is on, whatever started it.
  */
 import { getSettings, listConfiguredBackupRoots } from './settings.js';
 import { computeScheduledBackupPruneList } from './backupRetention.js';

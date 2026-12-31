@@ -1,12 +1,9 @@
 /**
  * One-off tasks: a task made from an image with a spec of its caller's, run
- * once to its end, then removed — what a runner's run is (lib/runners).
- *
- * Its containerd container, its snapshot, its network namespace and its CNI
- * attachment all carry the task's `id`. Nothing of it is in the containers
- * directory, so the container list, the restart policy and the network probe
- * never see it. The OCI spec is a container's (buildOCISpec): what the process
- * runs with, its limits included, is set in that one place.
+ * once to its end, then removed — what a runner's run is (lib/runners). All it
+ * has in containerd and on the network carries the task's `id`, and nothing of it
+ * is in the containers directory, so the container list, the restart policy and
+ * the network probe never see it.
  */
 import { readdir } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';

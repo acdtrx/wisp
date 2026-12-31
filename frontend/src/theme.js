@@ -6,7 +6,7 @@
 //
 // The preference is per-device (localStorage, not wisp-config.json): `system` is
 // only meaningful per device, and the phone wants dark at night while the
-// desktop stays light. See docs/FRONTEND-RULES.md § Wisp's design.
+// desktop stays light. See docs/FRONTEND-RULES.md, Look.
 
 /** Mirrored by the no-flash script in index.html — change both together. */
 const THEME_STORAGE_KEY = 'wisp_theme';
@@ -14,8 +14,8 @@ const THEME_STORAGE_KEY = 'wisp_theme';
 const PREFERENCES = ['light', 'dark', 'system'];
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-/* Status-bar colour per effective theme. Light keeps the brand teal it has
-   always used; dark takes `--color-surface-card`, the top bar the status strip
+/* Status-bar colour per effective theme. Light is the brand teal;
+   dark takes `--color-surface-card`, the top bar the status strip
    sits above — a luminous teal band over a dark app is the flash we are
    avoiding. Mirrored in index.html's no-flash script. */
 const THEME_COLOR = { light: '#0fa396', dark: '#142523' };

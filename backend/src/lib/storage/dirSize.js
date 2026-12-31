@@ -11,7 +11,7 @@ import { lstat, readdir } from 'node:fs/promises';
 /**
  * @param {string} absPath - absolute path to a file or directory
  * @param {{ deadline?: number }} [opts] - `deadline` (epoch ms): the walk stops
- *   there and reports `partial` (CODING-RULES §6; a huge tree is sized in part)
+ *   there and reports `partial` (a huge tree is sized in part)
  * @returns {Promise<{ sizeBytes: number, partial: boolean }>}
  */
 export async function measurePathSize(absPath, { deadline } = {}) {

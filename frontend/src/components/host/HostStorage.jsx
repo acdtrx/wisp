@@ -596,7 +596,7 @@ const STATUS_DOT_TONES = {
   red: 'bg-status-stopped',
 };
 
-/** Mount-state dot shown before the row label (replaces the old Status column). */
+/** Mount-state dot shown before the row label. */
 function StatusDot({ tone, label }) {
   const cls = STATUS_DOT_TONES[tone] || STATUS_DOT_TONES.gray;
   return (

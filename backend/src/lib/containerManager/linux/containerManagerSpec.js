@@ -106,18 +106,14 @@ export function buildOCISpec(config, imageConfig = {}, containerFilesDir = '', o
         source: hostPath,
         options: mountOpts,
       };
-      // Idmap is only applied to Local mounts when runAsRoot is on. Storage mounts often live on
-      // filesystems (CIFS/SMB, NFS) that don't support idmapped mounts, so we never attach there.
-      // The size:1 idmap is attached unconditionally — even when the chosen container UID equals
-      // deployUid — so the mount contract is consistent: exactly the configured in-container
-      // UID/GID writes cleanly to the host as deployUid/deployGid; writes by any other in-container
-      // UID hit the unmapped path (kernel-dependent: stored as overflowuid on disk, or EOVERFLOW).
+      // Local mounts only: Storage mounts often live on filesystems (CIFS/SMB, NFS) that
+      // don't support idmapped mounts. Attached even when the container UID equals deployUid,
+      // so the contract is the same for every mount: exactly the configured in-container
+      // UID/GID writes to the host as the deploy user; any other hits the unmapped path
+      // (kernel-dependent: stored as overflowuid on disk, or EOVERFLOW).
       //
-      // OCI mount idmap field convention is the OPPOSITE of `linux.uidMappings` (full userns):
-      //   - containerID = UID on the source file system (i.e. on-disk)
-      //   - hostID      = UID at the destination mount point (i.e. what the container sees)
-      // We want: container process running as `cUid` writes files stored on disk as `deployUid`,
-      // so the mapping is { containerID: deployUid, hostID: cUid, size: 1 }.
+      // The OCI mount idmap fields are the OPPOSITE of `linux.uidMappings`: containerID is
+      // the UID on disk, hostID the one the container sees.
       if (config.runAsRoot && source === 'local') {
         const cUid = Number.isInteger(m.containerOwnerUid) ? m.containerOwnerUid : 0;
         const cGid = Number.isInteger(m.containerOwnerGid) ? m.containerOwnerGid : 0;
@@ -209,7 +205,7 @@ export function buildOCISpec(config, imageConfig = {}, containerFilesDir = '', o
     maskedPaths: MASKED_PATHS,
     readonlyPaths: READONLY_PATHS,
     // The one place the seccomp filter enters the spec. Every container gets
-    // Docker's default profile; there is no per-container opt-out (backlog).
+    // Docker's default profile; there is no per-container opt-out.
     seccomp: defaultSeccompProfile(DEFAULT_CAPS),
   };
   if (linuxDevices.length) linuxBlock.devices = linuxDevices;

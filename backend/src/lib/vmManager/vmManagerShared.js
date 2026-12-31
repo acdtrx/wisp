@@ -21,7 +21,7 @@ export function isWispError(err) {
 
 /**
  * The error that says `message` about the failures `inners` — the manager's
- * twin of lib/appErrors.js's wrapAppError (docs/specs/ERROR-HANDLING.md → The
+ * twin of lib/appErrors.js's wrapAppError (docs/specs/ERROR-HANDLING.md, The
  * error body): a Wisp error's message joins the outer message whole and its
  * raw cause is the raw cause; any other error's text is all cause.
  */

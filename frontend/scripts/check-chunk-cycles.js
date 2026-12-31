@@ -3,7 +3,7 @@
  *
  * In an ES module cycle one chunk runs before the chunk it imports from has run,
  * so a top-level call into it hits an undefined binding and the page boots blank.
- * The static import graph is read from Vite's build manifest (CODING-RULES §4);
+ * The static import graph is read from Vite's build manifest;
  * dynamic imports are not edges here, since they run after both chunks loaded.
  * Runs before generate-sw-precache.js, which deletes the manifest.
  */

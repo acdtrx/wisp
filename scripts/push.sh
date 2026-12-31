@@ -39,7 +39,7 @@ if [[ ! "$REMOTE_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
   exit 1
 fi
 
-# CODING-RULES §6: a dead host fails the connect in 10 s, and a link that stops
+# A dead host fails the connect in 10 s, and a link that stops
 # answering for a minute (4 missed keepalives, 15 s apart) drops — the install
 # itself may run long, but sshd answers keepalives throughout.
 SSH_OPTS=(-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)

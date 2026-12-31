@@ -6,12 +6,13 @@ import { rowId } from '../../hooks/editorValues.js';
  * they make. Every field is optional.
  */
 
-/** The longest label a start takes (API-RUNNERS.md, POST …/runs). */
+/** The longest label a start takes (backend/src/routes/runners.js, LABEL_MAX_CHARS). */
 export const LABEL_MAX = 200;
 
 export const defaultRunDraft = () => ({ label: '', input: {}, env: [] });
 
-/** The most archives and files one start takes (RUNNERS.md, A run). */
+/** The most archives and files one start takes (backend/src/lib/runners/runInput.js,
+ *  INPUT_MAX_PARTS). */
 const PARTS_MAX = 100;
 
 /** What the draft has picked for a folder: its archive, a `File` or null, and its files. */

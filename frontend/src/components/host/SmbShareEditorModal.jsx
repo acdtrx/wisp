@@ -56,7 +56,7 @@ function shareProblems(form) {
 
 /**
  * Modal form editor for one SMB share — create when `shareId` is null, edit the
- * share with that id otherwise (see docs/FRONTEND-RULES.md § Modal form editor). Its
+ * share with that id otherwise (see docs/FRONTEND-RULES.md, Modal form editor). Its
  * record is the settings (the mounts list). Owns validation and the add/patch/check
  * API calls; calls `onSaved` after a successful save so the parent can drop its
  * connection-test results.

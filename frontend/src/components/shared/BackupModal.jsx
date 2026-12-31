@@ -15,15 +15,11 @@ import Button from './Button.jsx';
 const AUTO_CLOSE_DELAY_MS = 1200;
 
 /**
- * Workload-agnostic backup modal. Shared by VM Overview, Container Overview and the
- * Backups panel — `name` is the VM/container name, `subjectLabel` controls the
- * "<subject> must be stopped" copy ("VM" or "Container", default "VM").
- *
- * The backup is the modal's command (`start(destinationIds)` sends it): busy until
- * its job ends, its error held until dismissed or the backup is started again. Opened
- * while a backup of this workload runs (`runningJobId`), the modal follows that job.
- * `settingsRecord` is the settings record the destinations come from: until it has
- * data the modal shows its loading line, or its error with a Retry.
+ * The backup dialog of a VM or a container: `name` is the workload's, `subjectLabel` its
+ * kind in the text ("VM" or "Container"). The backup is the modal's command
+ * (`start(destinationIds)` sends it); opened while a backup of this workload runs
+ * (`runningJobId`), the modal follows that job. `settingsRecord` is the settings record
+ * the destinations come from.
  */
 export default function BackupModal({
   name,

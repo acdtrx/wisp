@@ -2,10 +2,9 @@
  * Host GPU enumeration for container passthrough.
  *
  * Reads `/dev/dri/renderD*` chardev nodes and pairs each with vendor/PCI/model
- * info from `/sys/class/drm/<name>/device/`. v1 returns Intel + AMD only —
- * NVIDIA needs CDI / nvidia-container-toolkit, which isn't wired up yet, so we
- * filter those out at the source rather than letting the user pick something
- * that would fail at start.
+ * info from `/sys/class/drm/<name>/device/`. Only Intel and AMD are returned:
+ * NVIDIA needs CDI / nvidia-container-toolkit, which Wisp does not set up, and
+ * a container given one would fail at start.
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
@@ -64,16 +63,7 @@ async function listRenderNodes() {
     .sort();
 }
 
-/**
- * @param {string} devicePath e.g. `/dev/dri/renderD128`
- * @returns {Promise<null | {
- *   device: string,
- *   vendor: string,
- *   vendorName: string,
- *   pciSlot: string | null,
- *   model: string | null,
- * }>}
- */
+/** The GPU behind a render node (`/dev/dri/renderD128`), or null when it is gone or names no vendor. */
 async function describeRenderNode(devicePath) {
   const name = basename(devicePath);
   const sysBase = `/sys/class/drm/${name}/device`;
@@ -103,16 +93,8 @@ async function describeRenderNode(devicePath) {
 }
 
 /**
- * List GPUs available for container passthrough. Intel + AMD only in v1.
- * Hosts with no `/dev/dri` (no GPU, headless servers) return [].
- *
- * @returns {Promise<Array<{
- *   device: string,
- *   vendor: string,
- *   vendorName: string,
- *   pciSlot: string | null,
- *   model: string | null,
- * }>>}
+ * The GPUs a container can be given: `[{ device, vendor, vendorName, pciSlot,
+ * model }]`, the last two null when unknown. Empty on a host with no `/dev/dri`.
  */
 export async function listHostGpus() {
   const nodes = await listRenderNodes();

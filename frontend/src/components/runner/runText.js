@@ -1,6 +1,6 @@
 /**
- * How a run's state reads on the runner pages (docs/specs/UI-RUNNER.md, A run's state
- * in the table), pure.
+ * How a run's state reads on the runner pages (docs/specs/UI-RUNNER.md, The
+ * runner's page), pure.
  */
 
 const OUTCOME_TEXT = {
@@ -38,7 +38,6 @@ export const RUN_TONE_CLASS = {
   ended: 'text-text-secondary',
 };
 
-/** The header's count of a runner's runs that are on: "2 runs on", "No run on". */
 /** The run that ended last, by its end (the list is by start: a long run can end after a later one), or null. */
 export function lastEndedRun(runs) {
   let last = null;
@@ -49,6 +48,7 @@ export function lastEndedRun(runs) {
   return last;
 }
 
+/** The header's count of a runner's runs that are on: "2 runs on", "No run on". */
 export function runsOnText(count) {
   if (!count) return 'No run on';
   return count === 1 ? '1 run on' : `${count} runs on`;

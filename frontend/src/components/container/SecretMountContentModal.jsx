@@ -10,8 +10,8 @@ import FormModal from '../shared/FormModal.jsx';
 import Button from '../shared/Button.jsx';
 
 /**
- * Write-only editor for a secret file mount (see docs/FRONTEND-RULES.md — the
- * secret env var model): the stored content is never fetched, only replaced
+ * Write-only editor for a secret file mount (docs/specs/CONTAINERS-CONFIG.md,
+ * Secrets): the stored content is never fetched, only replaced
  * with pasted text or cleared (emptied). `mount` carries the masked metadata
  * from the container detail (`isSet`, `sizeBytes`). Writes go through the same
  * PUT content route as the plain-text editor, and end at its answer.

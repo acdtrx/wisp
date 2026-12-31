@@ -60,7 +60,7 @@ export default async function consoleRoutes(fastify) {
         clearTimeout(connectTimer);
         log.info({ port }, 'VNC TCP connected to QEMU');
       });
-      // QEMU is local: a connect still pending after 10 s means it hung (CODING-RULES §6).
+      // QEMU is local: a connect still pending after 10 s means it hung.
       // Once connected the leg lives as long as the WebSocket, whose pings bound it.
       const connectTimer = setTimeout(() => {
         log.warn({ port }, 'VNC TCP connect to QEMU timed out');

@@ -2,9 +2,8 @@ import { formatCommandLine, parseCommandLine } from '../../utils/commandLine.js'
 
 /**
  * The container page's group editors, pure: each group's values from the container's
- * config, what its Save sends for them, and what keeps them from being saved. A form
- * sends only the fields that changed (`changedFields`): an unchanged limit sent to a
- * running container would still mark it "Restart to apply".
+ * config, what its Save sends for them, and what keeps them from being saved. A form sends
+ * only the fields that changed (`changedFields`).
  */
 
 export const RESTART_POLICIES = [

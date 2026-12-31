@@ -57,7 +57,7 @@ const driveSent = (form) => ({
 const pathProblems = (form) => (form.mountPath.trim().startsWith('/') ? {} : { mountPath: 'Must be absolute (start with /).' });
 
 /**
- * Modal form editor for one removable drive (see docs/FRONTEND-RULES.md § Modal
+ * Modal form editor for one removable drive (see docs/FRONTEND-RULES.md, Modal
  * form editor). Two entry points: edit an adopted drive (`driveId` set) or adopt a
  * detected one (`adoptDisk` set — form prefilled from the device). Its record is the
  * settings (the mounts list). UUID and filesystem are identity, shown read-only.

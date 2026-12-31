@@ -233,7 +233,7 @@ const runnerDetailSchema = {
   additionalProperties: false,
 };
 
-/** A run's record (RUNNERS.md, The record of a run), with its runner and its log's size. */
+/** A run's record (RUNNERS.md, A run), with its runner and its log's size. */
 const runRecordSchema = {
   type: 'object',
   properties: {

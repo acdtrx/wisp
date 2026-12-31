@@ -94,13 +94,11 @@ async function rollbackFailedStart(name, networkConfig) {
 
 /**
  * Start an existing (stopped) container by creating a new task.
- * Called from startContainer when no task exists.
  *
  * The task runs the config read here (`config`); container.json writes during
  * the start merge only start-owned fields into the latest file. Mount sources
  * are prepared before the network wait and re-resolved immediately before
- * task create, and the spec binds the resolved paths. SRV/TXT services are
- * registered only once the task has started.
+ * task create, and the spec binds the resolved paths.
  */
 export async function startExistingContainer(name) {
   const filesDir = getContainerFilesDir(name);
@@ -117,8 +115,8 @@ export async function startExistingContainer(name) {
   // `ctr -n wisp image rm <ref>`), auto-pull it once and retry — the
   // container's image reference is canonical, so re-pulling restores
   // exactly what was there before. Anything else is treated as a transient
-  // read failure and we continue with an empty imageConfig (existing
-  // behavior — prepareSnapshot below will still throw if rootfs is missing).
+  // read failure and we continue with an empty imageConfig
+  // (prepareSnapshot below still throws if rootfs is missing).
   // The lookups below use the name the pull stored the image under — the
   // normalized ref, which a stored short ref (`nginx:1.27`) is not.
   let imageRef = config.image;

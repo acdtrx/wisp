@@ -1,14 +1,9 @@
 /**
- * Owner-only modes for containerManager state that holds secrets: each
- * container directory (0700) and its `container.json` (0600), and every
- * container backup (timestamp directory 0700, its files 0600). New state gets
- * these modes when written (containerManagerCreate / ConfigIo / Backup); these
- * functions tighten existing state left at the umask default, for the state
- * migration that brings it up to date.
- *
- * Pure filesystem work — no containerd — so the macOS dev stub exports them
- * too. Each returns one record per entry it changed; see `restrictToOwner` for
- * the record shape.
+ * Bring stored state that holds secrets to the owner-only modes new state is
+ * written with: container directories, their `container.json`, and container
+ * backups. For the state migrations. Filesystem work only, so the macOS dev stub
+ * exports these too. Each returns one record per entry it changed
+ * (`restrictToOwner`).
  */
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';

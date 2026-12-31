@@ -34,7 +34,7 @@ import {
   backupBodySchema, cloudInitSchema, jobAckSchema, noContentSchema, vmParamsSchema,
 } from './schemas.js';
 
-/** The values Wisp writes into `<video><model type>` and `<graphics type>` (API-VMS.md). */
+/** The values Wisp writes into `<video><model type>` and `<graphics type>`. */
 const VIDEO_DRIVERS = ['virtio', 'qxl', 'vga'];
 const GRAPHICS_TYPES = ['vnc', 'spice'];
 
@@ -314,7 +314,7 @@ export default async function vmsRoutes(fastify) {
   // force-stop are jobs — starting a large VM, waiting for the guest to shut
   // down or for QEMU to exit can outlast a short request: the POST answers 202
   // with the job's ack. Reboot, suspend and resume answer at once. An agent token starts, stops and
-  // restarts a VM; pause and resume stay admin (AUTH.md, The agent scope).
+  // restarts a VM; pause and resume stay admin (AUTH.md, The `agent` scope).
   const lifecycleJobs = [
     { path: 'start', start: startVmStartJob },
     { path: 'stop', start: startVmStopJob },

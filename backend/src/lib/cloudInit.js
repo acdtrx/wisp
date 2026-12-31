@@ -1,16 +1,8 @@
 /**
- * Cloud-init: Wisp app glue.
- *
- * Owns:
- *   - building the cloud-init ISO (cloud-localds / genisoimage) with hashed password
- *     and netplan match,
- *   - persisting cloud-init.json next to the VM,
- *   - orchestrating attach/detach against vmManager via the generic ISO primitives
- *     (`attachISO(name, slot, path, { createIfMissing: true })` /
- *      `ejectISO(name, slot, { removeSlot: true })`).
- *
- * vmManager itself never imports this file — the route layer (and previously
- * `vmManagerCloudInit.js` until step 6 moved it here) drives the orchestration.
+ * First boot setup (docs/specs/CLOUD-INIT.md), app glue: builds the seed ISO,
+ * keeps cloud-init.json beside the VM's disks, and attaches and detaches the
+ * ISO through vmManager's `attachISO` and `ejectISO`. vmManager never imports
+ * this file.
  */
 import { execFile as execFileCb, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -36,7 +28,7 @@ import { log } from './log.js';
 
 const execFile = promisify(execFileCb);
 
-/** A seed ISO is a few KB: building one past 20 s means the tool hung (CODING-RULES §6). */
+/** A seed ISO is a few KB: building one past 20 s means the tool hung. */
 const ISO_BUILD_TIMEOUT_MS = 20_000;
 
 /**
@@ -72,7 +64,7 @@ function announceCloudInitChange(vmName) {
 
 async function hashPassword(password) {
   return new Promise((resolve, reject) => {
-    // CODING-RULES §6: a local hash takes milliseconds; 10 s means it hung.
+    // A local hash takes milliseconds; 10 s means it hung.
     const proc = spawn('openssl', ['passwd', '-6', '-stdin'], { stdio: ['pipe', 'pipe', 'pipe'], timeout: 10_000 });
     let stdout = '';
     let stderr = '';
@@ -192,16 +184,10 @@ export async function generateCloudInitISO(vmName, config, opts = {}) {
     const userData =
       '#cloud-config\n' + yamlDump(userDataObj, { lineWidth: -1, noRefs: true });
 
-    // Content-derived instance-id. cloud-init keys nearly every module
-    // (users, set_passwords, runcmd, packages, write_files, ...) off
-    // instance-id with frequency=once-per-instance: same id on next boot
-    // means those modules are skipped entirely. A constant id therefore
-    // makes every config edit a silent no-op on already-booted VMs. By
-    // hashing the user-data, an unchanged config keeps the same id (no
-    // surprise re-runs) while any edit — password, SSH key, hostname,
-    // packages — produces a fresh id and cloud-init re-applies on next
-    // boot. Hostname goes into the hash via userData (set as
-    // userDataObj.hostname above).
+    // cloud-init runs its users, packages and commands once per instance-id,
+    // so a constant id would make every edit a silent no-op on a VM that has
+    // booted. Hashed from the user-data (the hostname is in it): an unchanged
+    // config keeps its id and runs nothing again, and any edit gets a new one.
     const userDataHash = createHash('sha256').update(userData).digest('hex').slice(0, 12);
     const instanceId = `${vmName}-${userDataHash}`;
     const metaData = yamlDump(
@@ -328,14 +314,12 @@ export async function generateCloudInit(vmName, config) {
 }
 
 /**
- * Rebuild the seed ISO of a VM being restored from a backup, from the
- * cloud-init.json the restore placed in `vmDir` (backups don't hold the ISO —
- * it is derived from the JSON). Passed to vmManager's restore as its
- * populateVMDir hook, so it runs before the domain is defined and a failure
- * rolls the restore back. `xml` is the domain about to be defined: its first
- * NIC's MAC feeds the netplan match, as on a cloud-init edit. The stored
- * password hash is reused, never re-hashed; the JSON itself is not rewritten.
- * No JSON (the VM never had cloud-init) or `enabled: false` builds nothing.
+ * Rebuild the seed ISO of a VM being restored, from the cloud-init.json the
+ * restore placed in `vmDir` (docs/specs/BACKUPS.md, Cloud-init seed ISO).
+ * vmManager's restore calls it as its populateVMDir hook, before the domain is
+ * defined, so a failure rolls the restore back. `xml` is that domain: its
+ * first NIC's MAC feeds the netplan match. With no JSON, or `enabled: false`,
+ * it builds nothing.
  */
 export async function rebuildCloudInitISO(vmName, vmDir, xml) {
   let config;

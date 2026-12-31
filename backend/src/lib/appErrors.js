@@ -140,13 +140,11 @@ export function schemaValidationError(part, failure) {
 }
 
 /**
- * The code, the message and the cause any thrown value answers with. An app
- * error (the mark) keeps its code, which the table maps to its status; its
- * message is Wisp's own text, its `raw` the cause. A marked error whose code
- * the table lacks (a bug `npm run check` catches) answers INTERNAL_ERROR, its
- * message still Wisp's. A framework refusal gets its code, its message
- * Fastify's (built from Wisp's schemas and limits). Anything else is
- * INTERNAL_ERROR, and its text, which Wisp did not write, is all cause.
+ * The code, the message and the cause any thrown value answers with. Only an
+ * app error's message (the mark) and a framework refusal's, built from Wisp's
+ * schemas and limits, are shown as they are; any other text is all cause. A
+ * marked error whose code the table lacks, a bug `npm run check` catches,
+ * answers INTERNAL_ERROR with its message kept.
  * @returns {{ code: string, message: string, cause?: string }}
  */
 function classify(err) {
@@ -167,14 +165,11 @@ function classify(err) {
 
 /*
  * An absolute path starts a token: at the start, after whitespace, a quote, a
- * bracket, or one of `= , : ; < |` — so `file:/var/x`, `path</var/x>` and
- * `see|/etc/x` are caught. Two slashes start a URL's host or an SMB share, not
- * a path, and a slash inside a word is not one: URLs, image refs
- * (`docker.io/library/nginx`) and `body/field` pass untouched. Punctuation
- * that ends the sentence (`/x/y: busy`) is not part of the path. Wisp's own URL
- * space (`/api/…`, `/ws/…`, `/mcp`) is not host layout and stays readable. An
- * unquoted path with a space keeps what follows the space: nothing marks where
- * such a path ends.
+ * bracket or one of `= , : ; < |` (`file:/var/x`, `see|/etc/x`). `//` (a URL's
+ * host, an SMB share) and a slash inside a word (an image ref, `body/field`)
+ * start none, punctuation that ends the sentence is not part of the path, and
+ * Wisp's own URLs (`/api/…`, `/ws/…`, `/mcp`) stay readable. What follows a
+ * space in an unquoted path is kept: nothing marks where such a path ends.
  */
 const ABS_PATH_RE = /(^|[\s'"`(\[{=,:;<|])\/(?!\/)[^\s'"`)\]}>,|]*[^\s'"`)\]}>,|:;.!?]/g;
 const URL_SPACE_RE = /^\/(?:api|ws|mcp)(?:[/?#]|$)/;
