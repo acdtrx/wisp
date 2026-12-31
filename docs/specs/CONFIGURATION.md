@@ -1,147 +1,53 @@
 # Configuration
 
-Wisp uses **`config/`** at the project (install) root for persistent data: optional process overrides (`config/runtime.env`), application settings (`config/wisp-config.json`), and the login secret (`config/wisp-password`). `WISP_CONFIG_PATH`, which moves the settings file and with it the login secret, the migration ledger and the certificate's record, is for development and tests only: an installed Wisp refuses it ([Password Storage](#password-storage)). The backend loads `config/runtime.env` when present; **port and other settings have built-in defaults** if the file is missing. How the install fills it: [DEPLOYMENT.md → Install](DEPLOYMENT.md#install).
+What an operator can set, and what Wisp does with a file it cannot read. It is all in **`config/`** at the install root, which an update and a manual upgrade keep:
+
+- `runtime.env`: optional settings of the process.
+- `wisp-config.json`: the application's settings.
+- `wisp-password`: the login secret.
+- `certificate.json`: the host's certificate and its key ([CERTIFICATES.md](CERTIFICATES.md)).
+- `migrations.json`: the state migrations that have run ([UPDATES.md](UPDATES.md#state-migrations)).
+- `backup-status.json`: the last backup attempts ([BACKUPS.md](BACKUPS.md#backup-attempt-status)).
+
+The files that hold secrets are mode `0600`, and every write by Wisp keeps them so. Every write is atomic, so a reader sees the old file or the new one.
 
 ## Optional `config/runtime.env`
 
-If this file exists, the backend parses `KEY=value` lines (comments and blank lines ignored) **only for keys not already set** in the process environment. Systemd uses `EnvironmentFile=-<install>/config/runtime.env` (leading `-` means the file may be absent).
-
-**Read strictly** (settled 2026-11-12, CODING-RULES §4): startup fails, naming the line or key, on a line that isn't `KEY=value` (an `export` prefix included), a key set twice, a `WISP_*` key not in the table below, or a `WISP_*` value that fails its check. Keys outside `WISP_*` are left alone — systemd shares the file. An empty value means unset. The start applies the same checks before its state migrations run, skipping only the lines setting the retired `WISP_BACKEND_PORT` / `WISP_FRONTEND_PORT`, which migration `0007` removes; after the migrations it parses the file strictly again. The installer reads `WISP_PORT` the same way.
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `WISP_PORT` | `8080` | Port the Wisp server listens on (serves both API and SPA). Digits, 1–65535. |
-| `WISP_DEFAULT_BRIDGE` | (unset) | Override the bridge new VMs, containers and runners attach to; unset: the one holding the host's default route. Must name an existing host bridge, checked at startup (Linux). |
-| `GITHUB_TOKEN` | (unset) | Optional; some download flows in the backend. |
-| `WISP_CONFIG_PATH` | (unset) | **Development and tests only.** Override path for `wisp-config.json`; default `<project>/config/wisp-config.json`. Absolute. Its directory holds `wisp-password`, the migration ledger and `certificate.json` too; `runtime.env` and `backup-status.json` stay in `<project>/config/`. An installed Wisp refuses to start with it set (`CONFIG_PATH_NOT_ALLOWED`, [Password Storage](#password-storage)). No Wisp tool writes this key. |
-| `WISP_CONTAINERD_SOCK` | `/run/containerd/containerd.sock` | containerd's gRPC socket. Absolute. |
-| `WISP_ALLOWED_WS_ORIGINS` | (unset) | Comma-separated origins (`scheme://host[:port]`) allowed to open console WebSockets besides the same origin. |
-| `WISP_UPDATE_REPO` | `acdtrx/wisp` | GitHub `<owner>/<repo>` that self-update checks for releases. |
-| `WISP_ACME_DIRECTORY` | Let's Encrypt's production directory | For development and tests. The `https` URL of the ACME directory Wisp gets the host's certificate from ([CERTIFICATES.md](CERTIFICATES.md#the-certificate-authority)), e.g. Let's Encrypt's staging directory. |
-| `WISP_ROUTE_ACCESS_REPORT` | (unset) | `1` prints the route access table and exits (`npm run route-access`); `0` or unset boots normally. |
-| `NODE_ENV` | (unset) | `development` enables CORS for `localhost:5173`. |
-
-Shipped template: `config/runtime.env.example` (copy to `runtime.env` if you need overrides).
+- `KEY=value` lines, for the port, the default bridge and the like. The keys an operator sets are in `config/runtime.env.example`; every key and its check is in `lib/loadRuntimeEnv.js`. Without the file, or with an empty value, the default holds.
+- A variable already in the process's environment wins over the file. systemd reads the same file for the unit.
+- **It is read strictly.** A line that is not `KEY=value` (an `export` prefix included), a key set twice, a `WISP_*` key Wisp does not know or a value that fails its check stops the start, naming the line or the key. Other keys are left alone. A key an earlier release wrote is accepted until its state migration has removed it.
+- `WISP_DEFAULT_BRIDGE` has to name a bridge the host has when Wisp starts.
+- `GITHUB_TOKEN` is used for the Home Assistant OS download only.
+- **`WISP_CONFIG_PATH` is for development and tests.** It moves `wisp-config.json`, and with it the password, the certificate and the migration ledger. An installed Wisp, a tree with a `RELEASE` file, refuses to start with it (`CONFIG_PATH_NOT_ALLOWED`): an update's rollback covers the install's own `config/` only.
+- `NODE_ENV=development` is for the dev server ([DEPLOYMENT.md](DEPLOYMENT.md#development)).
 
 ## Application Config (`config/wisp-config.json`)
 
-JSON file managed by the Settings UI. Default path: `config/wisp-config.json` (or `WISP_CONFIG_PATH`). Created from `config/wisp-config.json.example` on first install.
-
-**Atomic writes.** `wisp-config.json`, every container's `container.json`, and the OCI image metadata sidecar are written atomically (a temp sibling, `fsync`, then `rename(2)`). Readers always see either the previous full file or the new full file — never a half-written one. Temp files left by a crash are swept at backend startup.
-
-**Settings concurrency.** Every settings write reads the on-disk file **inside** the write lock, so concurrent `PATCH /api/settings` calls cannot lose updates.
-
-### Schema
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `serverName` | `string \| null` | `null` | Display name in the top bar. Falls back to `My Server` when null. |
-| `vmsPath` | `string` | `/var/lib/wisp/vms` | VM storage root (absolute). Like the images, backups and containers paths, it cannot be saved as the install folder or a path inside it (422 `INVALID_SETTINGS`): an install replaces what that folder holds (settled 2026-11-22). |
-| `imagePath` | `string` | `/var/lib/wisp/images` | Image library path. |
-| `backupLocalPath` | `string` | `/var/lib/wisp/backups` | Local backup directory. |
-| `containersPath` | `string` | `/var/lib/wisp/containers` | Container storage root (absolute). |
-| `mounts` | `array` | `[]` | Configured mounts (see object shape below). Includes SMB shares and adopted removable drives. |
-| `backupMountId` | `string \| null` | `null` | Optional `id` of a `mounts` entry to expose as a backup destination in the UI. Must name a mount in `mounts`, else startup fails. |
-| `backupSchedule` | `object` | `{ enabled: false, time: "03:00", destinationIds: ["local"], retainDays: 7, retainWeeks: 4 }` | Daily scheduled container backups. `time` is `HH:MM` (24h, host-local); `destinationIds` is a non-empty subset of `'local'` + `backupMountId`; `retainDays` 1–365; `retainWeeks` 0–52. A missing field takes its default; an invalid one — a destination that is neither `'local'` nor `backupMountId` included — fails startup. Deleting the backup mount, or changing `backupMountId`, drops the old mount from `destinationIds` in the same write (`["local"]` when nothing else remains). See [BACKUPS.md → Scheduled backups](BACKUPS.md#scheduled-backups). |
-| `sections` | `array` | `[]` | User-defined sidebar sections (see object shape below). The synthetic `Main` section is implicit and never persisted. |
-| `assignments` | `object` | `{}` | Map of `"<type>:<workload-name>"` → `sectionId`. Missing entries (or entries pointing at a removed section) fall back to `Main`. `<type>` is `vm`, `container` or `runner`. |
-| `homepage` | `object` | `{ groups: [], overrides: {}, manualTiles: [] }` | Home page overlay (see object shape below). Managed exclusively via `GET/POST/PATCH/PUT/DELETE /api/homepage`, never via `PATCH /api/settings`, and not part of `GET /api/settings` — the client reads it through the derived `home` events topic. |
-| `discoveryEnabled` | `boolean` | `true` | Announce this instance as a `_wisp._tcp` mDNS service and browse for peers (see [DISCOVERY.md](DISCOVERY.md)). |
-| `advertisedUrl` | `string \| null` | `null` | This instance's browser-facing URL; must be `http`/`https`. Other Wisp instances open it from the mDNS announcement, and its origin pins the OIDC callback URL ([AUTH.md](AUTH.md) § OIDC). `null` → announce `http://<hostname>.local:<port>`; OIDC falls back to the request origin. |
-| `certificate` | `object \| null` | `null` | The host's certificate setting: `{ domain, cloudflareApiToken }` ([CERTIFICATES.md](CERTIFICATES.md#the-certificate-setting)). Managed exclusively via the `/api/settings/certificate` routes, never via `PATCH /api/settings`, and never returned by `GET /api/settings`. What Wisp obtained with it (the account, the certificate and its key) is in `certificate.json`, beside this file and `0600` too. |
-| `updateChannel` | `"stable" \| "beta"` | `"stable"` | Which releases self-update offers this host: `stable` takes GitHub's latest release, `beta` also takes pre-releases. Any other value fails startup. Edited from **Host → Software** (the Wisp Update card), not the Settings page. See [UPDATES.md → Update channels](UPDATES.md#update-channels). |
-| `oidc` | `object` | `{ enabled: false, issuer: "", clientId: "", clientSecret: "" }` | Optional OpenID Connect SSO (see [AUTH.md](AUTH.md) § OIDC). `enabled: true` requires `issuer` (valid `http`/`https`), `clientId`, and `clientSecret` — the API refuses to save it otherwise, and startup fails on a file that has it. **`clientSecret` is a secret** — masked in the API as `hasClientSecret` (boolean), never returned. Written only via the session-only `PATCH /api/settings/oidc`. |
-| `trustedProxies` | `string[]` | `[]` | Extra reverse-proxy sources whose `X-Forwarded-Proto` / `X-Forwarded-For` Wisp honors (in addition to the always-trusted loopback). See **Reverse proxy / HTTPS** below. Not editable from the UI. |
-| `apiTokens` | `array` | `[]` | Bearer API tokens for non-interactive clients: `{ id, label, scope: "read" \| "agent" \| "admin", tokenHash, createdAt }`. **SHA-256 hashes only — the plaintext is never stored.** Managed exclusively via `GET/POST/DELETE /api/auth/tokens` (Host → App Config → API tokens), never via `PATCH /api/settings`, and never returned by `GET /api/settings`. See [AUTH.md](AUTH.md) § API tokens. |
-| `sshKeys` | `array` | `[]` | SSH public keys for the VMs Wisp sets up: `{ id, name, key, default }`, at most 100 ([SETTINGS.md](SETTINGS.md), SSH keys). Read strictly: an unknown field, a duplicate id, a text that is not one public key, or the same key twice refuses the file |
-
-### Section object (`sections[]`)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | `string` | UUID. The constant `"main"` is reserved for the implicit Main bucket and never appears in the persisted array. |
-| `name` | `string` | Display name (1–64 chars; case-insensitive uniqueness within `sections`). |
-| `order` | `number` | Stable sort order. New sections take `max(order)+1`. |
-
-### Home page object (`homepage`)
-
-Only the human half of the Home page is persisted — every tile is re-derived from live workload data on each read (see [API-WORKSPACE.md § Home page](API-WORKSPACE.md#home-page) and [UI-HOST.md § Tab: Home](UI-HOST.md#tab-home)). A Wisp with no `homepage` key renders a complete launcher.
-
-```jsonc
-{
-  "groups": [
-    { "id": "c81f…", "name": "Every day", "tiles": ["https://jelly.example.com", "6f2c…"] }
-  ],
-  "overrides": {
-    "https://jelly.example.com": { "hidden": true, "name": "Jellyfin", "iconId": "film" }
-  },
-  "manualTiles": [
-    { "id": "6f2c…", "name": "Router", "url": "https://192.168.1.1", "iconId": "router" }
-  ]
-}
-```
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `groups[]` | `array` | User-defined groups, **in render order** (array order is authoritative — there is no `order` field). Each is `{ id: UUID, name: 1–64 chars, tiles: [tileId] }`; `tiles` is the in-group ordering. The id `ungrouped` is reserved for the implicit bucket and never persisted. |
-| `overrides` | `object` | `tileId` → `{ hidden?: true, name?: string, iconId?: string }`. Only the keys the user actually set are stored; an override that would be empty is dropped. |
-| `manualTiles[]` | `array` | User-added links: `{ id: UUID, name, url, iconId: string \| null }`. |
-
-Keys are `tileId`s — a derived tile's id is its canonical URL, a manual tile's is its UUID. Read strictly like the rest of the file: a malformed group, tile or override, or a tile id listed by more than one group, fails startup. A group may list a tile that no longer derives; it is simply not rendered.
-
-### Mount object (`mounts[]`)
-
-The mount object's home is [STORAGE.md → Data model](STORAGE.md#data-model).
+- The fields, defaults and limits are `lib/configSchema.js`'s. What each setting does: [SETTINGS.md](SETTINGS.md), and the spec of its area.
+- Settings that hold secrets or have a page of their own (the home page, the certificate, single sign-on, API tokens) change only through their own routes, never `PATCH /api/settings`. A read never returns a secret.
+- `homepage` holds only what the user changed. The tiles come from the live workloads at each read, so an empty one is a complete page, and an entry whose tile is gone is kept and not shown.
+- A sidebar assignment to a section that is gone counts as Main.
+- Removing or changing the backup mount takes it out of the backup schedule in the same write; a schedule left with no destination goes to `local`.
+- **Keep every storage path outside the install folder**: an install or an update deletes what is there. A save in Wisp refuses such a path; a path written by hand is not checked for it, so Wisp starts and the data goes at the next install.
 
 ### Strict reading
 
-(settled 2026-11-12, CODING-RULES §4.) A missing file, or a missing key, takes the defaults above. Anything else wrong fails startup with a message naming the key: invalid JSON, an unknown key at any level (`_comment`, the shipped example's note, is allowed), a wrong type, or an out-of-range value. A typo then shows in `systemctl status wisp` instead of silently becoming a default. The start reads it this way once its state migrations have run ([UPDATES.md → State migrations](UPDATES.md#state-migrations)), and an invalid file ends the start whether or not a migration ran.
-
-**What older releases wrote still updates** (settled 2026-11-13). State migrations repair what earlier releases left before the strict read ([UPDATES.md → Shipped migrations](UPDATES.md#shipped-migrations)): retired keys in `runtime.env` and in this file, a mount whose `mountPath` is outside `/mnt/wisp/`, a `backupMountId` naming no mount, and schedule destinations that are neither `'local'` nor the `backupMountId`. A retired `runtime.env` key is tolerated at the start until its migration removes the line (settled 2026-11-22). Anything else invalid is left for the start's strict check to report.
-
-The read and the Settings writes share one schema: the API refuses (422) what the read would reject, and every write goes through the read's parse before it lands, so a file the UI wrote always boots. A write that removes or swaps the backup mount prunes its references in the same write; an assignment to a removed section still falls back to Main. A file edited by hand while Wisp runs is parsed on the next read, so a broken edit makes settings reads and writes fail (**500** `CONFIG_INVALID`) until it is fixed.
-
-### Config file permissions
-
-The file may hold secrets (SMB passwords, the OIDC `clientSecret`, the certificate's Cloudflare token, API token hashes), so it is kept **`0600`**: set at install, and kept by every Settings write, so a save can't widen it back to the umask default.
+- A missing file or key takes its default. Anything else wrong stops the start with a message naming the key: invalid JSON, an unknown key at any level, a wrong type, a value out of range. A typo shows in `systemctl status wisp` instead of turning into a default. `_comment` is the one free key.
+- What an earlier release wrote is repaired first ([UPDATES.md](UPDATES.md#state-migrations)).
+- Reads and saves share one schema, so a file Wisp wrote always starts.
+- A file edited by hand while Wisp runs is parsed at the next read. A broken edit makes settings reads and saves fail with `CONFIG_INVALID` until it is fixed.
 
 ### Reverse proxy / HTTPS (`trustedProxies`)
 
-Wisp itself serves plain HTTP; TLS is expected to terminate at an optional reverse proxy (Caddy / nginx / Traefik). The Caddy app with the host's certificate ([CERTIFICATES.md](CERTIFICATES.md)) is the one Wisp sets up itself: Wisp is then one of its sites. Wisp derives the request scheme from `X-Forwarded-Proto`, which in turn decides:
+Wisp serves plain HTTP, and a reverse proxy may end TLS in front of it. Wisp can set up such a proxy itself, with the Caddy app and the host's certificate ([CERTIFICATES.md](CERTIFICATES.md)).
 
-- the session cookie's `Secure` flag, and
-- the scheme of generated absolute URLs — notably the **OIDC redirect/callback URI** when `advertisedUrl` is not set. If Wisp thinks the request was `http` when the browser used `https`, the callback it sends to the identity provider is `http://…` and the provider rejects it as an invalid callback URL. Setting `advertisedUrl` to the proxy's `https://` URL pins the callback regardless of forwarded headers.
-
-**HTTPS also enables the offline shell.** Service workers only run in a secure context (HTTPS, or `localhost`). Reached over plain HTTP at a LAN IP, registration is skipped and Wisp still works — but a launch made while the server is unreachable cannot render a "Can't reach Wisp" page. Put TLS in front of Wisp if you use it as an installed web app. See [ARCHITECTURE.md](../ARCHITECTURE.md#offline-shell-frontendpublicswjs).
-
-For safety, forwarded headers are honored **only from trusted sources**. Loopback (`127.0.0.1`, `::1`) is always trusted — enough for a proxy on the same host that connects to Wisp over localhost. When the **proxy runs on a different host or container** (so Wisp sees the connection from a LAN/Docker IP), add that source to `trustedProxies`:
-
-```jsonc
-// wisp-config.json
-"trustedProxies": ["192.168.1.20"]        // the proxy's IP …
-"trustedProxies": ["192.168.1.0/24"]      // … or its subnet (CIDR)
-```
-
-Entries may be IPv4/IPv6 addresses, CIDR subnets, or the named ranges `loopback` / `linklocal` / `uniquelocal`. An invalid entry fails startup, naming it (settled 2026-11-12: a dropped entry would silently change the cookie `Secure` flag and the rate-limit key). This field is read at process start, so **restart Wisp after changing it** (`systemctl restart wisp`); it is not editable from the UI. Also ensure the proxy actually sends the headers (Caddy/Traefik do by default; nginx needs `proxy_set_header X-Forwarded-Proto $scheme;` and `proxy_set_header Host $host;`). **Never** widen this to trust the whole world — an attacker who can reach Wisp directly could otherwise forge `X-Forwarded-For` to defeat the login rate limit.
+- **`X-Forwarded-Proto` decides the scheme**: the session cookie's `Secure` flag, and the OIDC callback URL when `advertisedUrl` is not set. A provider that rejects an `http://` callback behind an HTTPS proxy means the header is missing or not trusted.
+- **Forwarded headers count only from trusted sources.** Loopback always is one. A proxy on another machine or in a container is added to `trustedProxies`: an address, a CIDR subnet, or `loopback`, `linklocal` or `uniquelocal`.
+- Trust the proxy alone. Whoever is trusted can forge `X-Forwarded-For` and so get past the login rate limit.
+- `trustedProxies` is set in the file only and read at the start, so restart Wisp after changing it.
+- Caddy and Traefik send the headers by default. nginx needs `proxy_set_header X-Forwarded-Proto $scheme;` and `proxy_set_header Host $host;`.
+- The offline page needs HTTPS or `localhost`, as browsers run service workers nowhere else ([ARCHITECTURE.md](../ARCHITECTURE.md#the-client)). Over plain HTTP the rest of Wisp works.
 
 ## Password Storage
 
-Login uses **`config/wisp-password`** (mode `0600`): scrypt hash written by `install.sh` / `wispctl password` / change-password in the UI.
-
-**Beside the config file, which an installed Wisp keeps in `config/`** (settled 2026-11-20). The backend reads and writes `wisp-password` in the directory of `wisp-config.json`, as it keeps the migration ledger there: one rule for where configuration lives. `WISP_CONFIG_PATH` is for development and tests only. An installed Wisp — a tree carrying the `RELEASE` file every release-shaped tree has, which a git checkout lacks — refuses to start with the key set, before its migrations, naming the key and `<install>/config/` (`CONFIG_PATH_NOT_ALLOWED`): a config directory outside the install tree is outside the updater's rollback. So on a host the config file, the password and the ledger are always in `<install>/config/`. JWT signing requires this file; run `wispctl password` if the backend reports no password configured. A file that exists but can't be read, or isn't in the `scrypt:salt:hash` form, fails startup. It is read on each use, so `wispctl password` applies without a restart.
-
-## Filesystem Paths
-
-### Directories created by setup
-
-| Path | Owner | Mode | Purpose |
-|------|-------|------|---------|
-| `/var/lib/wisp/images/` | `<deploy-user>:libvirt` | `0775` | Image library |
-| `/var/lib/wisp/vms/` | `<deploy-user>:libvirt` | `0775` | VM storage |
-| `/var/lib/wisp/backups/` | `<deploy-user>:libvirt` | `0775` | Local backups |
-| `/var/lib/wisp/containers/` | `<deploy-user>:libvirt` | `0775` | Container storage (when created by setup) |
-| `/var/lib/wisp/runners/` | `<deploy-user>:libvirt` | `0775` | Runners and their runs |
-| `/var/lib/wisp/updates/` | `<deploy-user>:libvirt` | `0775` | Self-update staging |
-| `/mnt/wisp/` | `<deploy-user>:libvirt` | `0775` | Parent of the mount points |
-
-What they hold: `docs/ARCHITECTURE.md` (the folder tree) and [BACKUPS.md → Backup Directory Structure](BACKUPS.md#backup-directory-structure).
+`config/wisp-password` holds the hash of the login password, beside `wisp-config.json`. The install, `wispctl password` and the password change in the UI write it. How it is used, and what a missing or broken file does: [AUTH.md](AUTH.md#the-password).
