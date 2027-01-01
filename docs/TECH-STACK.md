@@ -16,7 +16,7 @@
 - **No database**: state is libvirt's domain XML and JSON files (`ARCHITECTURE.md`,
   State).
 - **SSE** for server→client updates, **WebSockets** for the consoles.
-- **Written here on Node's built-ins**, with no library: the session tokens, single
+- **Written here on Node's built-ins**, with no library: the browser sessions, single
   sign-on (OIDC), the MCP endpoint, the certificate authority's protocol (ACME), version
   comparison, and the reading of `runtime.env`.
 - **Command-line tools**, where Node has no practical alternative: `qemu-img`, `cp`
