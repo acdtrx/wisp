@@ -1,8 +1,9 @@
 /**
  * Reading a multipart upload as it arrives (app glue for the routes): its one
  * file part, streamed to a staging file the caller owns, or its several, each
- * handed to the caller as it comes, with the answers every upload gives: more file parts than it takes, a file over
- * the multipart size limit (UPLOAD_TOO_LARGE), no file (UPLOAD_NO_FILE).
+ * handed to the caller as it comes, with the answers every upload gives: more
+ * file parts than it takes, a file over the multipart size limit
+ * (UPLOAD_TOO_LARGE), no file (UPLOAD_NO_FILE).
  */
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
