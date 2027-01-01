@@ -7,8 +7,14 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 ## What a backup is
 
 - A folder of its own: `<destination>/vms/<vm>/<timestamp>/` or
-  `<destination>/containers/<name>/<timestamp>/`. The timestamp is UTC,
-  `YYYY-MM-DDTHH-mm-ss`.
+  `<destination>/containers/<name>/<timestamp>/`, under the name the workload had when
+  the backup was taken. The timestamp is UTC, `YYYY-MM-DDTHH-mm-ss`.
+- **A backup belongs to a workload by its id**, which the manifest records: a VM's UUID, a
+  container's `uuid`. A rename keeps the id, so a renamed workload keeps its backups where
+  they are, and its next ones go under its new name. A workload made later under the
+  earlier name has an id of its own, and none of them.
+- A backup whose manifest records no id belongs to the workload that has its folder's
+  name.
 - **The manifest makes it complete.** `manifest.json` is written last; a folder without
   one is an interrupted backup, neither listed nor restorable.
 - **A listed VM backup is not always restorable**: a restore takes only one whose
@@ -19,8 +25,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 - **A container's** holds `data.tar.gz`: the container's directory, so its
   `container.json`, the data of its Local mounts with its owners, and its run logs. The
   top-level entry is the container's name.
-- A client names a backup by destination id, workload name and timestamp. The path stays
-  on the server.
+- A client names a backup by destination id, the name of its folder and timestamp. The
+  path stays on the server.
 
 ### Backup file modes
 
@@ -115,7 +121,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 - A container that is busy or gone is skipped. A backup that fails is logged and the run
   goes on. A share that cannot be mounted ends the run; an adopted drive that is away
   fails each container in turn.
-- **Retention** follows each finished destination, per container. It keeps the newest
+- **Retention** follows each finished destination, per container, over the backups that
+  belong to it, under whatever name they were taken. It keeps the newest
   scheduled backup of each of the last `retainDays` days, then the newest of each of the
   `retainWeeks` most recent ISO weeks that have one, so a gap in the schedule never costs
   the last old backups. Days and weeks are UTC.
@@ -158,18 +165,21 @@ the old one. Deleting a VM removes its TPM state for good, so when the guest rel
 - App settings come back as they were, so a value made from the old name still says the
   old name.
 
-**A container, in place**, over the container it was taken from, which must exist and be
-stopped.
+**A container, in place**, over the container the backup belongs to, which must exist and
+be stopped. The request names the backup, and the backup says which container that is.
 
 - By default it first takes a backup of the current state to the same destination. When
   that fails, the container is untouched.
-- The backup's manifest and its archive must both name that container; another name is
-  `BACKUP_INVALID`, before the container is touched.
+- A backup that belongs to no container here is `BACKUP_INVALID`. So is one with no id
+  whose manifest and archive do not both name the container. Both are answered before the
+  container is touched.
 - The archive is extracted and checked before the live directory is swapped for it; a swap
   that fails puts the old one back.
 - The archived `container.json` replaces the live one whole, the MAC included, so later
   config edits go. The name stays, and the DHCP lease with it, and so does the live
   `uuid`.
+- A backup taken under an earlier name is restored the same way, and an app setting made
+  from that name still says it.
 - An image that is missing and cannot be had after the swap fails the job and leaves the
   restored data in place; a later start or restore completes it.
 
@@ -192,6 +202,8 @@ What the backup routes promise beyond their schemas. What every route shares:
 | `POST /api/container-backups/restore` | `container-restore-new` | `{ name, sourceName, image }`: `sourceName` is the name in the manifest |
 | `POST /api/container-backups/restore-in-place` | `container-restore` | `{ name, image }` |
 
+- Each backup in a list says which workload it belongs to, by that workload's name now,
+  or that none does.
 - A backup without `destinationIds` goes to `local`. With several, `timestamp` is the last
   one's.
 - With several destinations each has an equal slice of the job's percentage, its label
