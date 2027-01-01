@@ -50,7 +50,7 @@ are in [API.md](API.md), and what each command does to the VM in
 - Disk and ISO paths are absolute, or relative to the image library.
 - A `PATCH` holds the fields that change. `nics` is the whole list, and `iconId: null`
   returns to the default icon. A `bridge` adapter sent without `source` joins the default
-  bridge, as at create.
+  bridge, and an adapter sent without `model` is VirtIO, both as at create.
 - A new disk is asked for by `sizeGB` and an existing image by `path`: exactly one of the
   two.
 - A delete takes the disks only with `deleteDisks=true`.

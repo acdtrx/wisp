@@ -17,7 +17,7 @@ import {
   getWispProfile, setWispProfile, profileFromDefinition,
 } from './vmManagerXml.js';
 import { cpuTopology, createOwnVMDir, nestedVirtFeature, tuneForOs } from './vmManagerCreate.js';
-import { nicsWithBridge } from './vmManagerNics.js';
+import { nicsWithDefaults } from './vmManagerNics.js';
 import { moveVmDirectory, rewriteDomainPaths } from './vmManagerRename.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
@@ -105,7 +105,7 @@ export async function updateVMConfig(name, changes) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
   const domPath = await resolveVM(name);
   const patch = { ...changes };
-  if (patch.nics) patch.nics = await nicsWithBridge(patch.nics);
+  if (patch.nics) patch.nics = await nicsWithDefaults(patch.nics);
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
   let requiresRestart = false;

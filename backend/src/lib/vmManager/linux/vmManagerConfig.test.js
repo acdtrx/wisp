@@ -107,6 +107,25 @@ test('the Windows tuning goes on and off and leaves the other features, the SMM 
   assert.equal('clock' in off, false);
 });
 
+test('the Windows tuning changes the clock\'s offset and the Hyper-V timer, and leaves its other timers', async () => {
+  const clock = '<clock offset="utc"><timer name="rtc" tickpolicy="catchup"/><timer name="hpet" present="no"/></clock>';
+  const names = (dom) => [dom.clock.timer].flat().map((t) => t['@_name']);
+  const on = await edited(clock, { osType: 'Windows' });
+  assert.equal(on.clock['@_offset'], 'localtime');
+  assert.deepEqual(names(on), ['rtc', 'hpet', 'hypervclock']);
+  assert.equal(on.clock.timer[0]['@_tickpolicy'], 'catchup');
+
+  const tuned = '<clock offset="localtime"><timer name="rtc" tickpolicy="catchup"/><timer name="hypervclock" present="yes"/></clock>';
+  const off = await edited(tuned, { osType: 'Linux' });
+  assert.equal(off.clock['@_offset'], 'utc');
+  assert.deepEqual(names(off), ['rtc']);
+});
+
+test('an adapter saved without a model is VirtIO, and one that names a model keeps it', async () => {
+  await edited('', { nics: [{ type: 'bridge', source: 'br0', mac: '52:54:00:00:00:01' }, { type: 'bridge', source: 'br0', mac: '52:54:00:00:00:02', model: 'e1000e' }] });
+  assert.deepEqual(parseVMFromXML(defined[0]).nics.map((n) => n.model), ['virtio', 'e1000e']);
+});
+
 test('a bridge adapter saved without a source joins the default bridge, and is refused on a host with none', async () => {
   const nics = [{ type: 'bridge', source: '', mac: '52:54:00:00:00:01', model: 'virtio' }, { type: 'bridge', source: 'br7' }];
   await edited('', { nics });

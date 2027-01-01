@@ -17,7 +17,7 @@ import {
   resizeDisk as resizeDiskImage, copyAndConvert, getDiskInfo, imageFormatForFile, inspectDiskImage,
   makeDiskImageGroupWritable,
 } from '../../storage/index.js';
-import { nicsWithBridge } from './vmManagerNics.js';
+import { nicsWithDefaults } from './vmManagerNics.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { isShutOff } from './libvirtConstants.js';
 import {
@@ -63,29 +63,39 @@ function firmwareElements(firmware, nvramPath) {
 
 /**
  * Set what an operating system asks of a definition (mutates dom): Windows gets the
- * Hyper-V features and its clock, Linux neither. The other features stay: Secure Boot
- * needs its SMM. Every VM has ACPI: a guest without it neither boots a current Linux to
- * its network nor hears a shutdown request.
+ * Hyper-V features, a clock on local time and the Hyper-V timer, Linux none of them.
+ * The rest stays: the other features (Secure Boot needs its SMM) and the clock's other
+ * timers, which a VM made outside Wisp has. Every VM has ACPI: a guest without it
+ * neither boots a current Linux to its network nor hears a shutdown request.
  */
 export function tuneForOs(dom, osType) {
+  const windows = osType === 'Windows';
   const { hyperv: _hyperv, ...features } = dom.features || {};
   dom.features = { ...features, acpi: features.acpi ?? {} };
-  delete dom.clock;
-  if (osType !== 'Windows') return;
-  dom.features.hyperv = {
-    '@_mode': 'custom',
-    relaxed: { '@_state': 'on' },
-    vapic: { '@_state': 'on' },
-    spinlocks: { '@_state': 'on', '@_retries': '8191' },
-    vpindex: { '@_state': 'on' },
-    synic: { '@_state': 'on' },
-    stimer: { '@_state': 'on' },
-    reset: { '@_state': 'on' },
-  };
-  dom.clock = {
-    '@_offset': 'localtime',
-    timer: { '@_name': 'hypervclock', '@_present': 'yes' },
-  };
+  if (windows) {
+    dom.features.hyperv = {
+      '@_mode': 'custom',
+      relaxed: { '@_state': 'on' },
+      vapic: { '@_state': 'on' },
+      spinlocks: { '@_state': 'on', '@_retries': '8191' },
+      vpindex: { '@_state': 'on' },
+      synic: { '@_state': 'on' },
+      stimer: { '@_state': 'on' },
+      reset: { '@_state': 'on' },
+    };
+  }
+
+  // One timer reads back as an object, several as a list.
+  const { timer = [], ...clock } = dom.clock || {};
+  const timers = [timer].flat().filter((t) => t?.['@_name'] !== 'hypervclock');
+  if (windows) {
+    dom.clock = { ...clock, '@_offset': 'localtime', timer: [...timers, { '@_name': 'hypervclock', '@_present': 'yes' }] };
+    return;
+  }
+  if (clock['@_offset'] === 'localtime') clock['@_offset'] = 'utc';
+  const libvirtsDefault = timers.length === 0 && Object.keys(clock).every((key) => key === '@_offset' && clock[key] === 'utc');
+  if (libvirtsDefault) delete dom.clock;
+  else dom.clock = { ...clock, ...(timers.length ? { timer: timers } : {}) };
 }
 
 /**
@@ -131,7 +141,7 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nic
     type: nic.type || 'bridge',
     source: nic.source,
     mac: nic.mac,
-    model: nic.model || 'virtio',
+    model: nic.model,
   }));
 
   const devices = {
@@ -244,7 +254,7 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
   await assertNoDomainNamed(name);
   // Before anything is created: it refuses a host with no bridge to join. The MACs are
   // given here so that populateVMDir knows the first adapter's.
-  const nics = (await nicsWithBridge(s.nics?.length ? s.nics : [{}]))
+  const nics = (await nicsWithDefaults(s.nics?.length ? s.nics : [{}]))
     .map((nic) => ({ ...nic, mac: nic.mac || generateMAC() }));
 
   const disk = s.disk || {};

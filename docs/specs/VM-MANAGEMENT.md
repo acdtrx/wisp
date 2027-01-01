@@ -178,9 +178,10 @@ any path.
   asked for.
 - **Graphics listen on `127.0.0.1` only**: QEMU's VNC has no password, so the way in is
   Wisp's console ([CONSOLE.md](CONSOLE.md)). A restore keeps the graphics its backup has.
-- The Windows tuning (Hyper-V features and the clock) follows `osType`; a TPM is a setting
-  of its own. libvirt reads back `osType` as `hvm` for any VM: `features.hyperv` tells a
-  tuned one.
+- The Windows tuning follows `osType`: the Hyper-V features, a clock on local time and the
+  Hyper-V timer. A change of it leaves the VM's other features and the clock's other
+  timers as they are. A TPM is a setting of its own. libvirt reads back `osType` as `hvm`
+  for any VM: `features.hyperv` tells a tuned one.
 - An adapter carries no VLAN tag. A VM joins a VLAN through that VLAN's bridge
   ([API-HOST.md](API-HOST.md#vlan-bridges)).
 
