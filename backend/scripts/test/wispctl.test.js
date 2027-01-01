@@ -59,6 +59,17 @@ test('wispctl password says to restart Wisp when it wrote a password, and only t
   assert.ok(!existsSync(calls));
 });
 
+test('the password step refuses an install folder of another user, and writes nothing there', { skip: process.getuid() === 0 }, () => {
+  const { dir } = install('owner');
+  // The system's root folder is nobody's but root's.
+  const { status, stdout, stderr } = spawnSync('bash', [path.join(dir, 'scripts/linux/setup/password.sh'), '/', '--force'], {
+    encoding: 'utf8', input: 'password-1\npassword-1\n', timeout: 8000, env: { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin` },
+  });
+  assert.equal(status, 1, stdout);
+  assert.match(stderr, /belongs to another user\. Run this as the user Wisp runs as, without sudo/);
+  assert.ok(!existsSync('/config'));
+});
+
 test('the installer\'s password step says nothing of a restart', () => {
   const { dir, run, stored } = install('installer');
   assert.doesNotMatch(run('linux/setup/password.sh', [dir, '--stdin'], 'password-1\n'), /restart/i);

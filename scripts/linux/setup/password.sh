@@ -31,6 +31,15 @@ PASSWORD_FILE="$CONFIG_DIR/wisp-password"
 
 echo "--- Password (config/wisp-password) ---"
 
+# The file is its writer's, mode 0600, and Wisp has to read it: written under sudo
+# it would be root's, and Wisp's next start would stop on it.
+OWNED="$CONFIG_DIR"
+[[ -e "$OWNED" ]] || OWNED="$INSTALL_DIR"
+if [[ ! -O "$OWNED" ]]; then
+  echo "ERROR: $OWNED belongs to another user. Run this as the user Wisp runs as, without sudo." >&2
+  exit 1
+fi
+
 mkdir -p "$CONFIG_DIR"
 
 if has_password "$INSTALL_DIR" && [[ "$FORCE" -eq 0 ]]; then

@@ -58,7 +58,8 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
   (`LOGIN_FAILED`).
 - **`wispctl password` writes the file, and the new password holds from Wisp's next
   start.** The command says so and restarts nothing: the restart is the operator's
-  (`wispctl svc restart`).
+  (`wispctl svc restart`). It is run as the user Wisp runs as and refuses another, since
+  under `sudo` the file would be one Wisp cannot read.
 - The password is kept as it was typed, in the page and in `wispctl password`: a space at
   either end is part of it.
 - **Changing the password ends every session**: a session belongs to the password it was
