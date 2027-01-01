@@ -44,8 +44,9 @@ are in [API.md](API.md), and what each command does to the VM in
   and `sdb` in order, so `disk2` is `sda` only when `disk` is `none`. A disk that names no
   `bus` takes its profile's, the one made without `disk` too.
 - **No request names a machine or a CPU model**: every VM is made on Q35 with the host's
-  CPU ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#creation)). `machineType` and `cpuMode` are in
-  a VM's answer alone, as libvirt holds them.
+  CPU ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#creation)). `machineType`, `cpuMode` and
+  `cpuModel` are in a VM's answer alone, as libvirt holds them; `cpuModel` is the named
+  model of a `custom` mode, and `null` otherwise.
 - Disk and ISO paths are absolute, or relative to the image library.
 - A `PATCH` holds the fields that change. `nics` is the whole list, and `iconId: null`
   returns to the default icon. A `bridge` adapter sent without `source` joins the default

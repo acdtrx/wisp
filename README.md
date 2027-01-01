@@ -16,7 +16,7 @@ The philosophy: direct flows and clear choices instead of a setting for everythi
 - **Console in the browser** (noVNC).
 - **USB passthrough**: attach a host device to a running or stopped VM; devices show up as they are plugged in.
 - **Edit what makes sense, when it makes sense**: CD-ROMs, USB devices and first boot setup on a running VM; size, disks, network and the expert settings when it is shut off. A change that waits for a restart says so.
-- **Expert settings**, out of the way: CPU model, nested virtualization, boot order, video.
+- **Expert settings**, out of the way: nested virtualization, boot order, video.
 
 ### Containers
 

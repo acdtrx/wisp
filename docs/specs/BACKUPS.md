@@ -45,7 +45,7 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 
 - The seed ISO is not in the backup: it is derived from `cloud-init.json`, and after the
   first boot Wisp's user can no longer read it. A restore builds it again, with the stored
-  password hash and the new MAC.
+  password hash.
 - The rebuilt ISO has a new `instance-id`, so cloud-init runs its once-per-instance
   modules at the restored VM's first boot: user, password, SSH keys, packages, and new SSH
   host keys.
