@@ -1,9 +1,4 @@
-import { randomBytes } from 'node:crypto';
-
-import {
-  verifyPassword, signJWT, setPassword, setSessionCookies, SESSION_COOKIE, CSRF_COOKIE,
-} from '../lib/auth.js';
-import { appendSetCookie, buildSetCookie } from '../lib/cookies.js';
+import { verifyPassword, setPassword, startSession, endSession } from '../lib/auth.js';
 import { closeAllSSE } from '../lib/sse.js';
 import { closeAllWebSockets } from '../lib/wsTracking.js';
 import { getRawOidcConfig, getSettings } from '../lib/settings.js';
@@ -16,17 +11,6 @@ import { openOnPurpose } from '../lib/schemaValidation.js';
 import { idParamsSchema, noContentSchema } from './schemas.js';
 
 const OIDC_CALLBACK_PATH = '/api/auth/oidc/callback';
-
-function clearSessionCookies(reply, request) {
-  const baseAttrs = {
-    secure: request.protocol === 'https',
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: 0,
-  };
-  appendSetCookie(reply, buildSetCookie(SESSION_COOKIE, '', { ...baseAttrs, httpOnly: true }));
-  appendSetCookie(reply, buildSetCookie(CSRF_COOKIE, '', { ...baseAttrs, httpOnly: false }));
-}
 
 /**
  * The OIDC callback URL, the redirect URI registered with the provider. From
@@ -44,7 +28,7 @@ async function oidcRedirectUri(request) {
 }
 
 // Browser-facing 302. Set-Cookie headers (via reply.raw.appendHeader) already
-// staged by setSessionCookies survive this — same mechanism the login route uses.
+// staged by startSession survive this — same mechanism the login route uses.
 function redirect(reply, location) {
   reply.code(302).header('Location', location).send();
 }
@@ -96,15 +80,7 @@ export default async function authRoutes(fastify) {
         throw createAppError('LOGIN_FAILED', 'The password is incorrect');
       }
 
-      const token = signJWT({ role: 'admin' });
-      // Random per-session CSRF token. Frontend reads the (non-HttpOnly)
-      // wisp_csrf cookie and echoes it as X-CSRF-Token on state-changing
-      // requests; the auth hook compares header to cookie. Double-submit
-      // pattern — same-origin SameSite=Lax already blocks cross-site posts,
-      // but the explicit token defends against subdomain/proxy edge cases
-      // and deliberate mistake-class regressions.
-      const csrfToken = randomBytes(32).toString('base64url');
-      setSessionCookies(reply, request, token, csrfToken);
+      startSession(reply, request);
       return { ok: true };
     },
   });
@@ -115,7 +91,11 @@ export default async function authRoutes(fastify) {
       response: { 204: noContentSchema },
     },
     handler: async (request, reply) => {
-      clearSessionCookies(reply, request);
+      try {
+        await endSession(reply, request);
+      } catch (err) {
+        throw asAppError(err, 'You are signed out, but Wisp could not record it: after a restart this session would be accepted again');
+      }
       reply.code(204).send();
     },
   });
@@ -160,11 +140,9 @@ export default async function authRoutes(fastify) {
         // secret and the frontend's 401 handler bounces them to /login.
         closeAllSSE();
         closeAllWebSockets('password changed');
-        // Re-issue the current session against the new secret so the user
-        // who just changed their password isn't immediately bounced to /login.
-        const newToken = signJWT({ role: 'admin' });
-        const newCsrf = randomBytes(32).toString('base64url');
-        setSessionCookies(reply, request, newToken, newCsrf);
+        // A new session, signed with the new secret, so the user who just
+        // changed their password isn't immediately bounced to /login.
+        startSession(reply, request);
         reply.code(204).send();
       } catch (err) {
         throw asAppError(err, 'Failed to update password');
@@ -339,9 +317,7 @@ export default async function authRoutes(fastify) {
           code,
         });
         request.log.info({ sub: claims.sub }, 'OIDC login succeeded');
-        const token = signJWT({ role: 'admin' });
-        const csrfToken = randomBytes(32).toString('base64url');
-        setSessionCookies(reply, request, token, csrfToken);
+        startSession(reply, request);
         redirect(reply, '/');
       } catch (err) {
         request.log.warn({ err: err.message, code: err.code }, 'OIDC callback failed');

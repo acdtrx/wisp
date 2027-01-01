@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, scryptSync, randomBytes } from 'node:crypto';
+import { createHmac, timingSafeEqual, scryptSync, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -6,6 +6,9 @@ import { createAppError } from './appErrors.js';
 import { writeFileAtomic } from './base/index.js';
 import { CONFIG_PATH } from './config.js';
 import { parseCookieHeader, appendSetCookie, buildSetCookie } from './cookies.js';
+import { isSessionEnded, recordEndedSession } from './endedSessions.js';
+import { closeSessionSSE } from './sse.js';
+import { closeSessionWebSockets } from './wsTracking.js';
 import { verifyApiToken } from './apiTokens.js';
 import { scopeCovers } from './apiTokenScopes.js';
 import { isAuthRateLimited, recordFailedAuthAttempt, AUTH_RATE_WINDOW_SECONDS } from './loginRateLimit.js';
@@ -20,7 +23,7 @@ const SCRYPT_SALT_LEN = 16;
 // authenticated request. The auth hook re-issues the cookies once the token is
 // older than SESSION_REFRESH_AFTER_SECONDS, so a session in use never expires
 // and the re-signing cost is paid at most hourly, not on every request.
-export const SESSION_MAX_AGE_SECONDS = 7 * 86400;
+const SESSION_MAX_AGE_SECONDS = 7 * 86400;
 const SESSION_REFRESH_AFTER_SECONDS = 3600;
 
 /**
@@ -79,21 +82,21 @@ function base64UrlDecode(str) {
   return JSON.parse(Buffer.from(str, 'base64url').toString());
 }
 
-export function signJWT(payload, expiresInSeconds = SESSION_MAX_AGE_SECONDS) {
+/** A session's token, a JWT that names the session (`sid`): each re-issue is another token of the same one. */
+function signSessionToken(sessionId) {
   const secret = getSecret();
   const header = { alg: 'HS256', typ: 'JWT' };
   const now = Math.floor(Date.now() / 1000);
-  const fullPayload = { ...payload, iat: now, exp: now + expiresInSeconds };
+  const payload = { sid: sessionId, iat: now, exp: now + SESSION_MAX_AGE_SECONDS };
 
-  const segments = `${base64UrlEncode(header)}.${base64UrlEncode(fullPayload)}`;
+  const segments = `${base64UrlEncode(header)}.${base64UrlEncode(payload)}`;
   const signature = createHmac('sha256', secret).update(segments).digest('base64url');
 
   return `${segments}.${signature}`;
 }
 
-export function verifyJWT(token) {
-  if (!token || typeof token !== 'string') return null;
-
+/** The session a token is of, `{ sessionId, issuedAt }`, or null when the token does not hold or its session ended. */
+function verifySessionToken(token) {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
@@ -121,14 +124,17 @@ export function verifyJWT(token) {
   const expBuf = Buffer.from(expected, 'base64url');
   if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
 
+  let payload;
   try {
-    const payload = base64UrlDecode(payloadB64);
-    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return payload;
+    payload = base64UrlDecode(payloadB64);
   } catch {
     /* malformed JWT payload JSON */
     return null;
   }
+  if (payload.exp <= Math.floor(Date.now() / 1000)) return null;
+  // A token that names no session is not one a sign-out could end.
+  if (typeof payload.sid !== 'string' || isSessionEnded(payload.sid)) return null;
+  return { sessionId: payload.sid, issuedAt: payload.iat };
 }
 
 export function verifyPassword(input) {
@@ -235,8 +241,8 @@ export function checkRouteAccess(routes, { strict, log }) {
   }
 }
 
-export const SESSION_COOKIE = 'wisp_session';
-export const CSRF_COOKIE = 'wisp_csrf';
+const SESSION_COOKIE = 'wisp_session';
+const CSRF_COOKIE = 'wisp_csrf';
 const CSRF_HEADER = 'x-csrf-token';
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -246,15 +252,46 @@ const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // returns 200, browser discards the cookie, next API call 401s, frontend
 // bounces to /login). With trustProxy enabled and the frontend proxy passing
 // X-Forwarded-Proto, request.protocol is the original browser-side scheme.
-export function setSessionCookies(reply, request, jwt, csrfToken) {
+function setSessionCookies(reply, request, { token, csrfToken, maxAge }) {
   const baseAttrs = {
     secure: request.protocol === 'https',
     sameSite: 'Lax',
     path: '/',
-    maxAge: SESSION_MAX_AGE_SECONDS,
+    maxAge,
   };
-  appendSetCookie(reply, buildSetCookie(SESSION_COOKIE, jwt, { ...baseAttrs, httpOnly: true }));
+  appendSetCookie(reply, buildSetCookie(SESSION_COOKIE, token, { ...baseAttrs, httpOnly: true }));
   appendSetCookie(reply, buildSetCookie(CSRF_COOKIE, csrfToken, { ...baseAttrs, httpOnly: false }));
+}
+
+function issueSessionCookies(reply, request, sessionId, csrfToken) {
+  setSessionCookies(reply, request, { token: signSessionToken(sessionId), csrfToken, maxAge: SESSION_MAX_AGE_SECONDS });
+}
+
+/**
+ * Sign the browser in: a session of its own, whatever proved the user.
+ *
+ * Its CSRF token is random. The frontend reads the (non-HttpOnly) wisp_csrf
+ * cookie and echoes it as X-CSRF-Token on state-changing requests; the auth hook
+ * compares header to cookie.
+ */
+export function startSession(reply, request) {
+  issueSessionCookies(reply, request, randomUUID(), randomBytes(32).toString('base64url'));
+}
+
+/**
+ * Sign out the session the request came with: its cookies, every copy and
+ * re-issue of them included, its streams and its consoles. All of it is done
+ * when this returns but for the record that outlasts a restart, which the
+ * promise waits for.
+ */
+export function endSession(reply, request) {
+  const { sessionId } = request.user;
+  setSessionCookies(reply, request, { token: '', csrfToken: '', maxAge: 0 });
+  // No cookie of the session is issued from here on, so none outlives this.
+  const recorded = recordEndedSession(sessionId, new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000));
+  closeSessionSSE(sessionId);
+  closeSessionWebSockets(sessionId);
+  return recorded;
 }
 
 function timingSafeEqualString(a, b) {
@@ -373,8 +410,8 @@ export function createAuthHook() {
 
     if (!token) throw createAppError('AUTH_REQUIRED', 'You are not signed in');
 
-    const payload = verifyJWT(token);
-    if (!payload) throw createAppError('AUTH_INVALID', 'Your session has expired or is no longer valid: sign in again');
+    const session = verifySessionToken(token);
+    if (!session) throw createAppError('AUTH_INVALID', 'Your session has expired or is no longer valid: sign in again');
 
     // Double-submit CSRF: state-changing requests must echo the wisp_csrf
     // cookie value back as X-CSRF-Token. SameSite=Lax already stops most
@@ -397,11 +434,11 @@ export function createAuthHook() {
     // A handler that sets the cookies itself (change-password, logout) appends
     // its Set-Cookie after these, and the browser applies the last one.
     const cookieCsrf = cookies[CSRF_COOKIE];
-    const ageSeconds = Math.floor(Date.now() / 1000) - (payload.iat || 0);
+    const ageSeconds = Math.floor(Date.now() / 1000) - session.issuedAt;
     if (ageSeconds > SESSION_REFRESH_AFTER_SECONDS && typeof cookieCsrf === 'string' && cookieCsrf) {
-      setSessionCookies(reply, request, signJWT({ role: 'admin' }), cookieCsrf);
+      issueSessionCookies(reply, request, session.sessionId, cookieCsrf);
     }
 
-    request.user = payload;
+    request.user = { via: 'session', sessionId: session.sessionId };
   };
 }

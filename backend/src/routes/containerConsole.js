@@ -61,7 +61,7 @@ export default async function containerConsoleRoutes(fastify) {
         return;
       }
 
-      trackWebSocket(socket);
+      trackWebSocket(socket, request);
 
       const { cols, rows } = request.query;
 

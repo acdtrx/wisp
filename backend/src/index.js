@@ -8,6 +8,7 @@ import { runtimeEnvWarnings } from './lib/bootRuntimeEnv.js';
 import { buildApp } from './app.js';
 import { routeSchemaProblems, routeSchemaSummary } from './routes/schemas.js';
 import { checkRouteAccess, AUTH_LEVELS, checkPasswordFile } from './lib/auth.js';
+import { checkEndedSessions } from './lib/endedSessions.js';
 import { createAppError } from './lib/appErrors.js';
 import { configPathOverrideProblem, getConfigSync, isInstalledTree } from './lib/config.js';
 import { configureManagers, connectManagers, disconnectManagers } from './lib/managerBootstrap.js';
@@ -134,13 +135,14 @@ function checkConfigLocation() {
 /**
  * The checks stored state must pass once the migrations have run:
  * runtime.env strictly, retired keys included; wisp-config.json through
- * the strict schema; the password file; certificate.json; WISP_DEFAULT_BRIDGE
- * naming a host bridge. Throws the first problem, naming it.
+ * the strict schema; the password file; ended-sessions.json; certificate.json;
+ * WISP_DEFAULT_BRIDGE naming a host bridge. Throws the first problem, naming it.
  */
 async function checkStoredConfig() {
   checkRuntimeEnvFile(projectRoot);
   getConfigSync();
   checkPasswordFile();
+  checkEndedSessions();
   await checkCertificateStore();
   const bridgeProblem = await checkDefaultBridgeOverride();
   if (bridgeProblem) throw createAppError('DEFAULT_BRIDGE_INVALID', bridgeProblem);

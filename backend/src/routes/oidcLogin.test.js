@@ -1,9 +1,9 @@
 /*
  * The SSO routes of the real app (built without listening, as in app.test.js),
- * SSO enabled against a stub issuer on 127.0.0.1: only a GET completes a
- * login. Fastify answers a HEAD on a GET route by running the GET handler, so
- * without this a HEAD on the callback would consume the state and set the
- * session cookies.
+ * SSO enabled against a stub issuer on 127.0.0.1. Only a GET completes a login:
+ * Fastify answers a HEAD on a GET route by running the GET handler, so without
+ * this a HEAD on the callback would consume the state and set the session
+ * cookies. A login's session ends at its sign-out.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,19 +77,22 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+/** Start a login at the stub issuer; the callback URL the provider would send the browser to. */
+async function startLogin() {
+  const start = await app.inject({ method: 'GET', url: '/api/auth/oidc/login' });
+  assert.equal(start.statusCode, 302);
+  const authorize = new URL(start.headers.location);
+  assert.equal(`${authorize.origin}${authorize.pathname}`, `${issuer}/authorize`);
+  nonce = authorize.searchParams.get('nonce');
+  return `/api/auth/oidc/callback?code=code-1&state=${encodeURIComponent(authorize.searchParams.get('state'))}`;
+}
+
 test('a HEAD on the SSO routes is no route: it neither starts nor completes a login', async () => {
   const headLogin = await app.inject({ method: 'HEAD', url: '/api/auth/oidc/login' });
   assert.equal(headLogin.statusCode, 404);
   assert.equal(headLogin.headers.location, undefined);
 
-  const start = await app.inject({ method: 'GET', url: '/api/auth/oidc/login' });
-  assert.equal(start.statusCode, 302);
-  const authorize = new URL(start.headers.location);
-  assert.equal(`${authorize.origin}${authorize.pathname}`, `${issuer}/authorize`);
-  const state = authorize.searchParams.get('state');
-  nonce = authorize.searchParams.get('nonce');
-  const callback = `/api/auth/oidc/callback?code=code-1&state=${encodeURIComponent(state)}`;
-
+  const callback = await startLogin();
   const head = await app.inject({ method: 'HEAD', url: callback });
   assert.equal(head.statusCode, 404);
   assert.equal(head.headers['set-cookie'], undefined);
@@ -99,4 +102,22 @@ test('a HEAD on the SSO routes is no route: it neither starts nor completes a lo
   assert.equal(get.statusCode, 302);
   assert.equal(get.headers.location, '/');
   assert.ok(get.cookies.some((c) => c.name === 'wisp_session' && c.value));
+});
+
+test('a sign-out ends the session of a single sign-on login, and not another login\'s', async () => {
+  const signIn = async () => {
+    const res = await app.inject({ method: 'GET', url: await startLogin() });
+    const { wisp_session: session, wisp_csrf: csrf } = Object.fromEntries(res.cookies.map((c) => [c.name, c.value]));
+    return { cookie: `wisp_session=${session}; wisp_csrf=${csrf}`, 'x-csrf-token': csrf };
+  };
+  const [ended, other] = [await signIn(), await signIn()];
+  const read = (headers) => app.inject({ method: 'GET', url: '/api/settings', headers });
+  assert.equal((await read(ended)).statusCode, 200);
+
+  const signedOut = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: ended });
+  assert.equal(signedOut.statusCode, 204);
+  const refused = await read(ended);
+  assert.equal(refused.statusCode, 401);
+  assert.equal(refused.json().error, 'AUTH_INVALID');
+  assert.equal((await read(other)).statusCode, 200);
 });

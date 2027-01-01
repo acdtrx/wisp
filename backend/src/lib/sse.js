@@ -1,10 +1,14 @@
 /**
  * Server-Sent Events helpers for Fastify reply.
  */
-import { errorBody } from './appErrors.js';
+import { createAppError, errorBody } from './appErrors.js';
+import { isSessionEnded } from './endedSessions.js';
 
-/** @type { Set<import('node:http').ServerResponse> } */
-const activeSseResponses = new Set();
+/**
+ * Each open stream, and the session it was opened with; null for an API token's.
+ * @type { Map<import('node:http').ServerResponse, string | null> }
+ */
+const openStreams = new Map();
 
 /** Keepalive comment cadence — keeps NAT/proxy entries warm and lets the client's
  *  read-watchdog detect dead TCP without waiting for the next real event. Event-driven
@@ -32,11 +36,15 @@ export function onSSEClose(reply, teardown) {
 /**
  * Hijack the reply and set SSE headers. Call before writing to reply.raw.
  * Also starts a periodic comment-line keepalive on the connection.
+ * Throws AUTH_INVALID when the session was signed out since the auth hook passed
+ * the request (during an `await` in the handler): its streams are closed already.
  */
 export function setupSSE(reply) {
+  const sessionId = reply.request.user?.sessionId ?? null;
+  if (isSessionEnded(sessionId)) throw createAppError('AUTH_INVALID', 'You signed out: sign in again');
   reply.hijack();
   const raw = reply.raw;
-  activeSseResponses.add(raw);
+  openStreams.set(raw, sessionId);
   const keepalive = setInterval(() => {
     try {
       raw.write(': keepalive\n\n');
@@ -46,7 +54,7 @@ export function setupSSE(reply) {
   }, SSE_KEEPALIVE_MS);
   onSSEClose(reply, () => {
     clearInterval(keepalive);
-    activeSseResponses.delete(raw);
+    openStreams.delete(raw);
   });
   raw.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -70,11 +78,22 @@ export function writeSSEError(raw, err) {
 }
 
 /**
- * End all active SSE connections so the process can exit on SIGTERM.
+ * Cut the streams a session opened. Destroyed, not ended: an ended response
+ * waits for its client to read what is buffered, and one that stopped reading
+ * would keep its stream.
+ */
+export function closeSessionSSE(sessionId) {
+  for (const [res, openedBy] of openStreams) {
+    if (openedBy === sessionId) res.destroy();
+  }
+}
+
+/**
+ * End every open stream: at a password change, and on SIGTERM so the process can exit.
  */
 export function closeAllSSE() {
-  const list = [...activeSseResponses];
-  activeSseResponses.clear();
+  const list = [...openStreams.keys()];
+  openStreams.clear();
   for (const res of list) {
     try {
       if (!res.writableEnded) res.end();

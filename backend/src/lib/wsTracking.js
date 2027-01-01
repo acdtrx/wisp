@@ -1,10 +1,15 @@
 /**
  * Tracking for live WebSocket consoles so we can force-close them on events
- * that invalidate prior auth (password change). Without this, a console open
- * before the password rotated would keep serving until the operator
- * disconnected, even though new connections would (correctly) be rejected.
+ * that invalidate prior auth (a sign-out, a password change). Without this, a
+ * console opened before would keep serving until the operator disconnected, even
+ * though new connections would (correctly) be rejected.
  */
-const liveSockets = new Set();
+import { isSessionEnded } from './endedSessions.js';
+
+/** Each live socket, and the session it was opened with (consoles take nothing else). */
+const liveSockets = new Map();
+
+const SIGNED_OUT = 'signed out';
 
 /*
  * A console's sockets live as long as the user keeps it open,
@@ -16,8 +21,9 @@ const liveSockets = new Set();
  */
 export const WS_PING_INTERVAL_MS = 30_000;
 
-export function trackWebSocket(socket, { pingIntervalMs = WS_PING_INTERVAL_MS } = {}) {
-  liveSockets.add(socket);
+export function trackWebSocket(socket, request, { pingIntervalMs = WS_PING_INTERVAL_MS } = {}) {
+  const { sessionId } = request.user;
+  liveSockets.set(socket, sessionId);
   let alive = true;
   socket.on('pong', () => { alive = true; });
   const timer = setInterval(() => {
@@ -37,15 +43,29 @@ export function trackWebSocket(socket, { pingIntervalMs = WS_PING_INTERVAL_MS } 
     clearInterval(timer);
     liveSockets.delete(socket);
   });
+  // Signed out between the auth hook and the upgrade.
+  if (isSessionEnded(sessionId)) closeSocket(socket, SIGNED_OUT);
+}
+
+/** How long a peer has to answer the close before its socket is cut: until then what it sends still arrives. */
+const WS_CLOSE_GRACE_MS = 1000;
+
+function closeSocket(socket, reason) {
+  try {
+    socket.close(1008, reason);
+  } catch {
+    /* socket may already be tearing down */
+  }
+  setTimeout(() => socket.terminate(), WS_CLOSE_GRACE_MS).unref();
+}
+
+/** Close the consoles a session opened. */
+export function closeSessionWebSockets(sessionId) {
+  for (const [socket, openedBy] of liveSockets) {
+    if (openedBy === sessionId) closeSocket(socket, SIGNED_OUT);
+  }
 }
 
 export function closeAllWebSockets(reason = 'auth invalidated') {
-  for (const socket of [...liveSockets]) {
-    try {
-      socket.close(1008, reason);
-    } catch {
-      /* socket may already be tearing down */
-    }
-  }
-  liveSockets.clear();
+  for (const socket of liveSockets.keys()) closeSocket(socket, reason);
 }

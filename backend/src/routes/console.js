@@ -28,7 +28,7 @@ export default async function consoleRoutes(fastify) {
         return;
       }
 
-      trackWebSocket(socket);
+      trackWebSocket(socket, request);
 
       let port;
       try {
