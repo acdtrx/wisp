@@ -12,6 +12,11 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
 - **A session lasts 7 days from its last use.** An authenticated request re-issues both
   cookies once the session is over an hour old. The CSRF value stays the same, so other
   tabs' requests in flight still match.
+- **A sign-out ends the session on the server.** Each sign-in, by password or by single
+  sign-on, starts a session of its own. From its sign-out on, its cookie is refused
+  (`AUTH_INVALID`) wherever a copy of it is, a re-issued one too, and the session's open
+  streams and WebSockets are closed. It stays ended across a restart of Wisp. The sessions
+  of other browsers go on.
 - The cookies are `Secure` only when the request came over HTTPS: a browser drops a
   `Secure` cookie received over plain HTTP, so on a LAN install it would never sign in.
   Behind a proxy the scheme is known only through `trustedProxies`
