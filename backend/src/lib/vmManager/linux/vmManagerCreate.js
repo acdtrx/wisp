@@ -101,7 +101,7 @@ export function tuneForOs(dom, osType) {
  * @param {string|null} cdrom1Path
  * @param {string|null} cdrom2Path
  * @param {string|null} sdePath
- * @param {{ nics: object[], nvramPath: string, hostVirtFeature: string }} opts The adapters, each with its source and MAC; where a UEFI VM's variables go; the host processor's virtualization feature.
+ * @param {{ nics: object[], nvramPath: string, hostVirtFeature: string }} opts The adapters, each with its source and MAC; where a UEFI VM's variables go; the host processor's virtualization feature, if known (getHostVirtFeature).
  */
 function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nics, nvramPath, hostVirtFeature }) {
   const name = spec.name;
@@ -161,7 +161,7 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nic
     os,
     devices,
   };
-  writeNestedVirt(dom, spec.nestedVirt === true, hostVirtFeature);
+  if (hostVirtFeature) writeNestedVirt(dom, spec.nestedVirt === true, hostVirtFeature);
   tuneForOs(dom, spec.osType);
   /* What the VM was made as, which the page shows and a later edit leaves alone. */
   if (spec.profile) setWispProfile(dom, spec.profile);

@@ -131,10 +131,10 @@ test('an edit of nested virtualization takes out a line that asks for the other 
   assert.deepEqual(featureLines(await edited(hostCpuWith('require svm'), { nestedVirt: false })), ['disable vmx']);
 });
 
-test('an edit of nested virtualization is refused on a host whose processor libvirt does not name', async () => {
+test('an edit of nested virtualization is refused on a host whose processor\'s maker libvirt does not name', async () => {
   hostCpu = '';
   domain();
-  await assert.rejects(updateVMConfig('dubi', { nestedVirt: true }), { code: 'LIBVIRT_ERROR' });
+  await assert.rejects(updateVMConfig('dubi', { nestedVirt: true }), { code: 'CONFIG_ERROR', message: /does not name its processor's maker/ });
   assert.deepEqual(defined, []);
   await updateVMConfig('dubi', { vcpus: 4 });
   assert.equal(defined.length, 1);

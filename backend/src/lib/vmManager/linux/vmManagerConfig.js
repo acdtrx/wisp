@@ -9,7 +9,7 @@ import dbus from 'dbus-next';
 import { validateVMName } from './vmManagerValidation.js';
 import { getVMBasePath } from './vmManagerPaths.js';
 import {
-  connectionState, domainExists, getDomainState, getDomainXML, getDomainObjAndIface, vmError,
+  connectionState, domainExists, getDomainState, getDomainXML, getDomainObjAndIface, hasSavedDefinition, vmError,
 } from './vmManagerConnection.js';
 import { wrapVmError } from '../vmManagerShared.js';
 import {
@@ -109,6 +109,9 @@ export async function updateVMConfig(name, changes) {
   const patch = { ...changes };
   if (patch.nics) patch.nics = await nicsWithDefaults(patch.nics);
   const hostVirtFeature = patch.nestedVirt == null ? null : await getHostVirtFeature();
+  if (patch.nestedVirt != null && !hostVirtFeature) {
+    throw vmError('CONFIG_ERROR', 'Nested virtualization cannot be changed on this host: libvirt does not name its processor\'s maker');
+  }
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
   let requiresRestart = false;
@@ -245,22 +248,36 @@ export async function setMissingVMProfile(name) {
 
 /**
  * Write the nested virtualization of a VM defined before the setting was written either
- * way (`settleNestedVirt`, which a restore applies too). For a state migration, which says
- * whether a running VM is to restart for it. Defines only when something differs. Returns
- * `{ changed, nestedVirt, feature }`: the setting, and the name the host's processor has for it.
+ * way (`settleNestedVirt`), for a state migration. Defines only when something differs.
+ * Returns `{ changed, nestedVirt, feature, refused }`: the setting, the host processor's
+ * name for it (null, and nothing is changed, when libvirt does not name the maker), and
+ * libvirt's words when it refuses the definition back, as it does for a VM this host can
+ * no longer run. A libvirt that cannot be reached throws.
  */
 export async function settleVMNestedVirt(name) {
   const domPath = await resolveVM(name);
   const feature = await getHostVirtFeature();
+  if (!feature) return { changed: false, nestedVirt: null, feature, refused: null };
   let nestedVirt;
-  const changed = await redefineVM(domPath, (dom) => {
-    const differs = settleNestedVirt(dom, feature);
-    nestedVirt = readNestedVirt(dom.cpu);
-    return differs;
-  }, {
-    defineError: (err) => vmError('LIBVIRT_ERROR', `Failed to write the nested virtualization of VM "${name}"`, err.message),
-  });
-  return { changed, nestedVirt, feature };
+  let refused = null;
+  try {
+    const changed = await redefineVM(domPath, (dom) => {
+      const differs = settleNestedVirt(dom, feature);
+      nestedVirt = readNestedVirt(dom.cpu);
+      return differs;
+    }, {
+      defineError: (err) => {
+        refused = err.message;
+        return vmError('LIBVIRT_ERROR', `Failed to write the nested virtualization of VM "${name}"`, err.message);
+      },
+    });
+    return { changed, nestedVirt, feature, refused };
+  } catch (err) {
+    if (refused === null) throw err;
+    // A libvirt that went away fails the define in the same way, and fails this read too.
+    await hasSavedDefinition(domPath);
+    return { changed: false, nestedVirt: null, feature, refused };
+  }
 }
 
 /**

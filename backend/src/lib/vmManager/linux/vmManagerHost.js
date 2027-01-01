@@ -54,7 +54,10 @@ export function getHostHardware() {
 /** The makers whose x86 processors have AMD's virtualization (`svm`); every other one has Intel's (`vmx`). */
 const SVM_MAKERS = ['AMD', 'Hygon'];
 
-/** The host processor's own virtualization feature, as a definition names it: `vmx` or `svm`. */
+/**
+ * The host processor's own virtualization feature, as a definition names it: `vmx` or
+ * `svm`. Null on a host whose processor's maker libvirt does not name.
+ */
 export async function getHostVirtFeature() {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
   let capabilities;
@@ -64,7 +67,7 @@ export async function getHostVirtFeature() {
     throw vmError('LIBVIRT_ERROR', 'Failed to read the host\'s processor from libvirt', err.message);
   }
   const maker = hostCpuMaker(capabilities);
-  if (!maker) throw vmError('LIBVIRT_ERROR', 'libvirt does not name the maker of the host\'s processor');
+  if (!maker) return null;
   return SVM_MAKERS.includes(maker) ? 'svm' : 'vmx';
 }
 

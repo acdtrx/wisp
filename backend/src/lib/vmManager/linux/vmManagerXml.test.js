@@ -73,13 +73,13 @@ test('a VM says which CPU model it has, and by what name when it names one', () 
 test('nested virtualization reads from its line, by either maker\'s name, and without one from the CPU', () => {
   const nested = (cpu) => parseVMFromXML(`<domain><name>n</name>${cpu}</domain>`).nestedVirt;
   for (const name of ['vmx', 'svm']) {
-    for (const mode of ['host-passthrough', 'host-model']) {
+    for (const mode of ['host-passthrough', 'host-model', 'custom']) {
       assert.equal(nested(`<cpu mode="${mode}"><feature policy="require" name="${name}"/></cpu>`), true);
       assert.equal(nested(`<cpu mode="${mode}"><feature policy="disable" name="${name}"/></cpu>`), false);
     }
   }
   assert.equal(nested('<cpu mode="host-passthrough"><feature policy="disable" name="hle"/></cpu>'), true);
-  assert.equal(nested('<cpu mode="host-model"/>'), false);
+  assert.equal(nested('<cpu mode="host-model"/>'), true);
   assert.equal(nested('<cpu mode="custom"><model>Skylake-Client</model></cpu>'), false);
   assert.equal(nested(''), false);
 });

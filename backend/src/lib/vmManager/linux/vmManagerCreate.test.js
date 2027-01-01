@@ -26,7 +26,7 @@ const iface = {
 /** The XML createVM defined, and the bridge the host gives by default. */
 let defined;
 let defaultBridge;
-/** The maker of the host's processor, as libvirt names it. */
+/** The maker of the host's processor, as libvirt names it; null: it does not. */
 let hostCpuMaker;
 
 const url = (file) => new URL(file, import.meta.url).href;
@@ -36,7 +36,7 @@ mock.module(url('./vmManagerConnection.js'), {
       vmStartTimes: new Map(), prevVMStats: new Map(), logger: null,
       connectIface: {
         DomainDefineXML: async (xml) => { defined = xml; },
-        GetCapabilities: async () => `<capabilities><host><cpu><vendor>${hostCpuMaker}</vendor></cpu></host></capabilities>`,
+        GetCapabilities: async () => `<capabilities><host><cpu>${hostCpuMaker ? `<vendor>${hostCpuMaker}</vendor>` : ''}</cpu></host></capabilities>`,
       },
     },
     vmError,
@@ -119,6 +119,12 @@ test('nested virtualization is written either way, as the host processor\'s feat
       assert.deepEqual(dom.cpu.feature, [{ '@_policy': policy, '@_name': name }]);
     }
   }
+});
+
+test('a VM is made on a host whose processor\'s maker libvirt does not name, with no word of nested virtualization', async () => {
+  hostCpuMaker = null;
+  const dom = await definitionOf({ name: 'nested-unknown', nestedVirt: true });
+  assert.equal('feature' in dom.cpu, false);
 });
 
 test('a Secure Boot VM asks libvirt for a firmware with Secure Boot and its keys enrolled, a UEFI one for none', async () => {

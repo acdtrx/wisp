@@ -40,21 +40,34 @@ async function host(maker, cpus) {
   const definitions = new Map();
   const defined = [];
   const changes = [];
+  const warned = [];
+  const libvirt = { refuses: null, gone: false };
   const define = (xml) => { definitions.set(xml.match(/<name>([^<]+)</)[1], xml); };
   objects = new Map([['/org/libvirt/QEMU', {
     [PROPERTIES]: { Get: async () => 12_000_000 },
     'org.libvirt.Connect': {
       ListDomains: async () => [...definitions.keys()].map(pathOf),
       DomainLookupByName: async (name) => pathOf(name),
-      GetCapabilities: async () => `<capabilities><host><cpu><arch>x86_64</arch><vendor>${maker}</vendor></cpu></host></capabilities>`,
-      DomainDefineXML: async (xml) => { define(xml); defined.push(xml); },
+      GetCapabilities: async () => `<capabilities><host><cpu><arch>x86_64</arch>${maker ? `<vendor>${maker}</vendor>` : ''}</cpu></host></capabilities>`,
+      DomainDefineXML: async (xml) => {
+        if (libvirt.refuses && xml.includes(`<name>${libvirt.refuses}</name>`)) {
+          throw new Error("invalid argument: Emulator '/usr/bin/qemu-system-x86_64' does not support virt type 'kvm'");
+        }
+        define(xml);
+        defined.push(xml);
+      },
     },
   }]]);
   for (const [name, cpu] of Object.entries(cpus)) {
     define(`<domain type="kvm"><name>${name}</name><vcpu>2</vcpu>${cpu}<devices></devices></domain>`);
     objects.set(pathOf(name), {
       'org.libvirt.Domain': { GetState: async () => [SHUTOFF, 0], GetXMLDesc: async () => definitions.get(name) },
-      [PROPERTIES]: { Get: async (_iface, prop) => prop === 'Persistent' },
+      [PROPERTIES]: {
+        Get: async (_iface, prop) => {
+          if (libvirt.gone) throw new Error('Failed to connect socket');
+          return prop === 'Persistent';
+        },
+      },
     });
   }
   vmManager.disconnect();
@@ -62,10 +75,13 @@ async function host(maker, cpus) {
   return {
     ctx: {
       vmManager,
+      log: { warn: (fields, text) => warned.push(text ? `${fields.vm}: ${fields.err}` : fields) },
       setVMPendingRestart: () => { throw new Error('0018 set a restart flag'); },
       recordChange: (text) => changes.push(text),
     },
+    libvirt,
     changes,
+    warned,
     defined,
     lines: (name) => [...definitions.get(name).matchAll(/<feature ([^>]*)>/g)].map((m) => m[1].replace(/\/$/, '')),
   };
@@ -95,13 +111,47 @@ for (const [maker, own, others] of [['Intel', 'vmx', 'svm'], ['AMD', 'svm', 'vmx
   });
 }
 
-test('a VM with another CPU is left, unless it requires the other maker\'s feature', async () => {
+test('a VM whose CPU libvirt models on the host\'s is settled as one with the host\'s', async () => {
+  const { ctx, changes } = await host('Intel', {
+    silent: '<cpu mode="host-model" check="partial"/>',
+    asks: '<cpu mode="host-model"><feature policy="require" name="svm"/></cpu>',
+  });
+  await run(ctx);
+  assert.deepEqual(changes, ['silent: nested virtualization off (vmx disabled)', 'asks: nested virtualization on (vmx required)']);
+});
+
+test('a VM with a named CPU model, or none, is left, unless it requires the other maker\'s feature', async () => {
   const { ctx, changes } = await host('Intel', {
     model: '<cpu mode="custom"><model>Skylake-Client</model></cpu>',
     without: '<cpu mode="custom"><model>qemu64</model><feature policy="disable" name="svm"/></cpu>',
     none: '',
-    asks: '<cpu mode="host-model"><feature policy="require" name="svm"/></cpu>',
+    asks: '<cpu mode="custom"><model>EPYC</model><feature policy="require" name="svm"/></cpu>',
   });
   await run(ctx);
   assert.deepEqual(changes, ['asks: nested virtualization on (vmx required)']);
+});
+
+test('a VM libvirt refuses is logged and left, and the next ones are settled', async () => {
+  const { ctx, libvirt, changes, warned, lines } = await host('Intel', { stuck: hostCpu(), next: hostCpu() });
+  libvirt.refuses = 'stuck';
+  await run(ctx);
+  assert.deepEqual(lines('stuck'), []);
+  assert.deepEqual(changes, ['next: nested virtualization off (vmx disabled)']);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /^stuck: .*does not support virt type 'kvm'/);
+});
+
+test('a libvirt that goes away at a define fails the migration', async () => {
+  const { ctx, libvirt } = await host('Intel', { web: hostCpu() });
+  const connect = objects.get('/org/libvirt/QEMU')['org.libvirt.Connect'];
+  connect.DomainDefineXML = async () => { libvirt.gone = true; throw new Error('Failed to connect socket'); };
+  await assert.rejects(run(ctx), { code: 'LIBVIRT_ERROR' });
+});
+
+test('on a host whose processor\'s maker libvirt does not name, every VM is left and the log says why once', async () => {
+  const { ctx, changes, warned, defined } = await host(null, { one: hostCpu(), two: hostCpu() });
+  await run(ctx);
+  assert.deepEqual([changes, defined], [[], []]);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /does not name the maker/);
 });

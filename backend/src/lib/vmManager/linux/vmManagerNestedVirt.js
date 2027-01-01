@@ -16,7 +16,8 @@ const virtLines = (cpu) => (cpu?.feature ?? []).filter(isVirtLine);
 /** libvirt's other policies (`force`, `require` which is its default, `optional`) let the guest have it. */
 const gives = (line) => !['disable', 'forbid'].includes(line['@_policy']);
 
-const hasHostCpu = (cpu) => cpu?.['@_mode'] === 'host-passthrough';
+/** The modes that take the host's processor, its virtualization included: whole, or as the model libvirt builds from it. */
+const hasHostCpu = (cpu) => ['host-passthrough', 'host-model'].includes(cpu?.['@_mode']);
 
 /** Whether a guest with this `<cpu>` has the feature. */
 export function readNestedVirt(cpu) {
@@ -40,10 +41,10 @@ export function writeNestedVirt(dom, on, hostFeature) {
 }
 
 /**
- * Bring a definition written elsewhere, by an earlier release or on another host, to this
- * one (mutates dom). One that asks for the other maker's feature asks for this host's. One
- * with the host's CPU and no word of this host's feature has it disabled: an earlier
- * release showed such a VM as off. Returns whether the definition changed.
+ * Bring a definition of an earlier release to this one (mutates dom). One that asks for
+ * the other maker's feature asks for the host's. One with the host's CPU and no word of
+ * the host's feature has it disabled: that release showed such a VM as off. Returns
+ * whether the definition changed.
  */
 export function settleNestedVirt(dom, hostFeature) {
   const lines = virtLines(dom.cpu);
