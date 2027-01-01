@@ -45,6 +45,10 @@ export function setupSSE(reply) {
   reply.hijack();
   const raw = reply.raw;
   openStreams.set(raw, sessionId);
+  // A write after the stream was ended (a keepalive) is an 'error' event, not a
+  // throw, and uncaught it would end the process. It can come for as long as a
+  // client that stopped reading keeps the ended response from closing.
+  raw.on('error', () => { /* the stream is over: what was written has no reader */ });
   const keepalive = setInterval(() => {
     try {
       raw.write(': keepalive\n\n');
@@ -77,28 +81,25 @@ export function writeSSEError(raw, err) {
   raw.write(`data: ${JSON.stringify(errorBody(err))}\n\n`);
 }
 
-/**
- * Cut the streams a session opened. Destroyed, not ended: an ended response
+/*
+ * A stream whose session is over is destroyed, not ended: an ended response
  * waits for its client to read what is buffered, and one that stopped reading
  * would keep its stream.
  */
+
+/** Cut the streams a session opened. */
 export function closeSessionSSE(sessionId) {
   for (const [res, openedBy] of openStreams) {
     if (openedBy === sessionId) res.destroy();
   }
 }
 
-/**
- * End every open stream: at a password change, and on SIGTERM so the process can exit.
- */
+/** Cut every open stream, an API token's too. */
 export function closeAllSSE() {
-  const list = [...openStreams.keys()];
-  openStreams.clear();
-  for (const res of list) {
-    try {
-      if (!res.writableEnded) res.end();
-    } catch {
-      // Socket may already be half-closed
-    }
-  }
+  for (const res of openStreams.keys()) res.destroy();
+}
+
+/** End every open stream after what was written to it, so the process can exit on SIGTERM. */
+export function endAllSSE() {
+  for (const res of openStreams.keys()) res.end();
 }

@@ -34,7 +34,7 @@ import { startCertificateChecks, stopCertificateChecks } from './lib/hostCertifi
 import { checkCertificateStore } from './lib/hostCertificateStore.js';
 import { cancelInterruptibleJobs, refuseNewJobs } from './lib/jobs/index.js';
 import { startUpdateChecker as startWispUpdateChecker, stopUpdateChecker as stopWispUpdateChecker } from './lib/wispUpdate.js';
-import { closeAllSSE } from './lib/sse.js';
+import { endAllSSE } from './lib/sse.js';
 import { start as startDiskMonitor, stop as stopDiskMonitor } from './lib/storage/index.js';
 import { connect as connectMdns, disconnect as disconnectMdns } from './lib/mdns/index.js';
 import { checkDefaultBridgeOverride, getDefaultBridge } from './lib/networking/index.js';
@@ -272,7 +272,7 @@ async function shutdown(signal) {
   // following one gets its `cancelled`, not a stream that closed on a job that
   // is gone. A run slow to honour its signal is bounded by the deadline above.
   await cancelInterruptibleJobs();
-  closeAllSSE();
+  endAllSSE();
   if (unsubscribeMountHotplug) {
     try { unsubscribeMountHotplug(); } catch (err) { app.log.warn({ err }, 'Stopping the mount hotplug watch failed'); }
     unsubscribeMountHotplug = null;
