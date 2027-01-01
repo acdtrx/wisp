@@ -121,10 +121,6 @@ container's folder.
 `ghcr.io/servercontainers/samba`, run as root, accept the connection and the negotiate
 and then never reply; the cause is unknown.
 
-**A large file uploaded into a file mount can time out and still land.** The staged
-upload is copied whole into the mount's file before the answer, which for several GB can
-outlast the browser's 45 s wait and the CLI's 30 s.
-
 **Old versions of an uploaded image pile up.** Nothing removes an image that `wisp
 images push` has superseded; the user's direction is that cleaning is by hand for now,
 and the idea put off is that an upload removes the unused older versions under

@@ -262,6 +262,9 @@ const containerDetailSchema = {
 
 const imageRefSchema = { type: 'string', minLength: 1, pattern: '\\S' };
 
+/** The largest file a file mount's upload takes (the page refuses a larger one before it sends it: api/containers.js). */
+const MOUNT_FILE_UPLOAD_LIMIT = { bytes: 1024 ** 3, text: '1 GiB' };
+
 /** A deploy's env: each name to its value. */
 const envMapSchema = openOnPurpose({ type: 'object', additionalProperties: { type: 'string' } });
 
@@ -788,9 +791,10 @@ export default async function containerRoutes(fastify) {
   // ── Mount backing store (files/<mountName>) ───────────────────────
   // The file part streams into a temp file beside the mount's file, written
   // into that file in place once the whole body is read
-  // (lib/containerOperations.js): the reply comes right after the upload,
-  // every rejection leaves the mount as it was, and a running container
-  // reads the new content with no restart.
+  // (lib/containerOperations.js): every rejection leaves the mount as it
+  // was, and a running container reads the new content with no restart. That
+  // second write is made before the reply, so the upload's size is bounded
+  // (MOUNT_FILE_UPLOAD_LIMIT) to keep it well inside a client's wait for it.
   fastify.post('/containers/:name/mounts/:mountName/file', {
     config: { auth: 'agent' },
     schema: { params: mountParams, response: { 204: noContentSchema } },
@@ -802,7 +806,7 @@ export default async function containerRoutes(fastify) {
           name,
           mountName,
           stage: async (tmpPath, mode) => {
-            await stageSingleMultipartFile(request, tmpPath, { mode });
+            await stageSingleMultipartFile(request, tmpPath, { mode, limit: MOUNT_FILE_UPLOAD_LIMIT });
             bodyWatch.stop();
           },
         });

@@ -173,6 +173,9 @@ it off does: [the same file](CONTAINERS-CONFIG.md#secrets).
 - **`PUT …/content`** and **`POST …/file`** replace a file's content in place, so a
   running container sees it without a restart. Both work on a secret mount, and an empty
   `content` clears one.
+- **`POST …/file`** takes a file of up to 1 GiB; a larger one is `UPLOAD_TOO_LARGE`. The
+  upload is written into the mount's file before the answer, and the limit keeps that
+  short. The page refuses a larger file before it sends it.
 - **`POST …/zip`** replaces what is in a Local folder with the archive's content. The
   archive is received and its paths are checked before the job starts and before the
   folder is emptied. The folder itself stays, so a running container sees the new content.

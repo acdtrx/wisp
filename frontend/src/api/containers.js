@@ -1,5 +1,7 @@
 import { api } from './client.js';
+import { ApiError } from './errors.js';
 import { postMultipartFile } from './upload.js';
+import { formatBytes } from '../utils/formatters.js';
 
 /** OCI images in containerd (wisp namespace). */
 export function listContainerImages({ signal } = {}) {
@@ -126,7 +128,22 @@ export function killContainerApi(name) {
   return api(`/api/containers/${encodeURIComponent(name)}/kill`, { method: 'POST' });
 }
 
+/** The server's limit for a file mount's upload (backend `routes/containers.js`). */
+const MOUNT_FILE_UPLOAD_MAX_BYTES = 1024 ** 3;
+
+/**
+ * Replace a file mount's content with `file`. One over the server's limit is
+ * refused here, with the server's code: a browser sends a whole file before it
+ * reads a refusal.
+ */
 export function uploadMountFile(containerName, mountName, file, options) {
+  if (file.size > MOUNT_FILE_UPLOAD_MAX_BYTES) {
+    return Promise.reject(new ApiError({
+      status: 413,
+      code: 'UPLOAD_TOO_LARGE',
+      detail: `File too large: a file mount takes up to ${formatBytes(MOUNT_FILE_UPLOAD_MAX_BYTES)}, and this one is ${formatBytes(file.size)}`,
+    }));
+  }
   const url = `/api/containers/${encodeURIComponent(containerName)}/mounts/${encodeURIComponent(mountName)}/file`;
   return postMultipartFile(url, file, options);
 }
