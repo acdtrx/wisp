@@ -90,7 +90,7 @@ function NicEditor({ index, opened, bridges = [], onSubmit, onClose }) {
         hint={macBreaksGuestNetwork ? (
           <span className="inline-flex items-center gap-1 text-status-warning">
             <AlertTriangle size={12} aria-hidden />
-            If this VM has a first boot setup, save it again after this: until then the guest has no address.
+            If this VM has a first boot setup, save it again after this: until then the guest may have no address.
           </span>
         ) : null}
       >

@@ -178,7 +178,7 @@ export async function generateCloudInitISO(vmName, config, opts) {
     // config keeps its id and runs nothing again, and any edit gets a new one.
     // The first adapter's MAC is in the hash too: cloud-init's default network
     // config matches the adapter by its MAC and is written once per instance-id,
-    // so a guest with a new MAC and its old id comes up with no address.
+    // so a guest with a new MAC and its old id looks for an adapter that is gone.
     const hash = createHash('sha256').update(userData).update(`first-nic: ${firstNicMac?.toLowerCase() ?? ''}`);
     const instanceId = `${vmName}-${hash.digest('hex').slice(0, 12)}`;
     const metaData = yamlDump(
