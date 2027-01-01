@@ -10,11 +10,6 @@ import { validateAndNormalizeMounts } from './containerManagerMounts.js';
 import { validateAndNormalizeDevices } from './containerManagerDevices.js';
 import { resolveMount } from './containerPaths.js';
 
-/** Fields a running task only picks up on its next start. */
-export const RESTART_FIELDS = new Set([
-  'image', 'command', 'cpuLimit', 'memoryLimitMiB', 'env', 'mounts', 'devices', 'network', 'runAsRoot',
-]);
-
 /** `list` normalised as a save writes it; a stored list today's checks refuse is compared as it is. */
 function normalisedList(list, normalize) {
   const raw = Array.isArray(list) ? list : [];
@@ -35,8 +30,9 @@ function stableJson(value) {
 }
 
 /**
- * The one test of "this change needs a restart": the RESTART_FIELDS of a
- * config as the running task would see them — mounts and devices normalised,
+ * The one test of "this change needs a restart": the fields of a config that a
+ * running task only picks up at its next start, as the task would see them —
+ * mounts and devices normalised,
  * a mount's `secret` left out (a file mode, applied live), the network without
  * the addresses a start writes. A container that is on needs a restart when
  * its signature before a save differs from its signature after.

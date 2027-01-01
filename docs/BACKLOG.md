@@ -159,8 +159,8 @@ files, mostly those same shared ones, are off the `containerManager*` naming; pl
 for after the 3.1.0 release.
 
 **containerApps' duplicates.** The backend's and the frontend's app registries both hold
-each app's label, description, default image and `allowCustomImage`, and four modules
-rename `createAppError`; planned for after the 3.1.0 release.
+each app's label, description and default image, and four modules rename
+`createAppError`; planned for after the 3.1.0 release.
 
 **A container that exits while its lock is held keeps its run open.** An exit during a
 backup, a save or a mount operation leaves the run without an end time, and its last
@@ -290,5 +290,3 @@ group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metada
 libvirt refuses, `machineType: "i440fx"` is not a QEMU machine name, and the cloud-init
 network section is written into user-data.
 
-**Three exports nothing reads.** `RESTART_FIELDS` in the container manager,
-`allowCustomImage` in the backend's app registry, and `answerQuery` in the DNS forwarder.

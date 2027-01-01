@@ -293,7 +293,7 @@ function ptrNameToIPv6(qname) {
  * @param {Buffer} packet
  * @param {'udp'|'tcp'} transport
  */
-export async function answerQuery(packet, transport) {
+async function answerQuery(packet, transport) {
   const q = parseQuery(packet);
   if (!q) return null;
 
