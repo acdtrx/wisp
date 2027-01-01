@@ -20,10 +20,8 @@ are in [API-VMS.md](API-VMS.md), and the form is in [UI-VM.md](UI-VM.md).
   again.
 - The password is set for a user that already exists too. A password that was removed is
   locked in the guest at its next boot.
-- The seed made at create has no network part, since the VM has no MAC yet. One made by a
-  later save or a restore has it, matched to the first adapter's MAC: so the first save
-  after a create makes a new id even with nothing edited, and after that MAC changes the
-  setup has to be saved again.
+- The seed says nothing of the network. The guest takes cloud-init's own default, DHCP on
+  its first adapter; a further adapter is set up in the guest.
 - Everything in the seed is written by a YAML serializer, so a field's text cannot add a
   key.
 

@@ -104,7 +104,7 @@ the code's table in step.
 | `UPLOAD_TOO_LARGE` | 413 | The upload exceeds its size limit |
 | `URI_TOO_LONG` | 414 | The URL or a route parameter is too long |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | A content type the route does not take |
-| `VM_ALREADY_RUNNING` | 409 | The VM is already running |
+| `VM_ALREADY_RUNNING` | 409 | The VM is on, so it cannot be started |
 | `VM_NOT_RUNNING` | 409 | The VM is not running |
 | `VM_NOT_PAUSED` | 409 | The VM is not paused |
 | `VM_EXISTS` | 409 | A VM by that name exists |

@@ -36,7 +36,8 @@ In this order:
 - **Start-up**: whether the VM starts with the host.
 - **System**: the profile, "Unknown" for a VM Wisp neither created nor migrated, and the
   settings in one line. Expert settings holds the technical ones. View XML shows the
-  definition.
+  definition. The machine and the CPU model are no settings: the line names them only for
+  a VM that has another than Wisp makes.
 
 **The lock.** Size, disks, Network and Expert settings need the VM shut off, and so do
 Rename and Back up now. While it is on, their actions are disabled with "stop the VM

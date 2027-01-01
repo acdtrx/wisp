@@ -32,6 +32,8 @@ are in [API.md](API.md), and what each command does to the VM in
 - Create, start, stop, force stop, delete and backup are jobs. The others are done when
   they answer, except a reboot: its answer says the request was sent. A job's result is `{
   name }`, and a backup's `{ timestamp }`.
+- A start takes a VM that is shut off. One that is on is refused in the request with
+  `VM_ALREADY_RUNNING`, and for a paused VM the message says to resume it.
 - What refuses a command (the name taken, the lock held, the wrong state) answers the
   request, before any job exists. What a create finds inside an image fails its job.
 - A create reports its steps: `validating`, `copying` with a `percent`, `resizing`,
@@ -39,10 +41,15 @@ are in [API.md](API.md), and what each command does to the VM in
 - **A create makes a disk unless told not to**: without `disk`, or without its `type`, the
   VM gets a new one, of 32 GB when no size is given. `disk: { "type": "none" }` leaves it
   out. `disk2` is the opposite: without a `type` it is ignored. The disks made take `sda`
-  and `sdb` in order, so `disk2` is `sda` only when `disk` is `none`.
+  and `sdb` in order, so `disk2` is `sda` only when `disk` is `none`. A disk that names no
+  `bus` takes its profile's, the one made without `disk` too.
+- **No request names a machine or a CPU model**: every VM is made on Q35 with the host's
+  CPU ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#creation)). `machineType` and `cpuMode` are in
+  a VM's answer alone, as libvirt holds them.
 - Disk and ISO paths are absolute, or relative to the image library.
 - A `PATCH` holds the fields that change. `nics` is the whole list, and `iconId: null`
-  returns to the default icon.
+  returns to the default icon. A `bridge` adapter sent without `source` joins the default
+  bridge, as at create.
 - A new disk is asked for by `sizeGB` and an existing image by `path`: exactly one of the
   two.
 - A delete takes the disks only with `deleteDisks=true`.
@@ -56,8 +63,6 @@ The schema takes any string for these. What becomes of another value:
 | `osType` | `Linux`, `Windows` | Taken as `Linux` silently: `windows` gets no Windows tuning |
 | `firmware` (create) | `uefi`, `uefi-secure`, `bios` | Makes a BIOS VM, silently |
 | `bootOrder` | `hd`, `cdrom`, `network` | At create it silently becomes `network`; in a `PATCH` it goes to libvirt |
-| `machineType` (create) | `q35`, or another machine name QEMU has | Goes to libvirt |
-| `cpuMode` | `host-passthrough`, `host-model`, `qemu64` | Goes to libvirt |
 | `bus` of a create's disk | `virtio`, `scsi`, `sata`, `ide` | Goes to libvirt |
 | `type` of an adapter | `bridge`, `network` | Goes to libvirt |
 | `model` of an adapter | `virtio`, or another model QEMU has | Goes to libvirt |

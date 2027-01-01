@@ -14,9 +14,9 @@ limits are the schemas in `routes/vms.js`, and the values those leave open are i
   resizing a disk, a rename, a backup. A VM that is on gets its CD and USB changes live,
   counts in the host's running VMs and allocations, and is marked as needing a restart by
   an edit.
-- Stop, reboot and suspend act on a running VM, and resume on a paused one. Force stop
-  acts on any VM that is on. A paused VM is resumed or force-stopped: its guest cannot act
-  on a stop.
+- Start acts on a VM that is shut off. Stop, reboot and suspend act on a running VM, and
+  resume on a paused one. Force stop acts on any VM that is on. A paused VM is resumed or
+  force-stopped: its guest cannot act on a stop.
 - **Stop asks the guest to shut down and waits until the VM is off**, whatever turned it
   off. A guest that is still on after 5 minutes fails the stop, and the VM is left as it
   is. A second stop joins the one that waits, and a force stop is accepted meanwhile.
@@ -46,8 +46,14 @@ limits are the schemas in `routes/vms.js`, and the values those leave open are i
   ([BACKUPS.md](BACKUPS.md#restoring)).
 - A create that fails removes the directory it made. A failure to turn on autostart is
   logged, and the VM stands.
-- Firmware, machine type and a disk's bus are set at create, or when the disk is added,
-  and stay.
+- Firmware and a disk's bus are set at create, or when the disk is added, and stay.
+- **Every VM has the Q35 machine and the host's CPU**, and neither is a setting. The guest
+  sees the host's processor with all it offers; a named CPU model is for moving a running
+  VM between hosts, which Wisp does not do. A VM that has another machine or CPU model,
+  made by an earlier Wisp or outside it, keeps it through every edit.
+- **A VM made with Secure Boot has it enforced**, with Microsoft's keys enrolled: Windows
+  11 and a signed Linux boot, and an unsigned loader does not. It reads back as
+  `uefi-secure`.
 - libvirt makes a UEFI VM's variables file, `VARS.fd` in the VM's directory, from the
   firmware's template at the first start.
 
