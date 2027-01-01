@@ -86,7 +86,7 @@ the code's table in step.
 | `CONTAINER_SERVICE_NOT_FOUND` | 404 | The container has no such mDNS service |
 | `CONTAINER_IMAGE_NOT_FOUND` | 404 | The image is not in containerd |
 | `CONTAINER_RUN_NOT_FOUND` | 404 | The container has no run by that id |
-| `RUNNER_NOT_FOUND` | 404 | No runner by that name |
+| `RUNNER_NOT_FOUND` | 404 | No runner by that name, or the one a start's input was sent to is gone |
 | `RUNNER_RUN_NOT_FOUND` | 404 | The runner holds no run by that name |
 | `RUNNER_OUTPUT_NOT_FOUND` | 404 | The run has no kept folder by that name, or the folder has no file at that path |
 | `LIBRARY_FILE_NOT_FOUND` | 404 | The image library has no file by that name |

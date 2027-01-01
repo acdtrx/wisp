@@ -1,9 +1,10 @@
 /**
  * Wisp's own tar reader and writer, for a run's input and output
  * (docs/specs/RUNNERS.md, Folders and Output): in the process, as they stream.
- * What the reader takes, and the events it gives, depend on the archive's bytes
- * alone, never on how they are split or how fast they come: an input is checked
- * in one reading and unpacked in another.
+ * Whether the reader takes an archive, and the entries of one it takes, depend
+ * on the archive's bytes alone, never on how they are split or how fast they
+ * come: an input is checked in one reading and unpacked in another. An archive
+ * refused for two reasons may be refused for either.
  *
  * The reader takes ustar, pax (`x` headers: path, linkpath, size, mtime) and
  * GNU (`L`/`K` long names, base-256 numbers); a `g` header is skipped. Only

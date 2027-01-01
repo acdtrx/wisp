@@ -358,7 +358,7 @@ export async function createContainerBackup(name, destinationPath, { onProgress,
  * List container backups under each destination's `containers/` subdirectory.
  *
  * @param {Array<{ id: string, path: string, label: string }>} destinations - Caller-supplied roots; `id` is opaque (the route layer maps it to/from the API's `destinationId`).
- * @param {Map<string, object>} [manifests] - the manifests read so far, by backup path: for a caller that lists again and again, which then reads only the new ones. A manifest is written once, and last.
+ * @param {Map<string, object>} [manifests] - the manifests read so far, by backup path: for a caller that lists again and again, which then reads only the new ones. Wisp writes a manifest once, and last; one changed or removed by hand while the caller holds the map is still read as it was.
  * @returns {Promise<Array<{ name: string, workloadId: unknown, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number, image?: string | null }>>} - `name` is the folder's; `workloadId` what the manifest holds as the container's `uuid`, unchecked; `path` is internal, routes drop it before serializing.
  */
 export async function listContainerBackups(destinations, manifests = new Map()) {
