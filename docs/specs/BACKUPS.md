@@ -162,6 +162,8 @@ stopped.
 
 - By default it first takes a backup of the current state to the same destination. When
   that fails, the container is untouched.
+- The backup's manifest and its archive must both name that container; another name is
+  `BACKUP_INVALID`, before the container is touched.
 - The archive is extracted and checked before the live directory is swapped for it; a swap
   that fails puts the old one back.
 - The archived `container.json` replaces the live one whole, the MAC included, so later

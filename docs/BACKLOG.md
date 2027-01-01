@@ -263,10 +263,6 @@ read.
 
 Read from the code while the docs were checked against it, and reproduced by no one.
 
-**Restore in place acts on the manifest's name.** The lock, the checks and the safety
-backup use the name in the request, and the restore uses `name` from the backup's
-manifest, so an edited manifest could replace another container.
-
 **A bridge a runner uses can be deleted.** `networkBridgeUsage.js` counts VMs and
 containers and not runners.
 

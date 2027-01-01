@@ -708,7 +708,7 @@ export function startContainerRestoreJob({ name, destinationId, timestamp, safet
           report: scaled(0, 45, 'safety-'),
         });
       }
-      return restoreContainerBackupInPlace(backupPath, {
+      return restoreContainerBackupInPlace(name, backupPath, {
         onProgress: scaled(safetyBackup ? 45 : 0, safetyBackup ? 55 : 100),
       });
     },

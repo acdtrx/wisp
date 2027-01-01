@@ -750,19 +750,22 @@ export async function restoreContainerBackup({ newName: newNameTrim, manifest, a
 }
 
 /**
- * Restore a container backup over the live container its manifest names, which
- * must exist and be stopped: its directory is swapped whole, so config edits made
- * after the backup go with it. The name and the live container's `uuid` stay, and
- * so does the containerd record, made again when it is missing.
+ * Restore a container backup over the live container `name`, which must exist
+ * and be stopped: its directory is swapped whole, so config edits made after the
+ * backup go with it. The name and the live container's `uuid` stay, and so does
+ * the containerd record, made again when it is missing. The backup must be of
+ * `name` by its manifest and by its archive: the caller's lock, checks and safety
+ * backup are of that container, and a backup is untrusted input.
  */
-export async function restoreContainerBackupInPlace(backupPath, { onProgress } = {}) {
+export async function restoreContainerBackupInPlace(name, backupPath, { onProgress } = {}) {
   const emit = (step, data = {}) => {
     if (typeof onProgress === 'function') onProgress({ step, ...data });
   };
 
   const { manifest, archivePath } = await readContainerBackupManifest(backupPath);
-  const name = manifest.name;
-  validateContainerName(name);
+  if (manifest.name !== name) {
+    throw containerError('BACKUP_INVALID', `This backup's manifest names container "${manifest.name}", not "${name}": restore it as a new container instead`);
+  }
 
   const finalDir = getContainerDir(name);
   try {
