@@ -228,12 +228,15 @@ export async function buildApp(log) {
 
   await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 * 1024 } });
 
+  // Before the auth hook: the plugin closes the connection of an upgrade that was
+  // refused only for a request its own onRequest hook has seen, and a hook that
+  // refuses ends the chain.
+  await app.register(fastifyWebsocket);
+
   app.addHook('onRequest', createAuthHook());
   // After the auth hook, before parsing and validation: a CLI of another
   // version is refused whatever its request holds.
   app.addHook('onRequest', createCliVersionHook());
-
-  await app.register(fastifyWebsocket);
 
   app.register(authRoutes, { prefix: '/api/auth' });
   app.register(cliRoutes, { prefix: '/api' });

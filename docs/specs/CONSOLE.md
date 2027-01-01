@@ -22,7 +22,8 @@ WebSocket.
   whatever its scope, so a leaked one opens no shell ([AUTH.md](AUTH.md)). No credential
   travels in the URL.
 - The session, the name and the terminal's size are checked before the upgrade. A refusal
-  there is an HTTP answer that the browser shows only as a close `1006`.
+  there is an HTTP answer that the browser shows only as a close `1006`, and Wisp closes
+  the connection after it.
 - **The request's `Origin` must be Wisp's own host.** CORS does not cover WebSockets, and
   the cookie is sent from a sibling subdomain too. `WISP_ALLOWED_WS_ORIGINS`, a
   comma-separated list, adds origins for a frontend served from elsewhere.
