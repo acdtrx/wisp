@@ -13,6 +13,8 @@ jobs and the events stream are [API.md](API.md)'s. This file holds what those do
   delete is `{ name }`, and of an image update `{ name, image, imageDigest }`.
 - **Starts never wait for each other**, and an input that is uploading does not hold the
   runner: a job can take it meanwhile, and the start is then refused once its input is in.
+  A runner deleted meanwhile refuses the start with `RUNNER_NOT_FOUND`, also when another
+  was made under its name: the input was sent to the one that is gone.
 - **An `agent` token** never chooses a runner's bridge: one it creates is on the default
   bridge, and it edits any runner but for its `network`. It deletes none
   ([AUTH.md](AUTH.md)).
