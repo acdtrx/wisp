@@ -1,6 +1,6 @@
 import { ApiError, CLIENT_CODES, errorFromBody, errorText, isSessionLost } from './errors.js';
 
-// Cookie-based session — the JWT lives in an HttpOnly cookie (`wisp_session`)
+// Cookie-based session — its token lives in an HttpOnly cookie (`wisp_session`)
 // the backend sets on /api/auth/login. JS never reads or stores it. The
 // non-HttpOnly `wisp_csrf` cookie holds the per-session CSRF token; we read
 // it here and echo it as `X-CSRF-Token` on state-changing requests

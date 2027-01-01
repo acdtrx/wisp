@@ -20,7 +20,7 @@ let app;
 let port;
 
 before(async () => {
-  const { setPassword } = await import('../lib/auth.js');
+  const { setPassword } = await import('../lib/password.js');
   await setPassword('a-password');
   const { buildApp } = await import('../app.js');
   ({ app } = await buildApp(Fastify({ logger: { level: 'silent' } }).log));

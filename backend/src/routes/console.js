@@ -7,7 +7,7 @@ import { vmParamsSchema } from './schemas.js';
 
 export default async function consoleRoutes(fastify) {
   // VNC: TCP proxy to QEMU VNC port. Auth already handled by the global
-  // onRequest hook (cookie-based JWT) — by the time we run, request.user is
+  // onRequest hook (the session cookie) — by the time we run, request.user is
   // set. The Origin check below stops cross-origin pages from opening this WS
   // even with a stolen cookie (CORS does not apply to WebSocket).
   // An invalid name is refused by the schema, before the upgrade.

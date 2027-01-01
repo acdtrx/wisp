@@ -1,9 +1,10 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 import { createAppError } from './appErrors.js';
 import { getRawApiTokens, withSettingsWriteLock } from './settings.js';
 import { createEmitter } from './base/index.js';
 import { log } from './log.js';
+import { hashToken } from './tokenHash.js';
 
 const TOKEN_RANDOM_BYTES = 32;
 const LABEL_MAX_LENGTH = 64;
@@ -16,10 +17,6 @@ export const subscribeApiTokensChange = tokensChange.subscribe;
 
 function announceApiTokensChange() {
   tokensChange.emit();
-}
-
-function hashToken(token) {
-  return createHash('sha256').update(token).digest('hex');
 }
 
 /**

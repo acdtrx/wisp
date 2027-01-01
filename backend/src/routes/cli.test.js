@@ -32,7 +32,7 @@ process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 let app;
 
 before(async () => {
-  const { setPassword } = await import('../lib/auth.js');
+  const { setPassword } = await import('../lib/password.js');
   await setPassword('test-login-password');
   const { buildApp } = await import('../app.js');
   ({ app } = await buildApp(Fastify({ logger: { level: 'silent' } }).log));

@@ -2,7 +2,7 @@
  * Server-Sent Events helpers for Fastify reply.
  */
 import { createAppError, errorBody } from './appErrors.js';
-import { isSessionEnded } from './endedSessions.js';
+import { isSessionActive } from './sessions.js';
 
 /**
  * Each open stream, and the session it was opened with; null for an API token's.
@@ -36,12 +36,12 @@ export function onSSEClose(reply, teardown) {
 /**
  * Hijack the reply and set SSE headers. Call before writing to reply.raw.
  * Also starts a periodic comment-line keepalive on the connection.
- * Throws AUTH_INVALID when the session was signed out since the auth hook passed
+ * Throws AUTH_INVALID when the session ended since the auth hook passed
  * the request (during an `await` in the handler): its streams are closed already.
  */
 export function setupSSE(reply) {
   const sessionId = reply.request.user?.sessionId ?? null;
-  if (isSessionEnded(sessionId)) throw createAppError('AUTH_INVALID', 'You signed out: sign in again');
+  if (sessionId !== null && !isSessionActive(sessionId)) throw createAppError('AUTH_INVALID', 'Your session has ended: sign in again');
   reply.hijack();
   const raw = reply.raw;
   openStreams.set(raw, sessionId);

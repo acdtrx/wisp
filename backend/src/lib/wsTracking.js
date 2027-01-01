@@ -4,7 +4,7 @@
  * console opened before would keep serving until the operator disconnected, even
  * though new connections would (correctly) be rejected.
  */
-import { isSessionEnded } from './endedSessions.js';
+import { isSessionActive } from './sessions.js';
 
 /** Each live socket, and the session it was opened with (consoles take nothing else). */
 const liveSockets = new Map();
@@ -43,8 +43,8 @@ export function trackWebSocket(socket, request, { pingIntervalMs = WS_PING_INTER
     clearInterval(timer);
     liveSockets.delete(socket);
   });
-  // Signed out between the auth hook and the upgrade.
-  if (isSessionEnded(sessionId)) closeSocket(socket, SIGNED_OUT);
+  // Ended between the auth hook and the upgrade.
+  if (!isSessionActive(sessionId)) closeSocket(socket, SIGNED_OUT);
 }
 
 /** How long a peer has to answer the close before its socket is cut, and with it the shell or VNC connection behind it. */

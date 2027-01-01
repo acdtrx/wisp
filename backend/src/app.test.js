@@ -38,7 +38,7 @@ let app;
 
 before(async () => {
   // wisp-password beside the config file, where lib/auth.js reads it.
-  const { setPassword } = await import('./lib/auth.js');
+  const { setPassword } = await import('./lib/password.js');
   await setPassword(PASSWORD);
   const { buildApp } = await import('./app.js');
   ({ app } = await buildApp(Fastify({ logger: { level: 'silent' } }).log));

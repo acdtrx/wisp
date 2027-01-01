@@ -1,20 +1,11 @@
-import { after, mock, test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 
 import { createAppError } from './appErrors.js';
-
-// The ended sessions, which a stream's opening reads, are beside the config file:
-// set its path before the module loads.
-const dir = mkdtempSync(path.join(tmpdir(), 'wisp-sse-test-'));
-process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
-after(() => rmSync(dir, { recursive: true, force: true }));
-const { closeAllSSE, setupSSE, writeSSEError } = await import('./sse.js');
+import { closeAllSSE, setupSSE, writeSSEError } from './sse.js';
 
 /** A stand-in for the response stream: records what was written. */
 function fakeResponse() {

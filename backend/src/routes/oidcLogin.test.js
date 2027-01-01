@@ -64,7 +64,7 @@ process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 let app;
 
 before(async () => {
-  const { setPassword } = await import('../lib/auth.js');
+  const { setPassword } = await import('../lib/password.js');
   await setPassword('test-login-password');
   const { buildApp } = await import('../app.js');
   ({ app } = await buildApp(Fastify({ logger: { level: 'silent' } }).log));
@@ -104,20 +104,36 @@ test('a HEAD on the SSO routes is no route: it neither starts nor completes a lo
   assert.ok(get.cookies.some((c) => c.name === 'wisp_session' && c.value));
 });
 
+/** Sign in through the stub issuer: the headers a browser sends with a write. */
+async function signIn() {
+  const res = await app.inject({ method: 'GET', url: await startLogin() });
+  const { wisp_session: session, wisp_csrf: csrf } = Object.fromEntries(res.cookies.map((c) => [c.name, c.value]));
+  return { cookie: `wisp_session=${session}; wisp_csrf=${csrf}`, 'x-csrf-token': csrf };
+}
+
+const read = (headers) => app.inject({ method: 'GET', url: '/api/settings', headers });
+
+async function assertRefused(headers) {
+  const res = await read(headers);
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.json().error, 'AUTH_INVALID');
+}
+
 test('a sign-out ends the session of a single sign-on login, and not another login\'s', async () => {
-  const signIn = async () => {
-    const res = await app.inject({ method: 'GET', url: await startLogin() });
-    const { wisp_session: session, wisp_csrf: csrf } = Object.fromEntries(res.cookies.map((c) => [c.name, c.value]));
-    return { cookie: `wisp_session=${session}; wisp_csrf=${csrf}`, 'x-csrf-token': csrf };
-  };
   const [ended, other] = [await signIn(), await signIn()];
-  const read = (headers) => app.inject({ method: 'GET', url: '/api/settings', headers });
   assert.equal((await read(ended)).statusCode, 200);
 
   const signedOut = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: ended });
   assert.equal(signedOut.statusCode, 204);
-  const refused = await read(ended);
-  assert.equal(refused.statusCode, 401);
-  assert.equal(refused.json().error, 'AUTH_INVALID');
+  await assertRefused(ended);
   assert.equal((await read(other)).statusCode, 200);
+});
+
+test('a change of the password ends the session of a single sign-on login, and the next login works', async () => {
+  const session = await signIn();
+  assert.equal((await read(session)).statusCode, 200);
+  const { setPassword } = await import('../lib/password.js');
+  await setPassword('another-password');
+  await assertRefused(session);
+  assert.equal((await read(await signIn())).statusCode, 200);
 });

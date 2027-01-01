@@ -8,7 +8,7 @@ import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -18,8 +18,6 @@ import Fastify from 'fastify';
 
 const FIRST_PASSWORD = 'first-password';
 const SECOND_PASSWORD = 'second-password';
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wisp-sign-out-test-'));
 writeFileSync(path.join(dir, 'wisp-config.json'), '{}');
@@ -47,14 +45,13 @@ mock.module(new URL('../lib/containerManager/index.js', import.meta.url).href, {
 let app;
 
 before(async () => {
-  const { setPassword } = await import('../lib/auth.js');
+  const { setPassword } = await import('../lib/password.js');
   await setPassword(FIRST_PASSWORD);
   const { buildApp } = await import('../app.js');
   ({ app } = await buildApp(Fastify({ logger: { level: 'silent' } }).log));
 });
 
 after(async () => {
-  mock.timers.reset();
   await app?.close();
   await new Promise((resolve) => vnc.close(resolve));
   rmSync(dir, { recursive: true, force: true });
@@ -183,25 +180,6 @@ test('a stream still on its way to open at the sign-out is refused', async () =>
   await assertStreamRefused(await logs);
 });
 
-test('a sign-out ends the cookies issued before and after a re-issue alike', async () => {
-  mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  try {
-    for (const signedOutWith of ['issued', 'reissued']) {
-      const issued = await signIn();
-      mock.timers.tick(2 * HOUR_MS);
-      const reissued = sessionOf(await read(issued));
-      assert.notEqual(reissued.cookie, issued.cookie);
-      assert.equal((await read(issued)).statusCode, 200);
-
-      await signOut({ issued, reissued }[signedOutWith]);
-      await assertRefused(issued);
-      await assertRefused(reissued);
-    }
-  } finally {
-    mock.timers.reset();
-  }
-});
-
 /** The status and error code another process's app, over the same config folder, answers `session`. */
 async function readAfterRestart(session) {
   const script = `
@@ -222,28 +200,6 @@ test('a session signed out is refused after a restart, and one that was not goes
   await signOut(ended);
   assert.deepEqual(await readAfterRestart(ended), [401, 'AUTH_INVALID']);
   assert.deepEqual(await readAfterRestart(kept), [200, null]);
-});
-
-test('an ended session is forgotten at a sign-out after its cookies expired, and not before', async () => {
-  const recorded = () => JSON.parse(readFileSync(path.join(dir, 'ended-sessions.json'), 'utf8')).sessions.length;
-  mock.timers.enable({ apis: ['Date'], now: Date.now() + 30 * DAY_MS }); // past every other test's sign-outs
-  try {
-    const first = await signIn();
-    await signOut(first);
-    assert.equal(recorded(), 1);
-
-    mock.timers.tick(7 * DAY_MS - 1000);
-    await signOut(await signIn());
-    assert.equal(recorded(), 2);
-    await assertRefused(first);
-
-    mock.timers.tick(1000);
-    await signOut(await signIn());
-    assert.equal(recorded(), 2); // the second and the third: the first is forgotten
-    await assertRefused(first); // its cookie has expired
-  } finally {
-    mock.timers.reset();
-  }
 });
 
 // Last: it changes the password the other tests sign in with.
