@@ -19,6 +19,11 @@ export const backoffState = new Map();
 /** Names of the containers started or stopped through Wisp since it started. */
 const startedOrStopped = new Set();
 
+/** Before the first connect a command is refused by its first containerd call, after it noted what it was about to do: it started or stopped nothing. */
+function markStartedOrStopped(name) {
+  if (containerState.connected) startedOrStopped.add(name);
+}
+
 function log() {
   return containerState.logger;
 }
@@ -62,7 +67,7 @@ export function cancelPendingRestart(name) {
  * @returns {boolean} true when a scheduled restart was cancelled
  */
 export function noteIntentionalStop(name, pid = null) {
-  startedOrStopped.add(name);
+  markStartedOrStopped(name);
   const cancelled = cancelPendingRestart(name);
   if (cancelled) {
     log()?.info?.({ container: name }, 'Pending restart-policy restart cancelled by a Wisp stop');
@@ -84,7 +89,7 @@ export function noteIntentionalStop(name, pid = null) {
  * pending policy restart and stamps the run start used for the backoff reset.
  */
 export function noteContainerStart(name) {
-  startedOrStopped.add(name);
+  markStartedOrStopped(name);
   cancelPendingRestart(name);
   const state = backoffState.get(name);
   if (state) state.lastStartAt = Date.now();

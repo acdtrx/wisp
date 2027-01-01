@@ -11,7 +11,7 @@ import path from 'node:path';
 
 const MANAGER = [
   'startOneOffTask', 'getOneOffTaskLabels', 'getOneOffTask', 'waitForOneOffTask', 'signalOneOffTask', 'readOneOffTaskUsage',
-  'removeOneOffTask', 'listOneOffTasks', 'listStrayOneOffNetns', 'applyEnvPatch', 'validateEnvPatch', 'getImageDigest',
+  'removeOneOffTask', 'listOneOffTasks', 'listStrayOneOffNetns', 'applyEnvPatch', 'validateEnvPatch', 'getImageDigest', 'assertContainerdConnected',
 ];
 mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
   exports: Object.fromEntries(MANAGER.map((name) => [name, () => { throw new Error(`${name} is not this test's`); }])),

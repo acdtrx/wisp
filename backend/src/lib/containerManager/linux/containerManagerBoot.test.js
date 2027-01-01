@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import { containerError } from '../containerManagerShared.js';
 import { setOperationLockAcquirer } from './containerOperationGuard.js';
+import { containerState } from './containerManagerConnection.js';
 import { noteContainerStart, noteIntentionalStop } from './containerManagerRestartState.js';
 
 /** The containers an operation holds. */
@@ -31,6 +32,8 @@ let onStart = () => {};
 const url = (path) => new URL(path, import.meta.url).href;
 mock.module(url('./containerManagerConfigIo.js'), {
   exports: {
+    writeContainerConfig: async () => {},
+    notifyContainerConfigWrite: () => {},
     readContainerConfig: async (name) => {
       if (!containers.has(name)) throw containerError('CONTAINER_NOT_FOUND', `Container "${name}" not found`);
       return { name, autostart: containers.get(name).autostart };
@@ -48,7 +51,13 @@ mock.module(url('./containerManagerList.js'), {
 });
 mock.module(url('./containerManagerLifecycle.js'), {
   exports: {
-    getTaskState: async (name) => (containers.get(name)?.status ? { status: containers.get(name).status } : null),
+    isTaskOn: () => false,
+    waitForStop: async () => true,
+    cleanupTask: async () => null,
+    getTaskState: async (name) => {
+      if (!containerState.connected) throw containerError('NO_CONTAINERD', 'Not connected to containerd');
+      return containers.get(name)?.status ? { status: containers.get(name).status } : null;
+    },
     resumeContainer: async (name) => { resumed.push(name); },
   },
 });
@@ -61,6 +70,8 @@ mock.module(url('./containerManagerStart.js'), {
   },
 });
 
+const { deleteContainer } = await import('./containerManagerDelete.js');
+const { renameContainer } = await import('./containerManagerRename.js');
 const {
   startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
 } = await import('./containerManagerBoot.js');
@@ -72,6 +83,7 @@ const log = { info() {}, warn: (_fields, message) => warnings.push(message) };
 const running = () => ({ log, signal: new AbortController().signal });
 
 beforeEach(() => {
+  containerState.connected = true;
   containers.clear();
   started.length = 0;
   resumed.length = 0;
@@ -101,6 +113,16 @@ test('autostart passes over a container a command holds, and one started or stop
   release();
   assert.deepEqual(started, ['untouched']);
   assert.deepEqual(warnings, []);
+});
+
+test('autostart starts a container whose rename or delete was refused while containerd was down', async () => {
+  for (const name of ['renamed', 'deleted']) containers.set(name, { status: null, autostart: true });
+  containerState.connected = false;
+  await assert.rejects(renameContainer('renamed', 'other'), { code: 'NO_CONTAINERD' });
+  await assert.rejects(deleteContainer('deleted'), { code: 'NO_CONTAINERD' });
+  containerState.connected = true;
+  await startAutostartContainersAtBackendBoot(running());
+  assert.deepEqual(started, ['renamed', 'deleted']);
 });
 
 test('a container left paused is resumed; one a running backup paused is not, nor one whose backup ended since', async () => {

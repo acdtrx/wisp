@@ -22,6 +22,10 @@ let imageWorkingDir = '/';
 let termExits = true;
 /** When set, a start waits for it before it makes its task (a launch Wisp's stop cuts). */
 let startGate = null;
+/** When set, a start that has made its task waits for it before it answers (`reached`): the process runs, and Wisp does not know it yet. */
+let startAnswerGate = null;
+/** How many times a task's state was read. */
+let taskReads = 0;
 /** When set, reading an ended run's usage waits for it: the end is held while it is recorded. */
 let usageGate = null;
 /** When set, publishing a run's name waits for it: the launch is held after its task runs. */
@@ -63,6 +67,7 @@ function assertContainerdUp() {
 }
 
 const containerManager = {
+  assertContainerdConnected: () => assertContainerdUp(),
   validateEnvPatch: () => {},
   applyEnvPatch: () => false,
   getImageDigest: async () => imageDigest,
@@ -81,6 +86,10 @@ const containerManager = {
     await opts.prepareWorkingDir(imageWorkingDir);
     opts.signal?.throwIfAborted();
     tasks.set(opts.id, { status: 'RUNNING', pid: 4000 + tasks.size, exitStatus: null, waiters: [], opts, signals: [] });
+    if (startAnswerGate) {
+      startAnswerGate.reached.resolve();
+      await startAnswerGate.open.promise;
+    }
     return { pid: tasks.get(opts.id).pid, ip: '10.0.0.5/24' };
   },
   getOneOffTaskLabels: async (id) => {
@@ -88,6 +97,7 @@ const containerManager = {
     return tasks.get(id)?.opts.labels ?? null;
   },
   getOneOffTask: async (id) => {
+    taskReads += 1;
     assertContainerdUp();
     const t = tasks.get(id);
     return t ? { status: t.status, pid: t.pid, exitStatus: t.exitStatus, exitedAt: t.status === 'STOPPED' ? (t.exitedAt ?? null) : null } : null;
@@ -95,6 +105,8 @@ const containerManager = {
   waitForOneOffTask: (id, { signal }) => new Promise((resolve, reject) => {
     const t = tasks.get(id);
     if (!t || t.status === 'STOPPED') return resolve({ exitStatus: t?.exitStatus ?? 0, exitedAt: new Date() });
+    // A call whose signal is aborted already is cancelled, in a later turn as any answer is.
+    if (signal?.aborted) return setImmediate(() => reject(signal.reason));
     t.waiters.push(() => resolve({ exitStatus: t.exitStatus, exitedAt: new Date() }));
     signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
   }),
@@ -181,6 +193,7 @@ beforeEach(async () => {
   imageWorkingDir = '/';
   termExits = true;
   startGate = null;
+  startAnswerGate = null;
   usageGate = null;
   publishGate = null;
   containerdDown = false;
@@ -241,13 +254,13 @@ async function takeUpRuns() {
   const { takeUpRunsAtBoot } = await import('./runnerBoot.js');
   await takeUpRunsAtBoot();
 }
-async function settleRuns() {
-  const { settleRunsAtBoot } = await import('./runnerBoot.js');
-  await settleRunsAtBoot({ signal: new AbortController().signal });
+async function sweepRuns() {
+  const { sweepRunsAtBoot } = await import('./runnerBoot.js');
+  await sweepRunsAtBoot({ signal: new AbortController().signal });
 }
 async function startWisp() {
   await takeUpRuns();
-  await settleRuns();
+  await sweepRuns();
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -458,6 +471,21 @@ test('a stop that lands while the launch finishes sends SIGTERM once', async () 
   const ended = await until('ended', stateIs(name, 'ended'), 4000);
   assert.deepEqual(task.signals, ['SIGTERM', 'SIGKILL']);
   assert.equal(ended.outcome, 'stopped');
+});
+
+test('a stop that lands while containerd starts the task is sent once it runs, and its end is waited for, not asked about over and over', async () => {
+  termExits = false;
+  startAnswerGate = { reached: deferred(), open: deferred() };
+  const name = await lifecycle.createRun(runner, {});
+  await startAnswerGate.reached.promise;
+  await lifecycle.stopRun(runner, name);
+  taskReads = 0;
+  startAnswerGate.open.resolve();
+  const { signals } = taskOf(await until('running', stateIs(name, 'running')));
+  const ended = await until('ended', stateIs(name, 'ended'));
+  assert.equal(ended.outcome, 'stopped');
+  assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
+  assert.ok(taskReads < 10, `its task was read ${taskReads} times in its 1 s of grace`);
 });
 
 test('a kill while a stop waits ends the run killed', async () => {
@@ -694,10 +722,10 @@ test('with containerd down at Wisp\'s start: a cut start is on until containerd 
   containerdDown = true;
   await takeUpRuns();
   assert.deepEqual(['got-far', 'cut-made'].map((run) => lifecycle.isRunOn(runner.name, run)), [true, true]);
-  containerdDown = false;
-  await settleRuns();
-  assert.equal((await recordOf('got-far')).state, 'running');
-  assert.equal((await recordOf('cut-made')).outcome, 'interrupted');
+  assert.deepEqual([(await recordOf('got-far')).state, (await recordOf('cut-made')).state], ['starting', 'starting']);
+  containerdDown = false; // and nothing else is done for them
+  await until('got-far running', stateIs('got-far', 'running'));
+  assert.equal((await until('cut-made ended', stateIs('cut-made', 'ended'))).outcome, 'interrupted');
   assert.equal(tasks.has('run-0c0000000004'), false);
   exitTask('run-0c0000000003', 0);
   assert.equal((await until('ended', stateIs('got-far', 'ended'))).outcome, 'exited');
@@ -710,28 +738,19 @@ test('a cut start asked to end before containerd said how far it got ends as ask
   leaveTask('run-0c0000000005', 'stop-on', 'RUNNING');
   leaveTask('run-0c0000000006', 'kill-on', 'RUNNING');
   const signals = ['run-0c0000000005', 'run-0c0000000006'].map((id) => tasks.get(id).signals);
+  containerdDown = true;
   await takeUpRuns();
+  containerdDown = false;
   await lifecycle.stopRun(runner, 'stop-on');
   await lifecycle.killRun(runner, 'kill-on');
   await lifecycle.stopRun(runner, 'stop-off');
-  await settleRuns();
   const outcomes = [];
   for (const run of ['stop-on', 'kill-on', 'stop-off']) outcomes.push((await until(run, stateIs(run, 'ended'))).outcome);
   assert.deepEqual(outcomes, ['stopped', 'killed', 'stopped']);
   assert.deepEqual(signals, [['SIGTERM'], ['SIGKILL']]);
 });
 
-test('a cut start that containerd does not tell about is asked about again, and keeps neither the start nor the next run waiting', async () => {
-  await leaveRun('cut-made', 'starting', '0c:00:00:00:00:08');
-  await takeUpRuns();
-  containerdDown = true; // it answered, and went away again
-  await settleRuns();
-  assert.equal((await recordOf('cut-made')).state, 'starting');
-  containerdDown = false;
-  assert.equal((await until('asked again', stateIs('cut-made', 'ended'))).outcome, 'interrupted');
-});
-
-test('what the start does late leaves a run started since alone: one running, one still starting', async () => {
+test('the late sweep leaves a run started since alone: one running, one still starting', async () => {
   await takeUpRuns();
   const on = await lifecycle.createRun(runner, {});
   const running = await until('running', stateIs(on, 'running'));
@@ -739,7 +758,7 @@ test('what the start does late leaves a run started since alone: one running, on
   const starting = await lifecycle.createRun(runner, {});
   await publishGate.reached.promise; // its task runs, its record still says starting
   removed.length = 0;
-  await settleRuns();
+  await sweepRuns();
   assert.deepEqual(removed, []);
   assert.equal((await recordOf(on)).state, 'running');
   assert.equal((await recordOf(starting)).state, 'starting');
@@ -759,7 +778,7 @@ test('a run started beside the late sweep gets neither an address the sweep is a
   const gate = { reached: deferred(), open: deferred() };
   removeGate = gate;
   removed.length = 0;
-  const settled = settleRuns();
+  const swept = sweepRuns();
   assert.equal(await gate.reached.promise, taskIdForMac(first));
   removeGate = null;
   startGate = deferred();
@@ -767,7 +786,7 @@ test('a run started beside the late sweep gets neither an address the sweep is a
   // It has removed the leftover at the second address, and its own task is not made yet.
   await until('its address', async () => (await recordOf(since)).network.mac === second && !tasks.has(taskIdForMac(second)));
   gate.open.resolve();
-  await settled;
+  await swept;
   assert.deepEqual(removed, [taskIdForMac(second), taskIdForMac(first)]);
   startGate.resolve();
   const running = await until('running', stateIs(since, 'running'));

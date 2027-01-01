@@ -9,14 +9,14 @@ import {
   isContainerdConnected, subscribeContainerdConnect,
   removeImageImportNamesAtBackendBoot, resumeStalePausedContainersAtBackendBoot, startAutostartContainersAtBackendBoot,
 } from './containerManager/index.js';
-import { settleRunsAtBoot } from './runners/index.js';
+import { sweepRunsAtBoot } from './runners/index.js';
 
 /** In order: a paused container is resumed before autostart reads the states. */
 const STEPS = [
   removeImageImportNamesAtBackendBoot,
   resumeStalePausedContainersAtBackendBoot,
   startAutostartContainersAtBackendBoot,
-  settleRunsAtBoot,
+  sweepRunsAtBoot,
 ];
 
 async function runSteps(opts) {

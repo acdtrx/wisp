@@ -20,7 +20,7 @@ export {
 } from './runLifecycle.js';
 export { removeRunsPastRetention } from './runRetention.js';
 export { sampleRunStats } from './runStats.js';
-export { takeUpRunsAtBoot, settleRunsAtBoot } from './runnerBoot.js';
+export { takeUpRunsAtBoot, sweepRunsAtBoot } from './runnerBoot.js';
 export {
   RUN_LOG_HISTORY_LINES, readRunLogTail, readRunLogHistory, followRunLog, runLogReadStream,
 } from './runnerLogs.js';

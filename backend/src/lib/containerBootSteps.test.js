@@ -29,7 +29,7 @@ mock.module(new URL('./containerManager/index.js', import.meta.url).href, {
     startAutostartContainersAtBackendBoot: step('autostart'),
   },
 });
-mock.module(new URL('./runners/index.js', import.meta.url).href, { exports: { settleRunsAtBoot: step('runs') } });
+mock.module(new URL('./runners/index.js', import.meta.url).href, { exports: { sweepRunsAtBoot: step('runs') } });
 
 const { runContainerBootSteps } = await import('./containerBootSteps.js');
 

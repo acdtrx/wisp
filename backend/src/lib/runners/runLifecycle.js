@@ -19,7 +19,7 @@ import { mkdir, open, stat } from 'node:fs/promises';
 import { createAppError, errorBody } from '../appErrors.js';
 import { log } from '../log.js';
 import {
-  getImageDigest, startOneOffTask, getOneOffTaskLabels, getOneOffTask, waitForOneOffTask,
+  assertContainerdConnected, getImageDigest, startOneOffTask, getOneOffTaskLabels, getOneOffTask, waitForOneOffTask,
   signalOneOffTask, readOneOffTaskUsage, removeOneOffTask, listOneOffTasks, listStrayOneOffNetns,
 } from '../containerManager/index.js';
 import {
@@ -63,7 +63,6 @@ const ADDRESS_PROBE_MS = 60_000;
  * @property {number | null} killAt - when Wisp killed it, or its runner's delete did (ms)
  * @property {boolean} stopSent - its stop is carried out, once: the launch and a stop can both come to it
  * @property {AbortController} abort - cuts the launch; once the task is on, another, which cuts the end wait
- * @property {boolean} cutStart - its start was cut by a stop of Wisp, and containerd has not yet said how far it got
  * @property {ReturnType<typeof setTimeout> | null} graceTimer
  * @property {boolean} ending - its task is seen ended: no stop, kill or signal is taken for it
  * @property {Set<Promise<void>>} signals - signals sent and not yet answered
@@ -91,7 +90,7 @@ function newHandle(runner, run, fields = {}) {
   const ended = new Promise((resolve) => { markEnded = resolve; });
   const handle = {
     runner, run, phase: 'starting', mac: null, bridge: null, pid: 0, stopGraceSeconds: 0, stopAt: null, killAt: null, stopSent: false,
-    abort: new AbortController(), cutStart: false, graceTimer: null, ending: false, signals: new Set(), detached: false,
+    abort: new AbortController(), graceTimer: null, ending: false, signals: new Set(), detached: false,
     ended, markEnded, ...fields,
   };
   handles.set(keyOf(runner, run), handle);
@@ -346,7 +345,7 @@ async function launch(handle, runner, record, input) {
   try {
     await launchTask(handle, runner, record, input);
   } catch (err) {
-    // Wisp stopping cut the launch: the next start of Wisp tells what it left (reconcileStartingRun).
+    // Wisp stopping cut the launch: the next start of Wisp tells what it left (settleCutStart).
     if (handle.detached) {
       log().info({ runner: handle.runner, run: handle.run }, '[runners] Wisp stopped while a run started: its next start finishes the account');
       return;
@@ -717,18 +716,20 @@ async function followAgain(handle, record) {
 /**
  * Hold a run recorded as `starting` that Wisp did not start in this process
  * (Wisp stopped while it started): it is on, and keeps its address, until
- * containerd says how far its start got (settleCutStarts). A stop or a kill
- * meanwhile is carried out then.
+ * containerd says how far its start got. A stop or a kill meanwhile is carried
+ * out then. Resolves once it is settled, or at once with containerd down: it is
+ * asked about again, as the end of a run that is followed.
  */
-export function holdCutStart(runner, record) {
-  newHandle(runner, record.name, {
-    cutStart: true, mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
+export async function adoptCutStart(runner, record) {
+  const handle = newHandle(runner, record.name, {
+    mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
     stopAt: record.stopRequestedAt ? Date.parse(record.stopRequestedAt) : null,
   });
+  await settleOrAskAgain(handle, WAIT_RETRY_MIN_MS);
 }
 
 /**
- * Settle a held cut start. A task of its own that was started (it runs, or
+ * Settle a cut start. A task of its own that was started (it runs, or
  * it has exited since) means the start got that far: the run is recorded
  * `running` and followed, as any run on at a restart (docs/specs/RUNNERS.md, A
  * run). Otherwise (no task, or one made and never started) what its launch made
@@ -736,6 +737,8 @@ export function holdCutStart(runner, record) {
  * ends `interrupted`, or as it was asked to.
  */
 async function settleCutStart(handle) {
+  // Not connected: refused at once. A call to a containerd that hangs would hold Wisp's start for its whole deadline.
+  assertContainerdConnected();
   const { runner, run } = handle;
   const id = handle.mac ? taskIdForMac(handle.mac) : null;
   const labels = id ? await getOneOffTaskLabels(id) : null;
@@ -750,7 +753,6 @@ async function settleCutStart(handle) {
     const running = await updateRun(runner, run, (r) => ({
       ...r, state: 'running', network: { ...r.network, interface: handle.bridge, ip, ip6 }, mdnsHostname,
     }));
-    handle.cutStart = false;
     log().info({ runner, run, task: task.status }, '[runners] a run Wisp stopped while it started had started: followed as running');
     announceRunner(runner);
     await followAgain(handle, running);
@@ -760,24 +762,11 @@ async function settleCutStart(handle) {
     });
     return;
   }
-  handle.cutStart = false;
   await removeOwnTask(handle, 'removing what a cut start made');
   await recordEnd(handle, { outcome: askedOutcome(handle) ?? 'interrupted', exitCode: null, usage: null, error: null });
 }
 
-/**
- * Settle every cut start held, one after the other. One whose state containerd
- * does not tell is asked about again with a backoff, in the background: the
- * others, and the caller, do not wait for it.
- * @param {{ signal: AbortSignal }} opts - Wisp is stopping: the rest is left for its next start
- */
-export async function settleCutStarts({ signal }) {
-  for (const handle of [...handles.values()]) {
-    if (signal.aborted) return;
-    if (handle.cutStart) await settleOrAskAgain(handle, WAIT_RETRY_MIN_MS);
-  }
-}
-
+/** Settle a cut start; when containerd does not answer, ask again in the background, with a backoff. */
 async function settleOrAskAgain(handle, retryMs) {
   if (handle.detached) return;
   try {
