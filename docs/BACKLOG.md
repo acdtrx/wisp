@@ -269,35 +269,9 @@ mount point is writable the backup could land on the host's own disk.
 **A restore in place can leave two containers with one MAC.** The archived record brings
 its MAC back, which another container may have taken since.
 
-**A Secure Boot VM reads back as plain `uefi`.** Create never writes `secure='yes'`.
-
-**Starting a paused VM fails inside the job.** It ends with `LIBVIRT_ERROR` where the
-request should answer 409.
-
-**An edited VM adapter without `source` gets no default bridge.**
-
-**A `windows-11` VM created without `disk` gets a VirtIO disk.** Its profile asks for
-SCSI.
-
 **An unknown app's page offers saves the server refuses.** The page shows the Environment
 group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metadata.app`.
 
 **Light theme: the running colour on the sidebar is 4.40:1.** `status-running` on
 `surface-sidebar` is under the 4.5:1 that `FRONTEND-RULES.md` asks for, and the comment in
 `index.css` that calls muted text the floor is wrong with it.
-
-**The "Generic x86-64" CPU model is written as a mode libvirt does not have.** Expert
-settings sends `cpuMode: "qemu64"`, written as `<cpu mode='qemu64'>`; libvirt's schema
-takes `custom`, `host-model`, `host-passthrough` and `maximum`, and a named model is a
-`<model>` under `custom`. Checked against libvirt's documentation, on no host.
-
-**A VM's `machineType` is not checked by Wisp.** The API takes any string and writes it
-as given, so a name QEMU does not have is refused by libvirt in the create's job; no
-control in the UI sends one.
-
-**The seed's network section is where cloud-init does not read it.** It is a `network:`
-key in user-data; cloud-init takes a NoCloud seed's network from a `network-config` file
-and lets user-data change none, so the match on the first adapter's MAC does nothing and
-the guest gets cloud-init's own default, DHCP on its first interface. Checked against
-cloud-init's documentation, on no host.
-

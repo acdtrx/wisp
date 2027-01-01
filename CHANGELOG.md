@@ -2,7 +2,16 @@
 
 ## 2027-01-01
 
+### New Features
+- **A VM's machine and CPU model are no settings** — every VM is made on Q35 with the host's CPU, and Expert settings has no CPU model any more: one of its three choices made a VM libvirt refuses. A create or an edit that sends `cpuMode` or `machineType` is refused as any unknown key is. A VM that has another keeps it, and its page names it; `GET /api/vms/:name`, MCP `get_vm` and `wisp vms show` carry the name of its CPU model (`cpuModel`).
+
 ### Bug Fixes
+- **An edit keeps a VM's CPU as it is** — a change of the cores or of nested virtualization rewrote the whole processor of a VM made outside Wisp, and lost its model.
+- **Secure Boot is asked for by name** — a VM with Secure Boot was given the first firmware file whose name fits, and libvirt's reading of that path decided whether it was enforced; Wisp now asks libvirt for Secure Boot with Microsoft's keys enrolled. Turning the Windows tuning on or off keeps what Secure Boot needs.
+- **A start of a paused VM is refused at once** — it was accepted, and its job failed with a libvirt error; the answer is now `VM_ALREADY_RUNNING`, and says to resume it.
+- **A VM adapter saved without a bridge joins the default one** — as one does at create, and is refused the same way on a host with no bridge.
+- **A Windows 11 VM created without `disk` gets a SCSI disk** — the disk made by default was VirtIO, where the profile asks for SCSI.
+- **The first save of a first boot setup does not run it again** — the seed carried a network section cloud-init never read, added by the first save after the create, so a save with nothing edited gave the guest a new setup to run. A setup saved by an earlier Wisp runs once more after its next save.
 - **Emptying a mount takes an admin token** — `POST …/mounts/:mountName/init` emptied a Local mount's folder for an `agent` token, which is refused the data's delete. It is `admin` now, and a Storage mount is refused (`CONTAINER_MOUNT_TYPE_MISMATCH`) where it made an empty folder on the host.
 - **A container's restore in place acts on the container it was asked for** — the restore took the container's name from the backup's manifest, so an edited backup could replace another container. A backup whose manifest names another container is now `BACKUP_INVALID`.
 - **A password keeps a space at its ends** — a password changed in the page, or set at `wispctl password`'s prompt, lost the spaces at its ends and was then refused as typed.
