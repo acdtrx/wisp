@@ -48,7 +48,8 @@ const { configureManagers } = await import('../lib/managerBootstrap.js');
 const { whenJobEnds, readJob } = await import('../lib/jobs/index.js');
 const { runScheduledBackups } = await import('../lib/containerBackupScheduler.js');
 
-const log = { debug() {}, info() {}, warn() {}, error() {}, child: () => log };
+const warnings = [];
+const log = { debug() {}, info() {}, warn: (fields, message) => warnings.push([fields.container, message]), error() {}, child: () => log };
 
 /* containerd: the records by id, no task (every container is stopped), every image held. */
 const records = new Map();
@@ -313,6 +314,41 @@ test('without libvirt the VM backups\' list is its error: whose they are is not 
   const res = await request('GET', '/api/backups');
   assert.equal(res.json().error, 'NO_CONNECTION', res.body);
   assert.equal(existsSync(path.join(dest, 'vms', 'win', stamp(1), 'manifest.json')), true);
+});
+
+test('a container whose record cannot be read owns no backup, with a log line, and the others keep theirs', async () => {
+  await renamedAndReplaced();
+  await runJob('/api/containers/web/backup', {});
+  const record = path.join(containersPath, 'site', 'container.json');
+  const saved = readFileSync(record);
+  writeFileSync(record, '{"name":');
+  warnings.length = 0;
+  assert.deepEqual(await owners(), { [`web/${stamp(1)}`]: null, [`site/${stamp(2)}`]: null, [`web/${stamp(3)}`]: 'web' });
+  assert.deepEqual(warnings, [['site', 'A container\'s record could not be read: it is left out']]);
+  editManifest('containers', 'site', stamp(2), withoutId);
+  assert.equal((await owners())[`site/${stamp(2)}`], null);
+  writeFileSync(record, saved);
+  assert.deepEqual(await owners(), { [`web/${stamp(1)}`]: 'site', [`site/${stamp(2)}`]: 'site', [`web/${stamp(3)}`]: 'web' });
+});
+
+test('with containerd away the container backups are still listed as their containers\'', async () => {
+  addContainer('web', 'uuid-a', 'first');
+  await runJob('/api/containers/web/backup', {});
+  containerState.connected = false;
+  try {
+    assert.deepEqual(await owners(), { [`web/${stamp(1)}`]: 'web' });
+  } finally {
+    containerState.connected = true;
+  }
+});
+
+test('an id that is no text counts as none', async () => {
+  addContainer('web', 'uuid-a', 'first');
+  await runJob('/api/containers/web/backup', {});
+  for (const id of ['', 7, { uuid: 'uuid-a' }, null]) {
+    editManifest('containers', 'web', stamp(1), (manifest) => { manifest.workloadId = id; });
+    assert.deepEqual(await owners(), { [`web/${stamp(1)}`]: 'web' });
+  }
 });
 
 test('a list asked for one name only is refused, never answered with every backup', async () => {

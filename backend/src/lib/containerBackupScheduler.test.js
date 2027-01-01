@@ -29,7 +29,7 @@ mockModule('./containerManager/index.js', [
   'commitMountFileUpload', 'assertMountTakesZip', 'planMountZipExtract', 'extractMountZip', 'assertMountOperation',
   'initMountContent', 'deleteMountData', 'deleteRemovedMountData', 'putMountFileTextContent', 'createContainerBackup',
   'readContainerBackup', 'planContainerBackupRestore', 'restoreContainerBackup', 'restoreContainerBackupInPlace', 'resolveContainerBackupDir', 'pullImage',
-  'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'deleteContainerBackup',
+  'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'listReadableContainers', 'deleteContainerBackup',
 ]);
 mockModule('./containerApps/index.js', [
   'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertMountNotAppManaged',
@@ -71,6 +71,7 @@ test('a container busy with another operation is skipped; the run goes on to the
   };
   impl.createContainerBackup = async () => ({ timestamp: '2026-11-20T03-00-00' });
   impl.listContainerBackups = async () => [];
+  impl.listReadableContainers = async () => [];
 
   const release = tryAcquireContainerOperationLock('busy', 'restore');
   const log = fakeLog();

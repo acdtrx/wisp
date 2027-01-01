@@ -81,7 +81,7 @@ import { atomicTmpName } from './base/index.js';
 import { tryAcquireContainerOperationLock, withContainerOperationLock } from './containerOperationLock.js';
 import { getHeldCertificate } from './hostCertificateStore.js';
 import { createAppError, isAppError, wrapAppError } from './appErrors.js';
-import { isBackupOf } from './backupOwners.js';
+import { assertBackupOfContainer } from './backupOwners.js';
 import { resolveBackupDestinations } from './backupDestinations.js';
 import { startWorkloadBackupJob, backUpWorkload } from './workloadBackup.js';
 import { followContainerConfigUpdate, followWorkloadDelete, followWorkloadRename } from './workloadFollowUps.js';
@@ -660,20 +660,6 @@ export function startContainerBackupJob({ name, origin, destinationIds, afterEac
     afterEach,
     log,
   });
-}
-
-/**
- * Refuse to restore `backup` (`readContainerBackup`'s answer, from the folder
- * `folderName`) over `live` unless it is that container's. One that records no id must
- * also name it in its manifest: its folder is then all that ties it to the container.
- */
-function assertBackupOfContainer(live, backup, folderName) {
-  if (!isBackupOf(live, { workloadId: backup.workloadId, folderName })) {
-    throw createAppError('BACKUP_INVALID', `This backup does not belong to container "${live.name}": restore it as a new container instead`);
-  }
-  if (!backup.workloadId && backup.sourceName !== live.name) {
-    throw createAppError('BACKUP_INVALID', `This backup's manifest names container "${backup.sourceName}", not "${live.name}": restore it as a new container instead`);
-  }
 }
 
 /**

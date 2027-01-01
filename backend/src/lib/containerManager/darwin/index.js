@@ -60,6 +60,10 @@ export async function listContainers() {
   return [];
 }
 
+export async function listReadableContainers() {
+  return [];
+}
+
 export function subscribeContainerListChange() {
   return () => {};
 }

@@ -474,7 +474,7 @@ async function writeBackupContents({ vmName, xml, config, nvramPath, backupDir, 
  * List backups from one or more destination roots (`<root>/vms/<vmName>/<timestamp>/`).
  *
  * @param {Array<{ id: string, path: string, label: string }>} destinations - Caller-supplied roots; `id` is opaque (the route layer maps it to/from the API's `destinationId`).
- * @returns { Promise<Array<{ vmName: string, workloadId: string | null, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number }>> } - `vmName` is the folder's name; `workloadId` the VM's UUID the manifest records; `path` is internal, routes drop it before serializing.
+ * @returns { Promise<Array<{ vmName: string, workloadId: unknown, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number }>> } - `vmName` is the folder's name; `workloadId` what the manifest holds as the VM's UUID, unchecked; `path` is internal, routes drop it before serializing.
  */
 export async function listBackups(destinations) {
   const results = [];
@@ -502,7 +502,7 @@ export async function listBackups(destinations) {
       const { workloadId, sizeBytes, origin } = manifest;
       results.push({
         vmName: name,
-        workloadId: typeof workloadId === 'string' && workloadId !== '' ? workloadId : null,
+        workloadId,
         timestamp: tsEnt.name,
         destinationId: destId,
         destinationLabel: label,

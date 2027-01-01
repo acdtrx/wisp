@@ -554,6 +554,7 @@ export default function BackupsPanel() {
           <div className="space-y-2 px-4 py-4 text-sm text-text-secondary">
             <p>
               Delete backup <span className="font-mono text-xs">{deleteTarget.backup.timestamp}</span> of{' '}
+              {!deleteTarget.group.live && `the deleted ${deleteTarget.group.kind === 'vm' ? 'VM' : 'container'} `}
               <span className="font-medium text-text-primary">{deleteTarget.group.name}</span> from {deleteTarget.backup.destinationLabel || 'backup storage'}?
             </p>
             <p className="text-xs text-text-muted">This cannot be undone.</p>

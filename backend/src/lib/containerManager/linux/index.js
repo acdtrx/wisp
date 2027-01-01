@@ -36,6 +36,7 @@ export {
 
 export {
   listContainers,
+  listReadableContainers,
   getContainerConfig,
   getRunningContainerCount,
   findContainersUsingStorageMount,

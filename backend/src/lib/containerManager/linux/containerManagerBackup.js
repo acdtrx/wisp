@@ -354,16 +354,11 @@ export async function createContainerBackup(name, destinationPath, { onProgress,
   return { path: backupDir, timestamp };
 }
 
-/** The `uuid` of the container a backup was taken from, or null when its manifest records none. */
-function recordedWorkloadId({ workloadId }) {
-  return typeof workloadId === 'string' && workloadId !== '' ? workloadId : null;
-}
-
 /**
  * List container backups under each destination's `containers/` subdirectory.
  *
  * @param {Array<{ id: string, path: string, label: string }>} destinations - Caller-supplied roots; `id` is opaque (the route layer maps it to/from the API's `destinationId`).
- * @returns {Promise<Array<{ name: string, workloadId: string | null, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number, image?: string | null }>>} - `name` is the folder's; `workloadId` the `uuid` the manifest records; `path` is internal, routes drop it before serializing.
+ * @returns {Promise<Array<{ name: string, workloadId: unknown, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number, image?: string | null }>>} - `name` is the folder's; `workloadId` what the manifest holds as the container's `uuid`, unchecked; `path` is internal, routes drop it before serializing.
  */
 export async function listContainerBackups(destinations) {
   const results = [];
@@ -410,7 +405,7 @@ export async function listContainerBackups(destinations) {
 
         results.push({
           name: cName,
-          workloadId: recordedWorkloadId(manifest),
+          workloadId: manifest.workloadId,
           timestamp: ts.name,
           destinationId: destId,
           destinationLabel: label,
@@ -518,8 +513,9 @@ export async function deleteContainerBackup(backupPath, allowedRoots) {
 
 /**
  * Read one backup for a restore: its manifest is a container backup's, and its archive
- * is readable. `sourceName` is the container's name in the manifest.
- * @returns {Promise<{ workloadId: string | null, sourceName: string, archivePath: string }>}
+ * is readable. `sourceName` is the container's name in the manifest, and `workloadId`
+ * what it holds as its `uuid`, unchecked.
+ * @returns {Promise<{ workloadId: unknown, sourceName: string, archivePath: string }>}
  */
 export async function readContainerBackup(backupPath) {
   const archivePath = join(backupPath, 'data.tar.gz');
@@ -535,7 +531,7 @@ export async function readContainerBackup(backupPath) {
   try { await access(archivePath, constants.R_OK); } catch (err) {
     throw containerError('BACKUP_INVALID', `Backup missing data.tar.gz: ${backupPath}`, err.message);
   }
-  return { workloadId: recordedWorkloadId(manifest), sourceName: manifest.name, archivePath };
+  return { workloadId: manifest.workloadId, sourceName: manifest.name, archivePath };
 }
 
 /**

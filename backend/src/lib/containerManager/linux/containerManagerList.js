@@ -87,6 +87,22 @@ const LIST_AFFECTING_TOPICS = new Set([
 ]);
 
 /**
+ * The names of the directories under the containers root; a missing root is none. One
+ * that starts with a dot is no container's: a restore keeps its working copies there,
+ * and the one it replaced has a `container.json`.
+ */
+async function readContainerDirNames() {
+  const basePath = getContainersPath();
+  try {
+    const dirs = await readdir(basePath, { withFileTypes: true });
+    return dirs.filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name);
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw wrapContainerError('INTERNAL_ERROR', `Cannot read the containers directory ${basePath}`, err);
+  }
+}
+
+/**
  * Build the list from the container directories plus each task's state: the
  * whole list, or it throws — NO_CONTAINERD when not connected, INTERNAL_ERROR
  * for an unreadable containers root, a config's or a task lookup's own error.
@@ -97,21 +113,12 @@ async function fetchContainerListFromDisk() {
   if (!containerState.connected) {
     throw containerError('NO_CONTAINERD', 'Not connected to containerd');
   }
-  const basePath = getContainersPath();
-  let dirs;
-  try {
-    dirs = await readdir(basePath, { withFileTypes: true });
-  } catch (err) {
-    if (err.code === 'ENOENT') return [];
-    throw wrapContainerError('INTERNAL_ERROR', `Cannot read the containers directory ${basePath}`, err);
-  }
+  const names = await readContainerDirNames();
 
   const results = [];
   const libraryDigests = await readLibraryDigestMap();
 
-  for (const entry of dirs) {
-    if (!entry.isDirectory()) continue;
-    const name = entry.name;
+  for (const name of names) {
     let config;
     try {
       config = await readContainerConfig(name);
@@ -325,6 +332,26 @@ export async function listContainers() {
   // Without the events stream nothing keeps the cache coherent — read disk each time.
   if (!containerState.watchEvents) return fetchContainerListFromDisk();
   return containerListCache ?? readContainerList();
+}
+
+/**
+ * The name and `uuid` of every container whose record can be read, from the records
+ * alone: no containerd needed. One that cannot be read is logged and left out, where
+ * `listContainers` fails whole.
+ * @returns {Promise<Array<{ name: string, uuid: string | null }>>}
+ */
+export async function listReadableContainers() {
+  const found = [];
+  for (const name of await readContainerDirNames()) {
+    try {
+      const { uuid } = await readContainerConfig(name);
+      found.push({ name, uuid: uuid ?? null });
+    } catch (err) {
+      if (err.code === 'CONTAINER_NOT_FOUND') continue; // no record: not a container
+      containerState.logger?.warn?.({ err, container: name }, 'A container\'s record could not be read: it is left out');
+    }
+  }
+  return found;
 }
 
 /**

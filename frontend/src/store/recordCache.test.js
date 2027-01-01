@@ -252,7 +252,7 @@ test("a record of a part of its subject is read again on the subject's change (`
   stream.end();
 });
 
-test('a topic cue with a key reads again only when the key changes; error frames are skipped', async () => {
+test('a topic cue with a key reads again only when the key changes, and not on an error frame', async () => {
   const { cache, reads } = cacheWith([{ topic: TOPIC.VMS, key: (list, id) => list.some((x) => x.name === id) }]);
   const v = follow(cache, 'a');
   const stream = await events();
@@ -264,6 +264,29 @@ test('a topic cue with a key reads again only when the key changes; error frames
   stream.frame({ topic: TOPIC.VMS, data: [{ name: 'b' }] });
   await settle();
   assert.equal(reads.calls.length, 2);
+  v.off();
+});
+
+test('a topic cue with a key reads again when its source is back after an error, the same key or the first', async () => {
+  const { cache, reads } = cacheWith([{ topic: TOPIC.VMS, key: (list) => list.map((x) => x.name) }]);
+  const v = follow(cache, 'a');
+  const stream = await events();
+  const down = { topic: TOPIC.VMS, data: { error: 'NO_CONNECTION', detail: 'Not connected to libvirt' } };
+  const up = { topic: TOPIC.VMS, data: [{ name: 'a' }] };
+  // Opened while libvirt is away: the read fails, and the first good list follows.
+  stream.frame(down);
+  reads.calls[0].reject(new ApiError({ status: 503, code: 'NO_CONNECTION', detail: 'Not connected to libvirt' }));
+  await settle();
+  assert.equal(v.now().status, 'error');
+  stream.frame(up);
+  await settle();
+  reads.calls[1].resolve({ v: 1 });
+  await settle();
+  assert.deepEqual([v.now().status, v.now().data], ['ready', { v: 1 }]);
+  // Away and back with the data shown; then an equal list, which is no news.
+  for (const frame of [down, up, up]) stream.frame(frame);
+  await settle();
+  assert.equal(reads.calls.length, 3);
   v.off();
 });
 

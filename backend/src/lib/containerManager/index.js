@@ -17,6 +17,7 @@ export const validateMountSegmentName = impl.validateMountSegmentName;
 export const validateSubPath = impl.validateSubPath;
 
 export const listContainers = impl.listContainers;
+export const listReadableContainers = impl.listReadableContainers;
 export const getContainerConfig = impl.getContainerConfig;
 export const getRunningContainerCount = impl.getRunningContainerCount;
 export const findContainersUsingStorageMount = impl.findContainersUsingStorageMount;

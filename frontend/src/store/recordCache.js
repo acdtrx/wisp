@@ -10,7 +10,8 @@ import { isErrorFrame } from './streamStore.js';
  *   record of a part of the frame's subject: a mount's file is its container's)
  * @property {string} [topic] - a `TOPIC`: on its frames, after the first
  * @property {(frame: any, id: any) => unknown} [key] - with `topic`: only when this
- *   value of the frame changes (error frames skipped)
+ *   value of the frame changes, or on the first good frame after an error one: a read
+ *   made while the topic's source was away may have failed with it
  *
  * @typedef {Object} RecordKind
  * @property {(id: any, options: { signal: AbortSignal }) => Promise<unknown>} fetch
@@ -145,11 +146,16 @@ export function createRecordCache(kinds) {
     for (const cue of cues.filter((c) => c.topic)) {
       let seen = false;
       let lastKey;
+      let sourceFailed = false;
       entry.offs.push(subscribeTopic(cue.topic, (frame) => {
         if (cue.key) {
-          if (isErrorFrame(frame)) return;
+          if (isErrorFrame(frame)) {
+            sourceFailed = true;
+            return;
+          }
           const key = cue.key(frame, entry.id);
-          const changed = seen && !sameValue(key, lastKey);
+          const changed = sourceFailed || (seen && !sameValue(key, lastKey));
+          sourceFailed = false;
           seen = true;
           lastKey = key;
           if (changed) read(entry);
