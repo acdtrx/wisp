@@ -119,3 +119,8 @@ In this order, before the port opens:
 4. The `.local` names of the running containers are published.
 
 A container keeps running while Wisp restarts.
+
+**When containerd does not answer at the start**, the port opens without steps 2 and 3,
+and they run once, when containerd first answers. They do not run at a later reconnect,
+so a container stopped by hand stays stopped when containerd restarts. Nothing that was
+begun since Wisp started is undone by them.

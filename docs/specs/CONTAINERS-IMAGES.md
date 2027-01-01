@@ -51,7 +51,8 @@ An image built elsewhere runs here with no registry: its archive, the tar `docke
   so Wisp imports under names of its own (`localhost/wisp-import-…`), then gives each
   image its real one. The first names are never listed, and no reference can use one.
 - The staged archive and those names are removed when the import ends. What a crash left
-  of them goes at the next start.
+  of them goes at the next start, the names once containerd answers; an import begun
+  since keeps its own.
 
 ## Image updates
 
