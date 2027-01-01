@@ -40,30 +40,16 @@ export function writeNestedVirt(dom, on, hostFeature) {
 }
 
 /**
- * Keep the setting of a definition that names it as the other maker's feature, as one
- * from another host does, by naming it as this host's (mutates dom). Returns whether the
- * definition changed.
+ * Bring a definition written elsewhere, by an earlier release or on another host, to this
+ * one (mutates dom). One that asks for the other maker's feature asks for this host's. One
+ * with the host's CPU and no word of this host's feature has it disabled: an earlier
+ * release showed such a VM as off. Returns whether the definition changed.
  */
-export function translateNestedVirt(dom, hostFeature) {
+export function settleNestedVirt(dom, hostFeature) {
   const lines = virtLines(dom.cpu);
-  const others = lines.filter((f) => f['@_name'] !== hostFeature);
-  if (others.some(gives)) {
-    writeNestedVirt(dom, true, hostFeature);
-    return true;
-  }
-  if (others.length && others.length === lines.length && hasHostCpu(dom.cpu)) {
-    writeNestedVirt(dom, false, hostFeature);
-    return true;
-  }
-  return false;
-}
-
-/**
- * Turn the setting off in a definition whose guest has the host's CPU and that says
- * nothing of it (mutates dom). Returns whether the definition changed.
- */
-export function disableUnsaidNestedVirt(dom, hostFeature) {
-  if (virtLines(dom.cpu).length || !hasHostCpu(dom.cpu)) return false;
-  writeNestedVirt(dom, false, hostFeature);
+  const asksForOther = lines.some((f) => f['@_name'] !== hostFeature && gives(f));
+  const saysHosts = lines.some((f) => f['@_name'] === hostFeature);
+  if (!asksForOther && (saysHosts || !hasHostCpu(dom.cpu))) return false;
+  writeNestedVirt(dom, asksForOther, hostFeature);
   return true;
 }

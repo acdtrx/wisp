@@ -27,7 +27,7 @@ import { resolveVM } from './vmManagerList.js';
 import { isShutOff } from './libvirtConstants.js';
 import { copyNvram } from './vmManagerNvram.js';
 import { getHostVirtFeature } from './vmManagerHost.js';
-import { translateNestedVirt } from './vmManagerNestedVirt.js';
+import { settleNestedVirt } from './vmManagerNestedVirt.js';
 import { assertVMNameAvailable, createOwnVMDir, removeOwnVMDir } from './vmManagerCreate.js';
 import {
   getBackingChain, copyAndConvert, inspectDiskImage, makeDiskImageGroupWritable, createStallWatchdog, stallMinutes,
@@ -741,8 +741,8 @@ function rewriteRestoredDomainPaths(dom, { manifest, diskMapping, newBase }) {
 
 /**
  * The domain XML to define for the restored VM: new name, UUID and MACs, paths
- * moved to the new VM directory, nested virtualization named as this host's processor
- * does when the backup is from another maker's — then checked as untrusted input
+ * moved to the new VM directory, nested virtualization settled for this host as an
+ * update settles it — then checked as untrusted input
  * (assertRestorableDomain) before anything is written.
  */
 async function restoredDomainXml(xml, { newVmName, manifest, diskPlan, newBase, isExternalSourceAllowed }) {
@@ -764,7 +764,7 @@ async function restoredDomainXml(xml, { newVmName, manifest, diskPlan, newBase, 
     ifaces.mac['@_address'] = generateMAC();
   }
 
-  translateNestedVirt(dom, await getHostVirtFeature());
+  settleNestedVirt(dom, await getHostVirtFeature());
 
   await assertRestorableDomain(dom, { vmDir: newBase, isExternalSourceAllowed });
 

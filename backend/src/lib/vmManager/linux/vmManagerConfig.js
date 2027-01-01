@@ -18,7 +18,7 @@ import {
 } from './vmManagerXml.js';
 import { cpuTopology, createOwnVMDir, tuneForOs } from './vmManagerCreate.js';
 import { getHostVirtFeature } from './vmManagerHost.js';
-import { disableUnsaidNestedVirt, readNestedVirt, translateNestedVirt, writeNestedVirt } from './vmManagerNestedVirt.js';
+import { readNestedVirt, settleNestedVirt, writeNestedVirt } from './vmManagerNestedVirt.js';
 import { nicsWithDefaults } from './vmManagerNics.js';
 import { moveVmDirectory, rewriteDomainPaths } from './vmManagerRename.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
@@ -245,8 +245,7 @@ export async function setMissingVMProfile(name) {
 
 /**
  * Write the nested virtualization of a VM defined before the setting was written either
- * way: off where the guest has the host's CPU and the definition says nothing, and the
- * host's own feature in place of the other maker's. For a state migration, which says
+ * way (`settleNestedVirt`, which a restore applies too). For a state migration, which says
  * whether a running VM is to restart for it. Defines only when something differs. Returns
  * `{ changed, nestedVirt, feature }`: the setting, and the name the host's processor has for it.
  */
@@ -255,7 +254,7 @@ export async function settleVMNestedVirt(name) {
   const feature = await getHostVirtFeature();
   let nestedVirt;
   const changed = await redefineVM(domPath, (dom) => {
-    const differs = translateNestedVirt(dom, feature) || disableUnsaidNestedVirt(dom, feature);
+    const differs = settleNestedVirt(dom, feature);
     nestedVirt = readNestedVirt(dom.cpu);
     return differs;
   }, {

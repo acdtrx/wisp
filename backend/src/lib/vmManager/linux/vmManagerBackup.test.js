@@ -55,10 +55,10 @@ test('a backup with a profile is planned, the profile kept', async () => {
   }
 });
 
-test('a backup from a host of the other maker keeps its nested virtualization, as this host\'s feature', async () => {
+test('a restore settles nested virtualization for this host: the other maker\'s feature becomes this one\'s, and no word of it is off', async () => {
   const profile = '<metadata><wisp:prefs xmlns:wisp="https://wisp.local/app"><wisp:profile>other</wisp:profile></wisp:prefs></metadata>';
-  const restored = async (name, feature) => {
-    const dir = backup(name, profile, undefined, `<cpu mode="host-passthrough">${feature}</cpu>`);
+  const restored = async (name, feature, mode = 'host-passthrough') => {
+    const dir = backup(name, profile, undefined, `<cpu mode="${mode}">${feature}</cpu>`);
     const plan = await planBackupRestore(dir, `${name}-copy`);
     await plan.payload.close();
     return [...plan.newXml.matchAll(/<feature policy="(\w+)" name="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`);
@@ -66,7 +66,9 @@ test('a backup from a host of the other maker keeps its nested virtualization, a
   assert.deepEqual(await restored('amd-on', '<feature policy="require" name="svm"/>'), ['require vmx']);
   assert.ok((await restored('amd-off', '<feature policy="disable" name="svm"/>')).includes('disable vmx'));
   assert.deepEqual(await restored('intel-off', '<feature policy="disable" name="vmx"/>'), ['disable vmx']);
-  assert.deepEqual(await restored('unsaid', ''), []);
+  assert.deepEqual(await restored('intel-on', '<feature policy="require" name="vmx"/>'), ['require vmx']);
+  assert.deepEqual(await restored('unsaid', ''), ['disable vmx']);
+  assert.deepEqual(await restored('unsaid-model', '', 'host-model'), []);
 });
 
 test('a backup whose manifest does not name the VM\'s directory is refused, and nothing is created', async () => {
