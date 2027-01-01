@@ -1,19 +1,26 @@
 /**
  * Wisp's own tar reader and writer, for a run's input and output
  * (docs/specs/RUNNERS.md, Folders and Output): in the process, as they stream.
+ * What the reader takes, and the events it gives, depend on the archive's bytes
+ * alone, never on how they are split or how fast they come: an input is checked
+ * in one reading and unpacked in another.
  *
  * The reader takes ustar, pax (`x` headers: path, linkpath, size, mtime) and
- * GNU (`L`/`K` long names, base-256 numbers); a `g` header is skipped. The
+ * GNU (`L`/`K` long names, base-256 numbers); a `g` header is skipped. Only
+ * zero bytes may follow the archive's end, in the gzip or after it. The
  * writer writes POSIX ustar, with a pax header for what ustar cannot hold.
  */
+import { createGunzip } from 'node:zlib';
 
 const BLOCK = 512;
 /** The most a pax or GNU long-name header may hold: past it the archive is not one Wisp reads (a path holds 4096 bytes at most). */
 const META_MAX_BYTES = 64 * 1024;
 /** The largest size ustar's 11 octal digits hold. */
 const USTAR_SIZE_MAX = 0o77777777777;
+/** The latest time ustar's 11 octal digits hold (the year 2242): one further from 1970 is no time a file had. */
+const USTAR_MTIME_MAX = 0o77777777777;
 
-/** The archive is not a tar Wisp can read. */
+/** The archive is not a tar, or a .tar.gz, Wisp can read. */
 export class TarFormatError extends Error {}
 
 const KIND_BY_FLAG = {
@@ -59,8 +66,8 @@ function checksumMatches(block) {
   return stored === unsigned || stored === signed;
 }
 
-function isZeroBlock(block) {
-  for (let i = 0; i < BLOCK; i++) if (block[i] !== 0) return false;
+function isZeros(buf) {
+  for (let i = 0; i < buf.length; i++) if (buf[i] !== 0) return false;
   return true;
 }
 
@@ -104,6 +111,7 @@ export async function* readTar(source) {
     buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
     for (;;) {
       if (state === 'finished') {
+        if (!isZeros(buf)) throw new TarFormatError('something follows the archive\'s end');
         buf = Buffer.alloc(0);
         break;
       }
@@ -141,7 +149,7 @@ export async function* readTar(source) {
       if (buf.length < BLOCK) break;
       const block = buf.subarray(0, BLOCK);
       buf = buf.subarray(BLOCK);
-      if (isZeroBlock(block)) {
+      if (isZeros(block)) {
         zeroBlocks += 1;
         if (zeroBlocks >= 2) state = 'finished';
         continue;
@@ -173,11 +181,14 @@ export async function* readTar(source) {
         path: pending.path ?? path,
         kind,
         mode: readNumber(block, 100, 8, 'mode') & 0o7777,
-        mtime: Number.isFinite(mtime) ? mtime : 0,
+        mtime: Math.abs(mtime) <= USTAR_MTIME_MAX ? mtime : 0,
         size: kind === 'file' ? size : 0,
         linkpath: pending.linkpath ?? cString(block, 157, 100),
       };
       pending = {};
+      // A pax header can say either, and no system makes them.
+      if (entry.path.includes('\0') || entry.linkpath.includes('\0')) throw new TarFormatError('an entry\'s path, or its link\'s target, holds a zero byte');
+      if (kind === 'symlink' && entry.linkpath === '') throw new TarFormatError('a symbolic link has no target');
       yield { type: 'entry', entry };
       state = 'body';
       remaining = size;
@@ -186,6 +197,75 @@ export async function* readTar(source) {
     }
   }
   if (state === 'body' || buf.length > 0) throw new TarFormatError('the archive ends inside an entry');
+}
+
+/**
+ * Give `chunk` to `gunzip`, and wait until it has taken what it wants of it:
+ * all, or up to a zero byte after the gzip's end, which ends its output. Once
+ * that is read it may never call back, so its end is listened for too. Also
+ * answers when it is destroyed.
+ */
+function give(gunzip, chunk) {
+  return new Promise((resolve) => {
+    const taken = () => {
+      gunzip.off('end', taken).off('close', taken);
+      resolve();
+    };
+    gunzip.once('end', taken).once('close', taken).write(chunk, taken);
+  });
+}
+
+/**
+ * Feed `source` to `gunzip` up to where the gzip ends, and check that the rest
+ * is zeros. `gunzip` itself goes on with another member after a zero byte when
+ * that member starts one of its chunks, so it is given nothing past its end.
+ */
+async function feedGunzip(source, gunzip) {
+  let given = 0;
+  let ended = false;
+  for await (const chunk of source) {
+    let rest = chunk;
+    if (!ended) {
+      await give(gunzip, chunk);
+      if (gunzip.destroyed) return;
+      rest = chunk.subarray(gunzip.bytesWritten - given);
+      given += chunk.length;
+      ended = rest.length > 0;
+    }
+    if (!isZeros(rest)) throw new TarFormatError('something follows the gzip\'s end');
+  }
+  if (!ended) gunzip.end();
+}
+
+/**
+ * The content of a gzip stream: of its members, one right after the other, which
+ * zero bytes may follow (a tar that writes to a pipe pads its last record so).
+ * A reader that stops early closes `source`. Throws TarFormatError for what is
+ * not a gzip, and `source`'s own error.
+ * @param {AsyncIterable<Buffer>} source
+ */
+async function* gunzipped(source) {
+  const gunzip = createGunzip();
+  gunzip.on('error', () => { /* thrown below, by its iterator or by the feed */ });
+  const fed = feedGunzip(source, gunzip);
+  fed.catch((err) => gunzip.destroy(err));
+  try {
+    yield* gunzip.iterator({ destroyOnReturn: false });
+    await fed;
+  } catch (err) {
+    if (typeof err?.code === 'string' && err.code.startsWith('Z_')) throw new TarFormatError(err.message);
+    throw err;
+  } finally {
+    gunzip.destroy();
+  }
+}
+
+/**
+ * Read a .tar.gz stream as `readTar`'s events.
+ * @param {AsyncIterable<Buffer>} source - closed once the reading is over
+ */
+export function readTarGz(source) {
+  return readTar(gunzipped(source));
 }
 
 /* ── Writing ───────────────────────────────────────────────────────────── */

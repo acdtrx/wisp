@@ -9,13 +9,12 @@
 import { constants, createReadStream, createWriteStream } from 'node:fs';
 import { chmod, lutimes, mkdir, open, rename, rm, symlink, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
-import { pipeline as pipelineDone } from 'node:stream/promises';
-import { createGunzip } from 'node:zlib';
+import { PassThrough } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 import { createAppError, wrapAppError } from '../appErrors.js';
 
-import { readTar, TarFormatError } from './tarArchive.js';
+import { readTarGz, TarFormatError } from './tarArchive.js';
 
 /** The most file parts one start takes. */
 export const INPUT_MAX_PARTS = 100;
@@ -25,8 +24,11 @@ const ALLOWED_KINDS = new Set(['file', 'directory', 'symlink']);
 const KEPT_MODE_BITS = 0o1777;
 /** The mode of a file sent by itself. */
 const SENT_FILE_MODE = 0o644;
-/** The longest path, and path segment, an entry may have (Linux's PATH_MAX and NAME_MAX), in bytes. */
-const PATH_MAX_BYTES = 4096;
+/**
+ * The longest path, and path segment, an entry may have, in bytes: Linux's
+ * PATH_MAX less 256 for where the run's folder is, and its NAME_MAX.
+ */
+const PATH_MAX_BYTES = 3840;
 const SEGMENT_MAX_BYTES = 255;
 /** How much of an entry's path a refusal shows. */
 const SHOWN_PATH_CHARS = 200;
@@ -42,7 +44,7 @@ const entryText = (partName, entryPath) => `${partText(partName)}: its entry "${
 
 const unsafe = (what, why) => createAppError('RUNNER_INPUT_UNSAFE', `${what} ${why}`);
 
-/** Refuse a path, or a link's target, longer than Linux takes, or with a segment that is. */
+/** Refuse a path, or a link's target, longer than the run's folder takes, or with a segment that is. */
 function checkLength(what, value, valueText) {
   if (Buffer.byteLength(value) > PATH_MAX_BYTES) throw unsafe(what, `has a ${valueText} longer than ${PATH_MAX_BYTES} bytes`);
   if (value.split('/').some((seg) => Buffer.byteLength(seg) > SEGMENT_MAX_BYTES)) {
@@ -68,8 +70,9 @@ export function pathInFolder(raw, what) {
  * Refused RUNNER_INPUT_FOLDER_UNKNOWN for a name that starts with none of the
  * runner's folders, RUNNER_INPUT_UNSAFE for a path that is absolute, leaves
  * the folder or is too long, VALIDATION_FAILED for one that has an empty
- * segment or names no file. Without `folderNames` any folder's name is taken:
- * all but that rule can be checked before the runner's folders are known.
+ * segment or a zero byte, or names no file. Without `folderNames` any folder's
+ * name is taken: all but that rule can be checked before the runner's folders
+ * are known.
  * @param {string} name
  * @param {Set<string>} [folderNames]
  * @returns {{ name: string, folder: string, rel: string | null }}
@@ -84,6 +87,7 @@ export function partTarget(name, folderNames = null) {
   }
   if (slash === -1) return { name, folder, rel: null };
   const raw = name.slice(slash + 1);
+  if (raw.includes('\0')) throw createAppError('VALIDATION_FAILED', `${what} has a zero byte in its path`);
   if (raw.split('/').includes('')) {
     throw createAppError('VALIDATION_FAILED', `${what} has an empty segment: a file's part is named <folder>/<path>, a folder's archive <folder>`);
   }
@@ -125,10 +129,10 @@ class InputTree {
   }
 }
 
-/** Check one folder's archive, `gunzip` giving its content, whole, and take its entries into `tree`. */
-async function checkArchive({ name, folder }, gunzip, tree) {
+/** Check one folder's archive, whole, and take its entries into `tree`. */
+async function checkArchive({ name, folder }, archive, tree) {
   try {
-    for await (const event of readTar(gunzip)) {
+    for await (const event of readTarGz(archive)) {
       if (event.type !== 'entry') continue;
       const { path: raw, kind, linkpath } = event.entry;
       if (isAppleDouble(raw)) continue;
@@ -141,7 +145,7 @@ async function checkArchive({ name, folder }, gunzip, tree) {
       tree.put(what, `${folder}/${rel}`, kind);
     }
   } catch (err) {
-    if (err instanceof TarFormatError || (typeof err?.code === 'string' && err.code.startsWith('Z_'))) {
+    if (err instanceof TarFormatError) {
       throw createAppError('RUNNER_INPUT_INVALID', `${partText(name)} is not a .tar.gz that can be read`, err.message);
     }
     throw err;
@@ -183,13 +187,14 @@ export class RunInput {
     if (folder !== null) {
       // The source waits for the slower of the disk and the check. Piped, not a
       // pipeline: a check that stops part way lets the rest flow to the disk.
-      archive = source.pipe(createGunzip());
+      // What waits for the check is held once, on the writable side.
+      archive = source.pipe(new PassThrough({ readableHighWaterMark: 1 }));
       checked = checkArchive({ name, folder }, archive, this.#tree)
         .catch((err) => { this.#refusal ??= err; })
         .finally(() => archive.destroy());
     }
     try {
-      await pipelineDone(source, staged);
+      await pipeline(source, staged);
     } catch (err) {
       archive?.destroy(); // a source that broke off never ends it
       throw err;
@@ -253,16 +258,6 @@ async function clearPlace(target) {
 }
 
 /**
- * A staged archive's tar events. The file's own errors (gone, unreadable) reach
- * the reader, and a reader that stops early closes the file.
- */
-function readEvents(archivePath) {
-  const gunzip = createGunzip();
-  pipeline(createReadStream(archivePath), gunzip, () => {});
-  return readTar(gunzip);
-}
-
-/**
  * Unpack a checked archive into its folder, `root`. The folders it names are
  * added to `dirs`, for their modes and times to be set once everything is
  * written.
@@ -270,7 +265,7 @@ function readEvents(archivePath) {
 async function unpackArchive(archivePath, root, dirs) {
   let file = null;
   try {
-    for await (const event of readEvents(archivePath)) {
+    for await (const event of readTarGz(createReadStream(archivePath))) {
       if (event.type === 'data') {
         if (file) await file.handle.write(event.chunk);
         continue;

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   chmodSync, createReadStream, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
@@ -40,8 +40,8 @@ const scratch = () => {
 
 const FOLDERS = [{ name: 'spec', containerPath: '/spec', keep: false }, { name: 'output', containerPath: '/output', keep: true }];
 
-/** An archive of entries ({ path, kind, mode?, content?, linkpath?, flag? }), gzipped, written to a file. */
-function archive(entries) {
+/** The tar blocks of entries ({ path, kind, mode?, content?, linkpath?, flag? }), without an archive's end. */
+function tarOf(entries) {
   const blocks = [];
   for (const e of entries) {
     const content = Buffer.from(e.content ?? '');
@@ -64,9 +64,13 @@ function archive(entries) {
       if (pad) blocks.push(pad);
     }
   }
-  blocks.push(tarEnd());
+  return Buffer.concat(blocks);
+}
+
+/** An archive of those entries, gzipped, written to a file. */
+function archive(entries) {
   const file = path.join(scratch(), 'in.tar.gz');
-  writeFileSync(file, gzipSync(Buffer.concat(blocks)));
+  writeFileSync(file, gzipSync(Buffer.concat([tarOf(entries), tarEnd()])));
   return file;
 }
 
@@ -123,7 +127,7 @@ test('a part is named for one of the runner\'s folders, or for a path in one', (
     ['/spec/x', 'RUNNER_INPUT_UNSAFE'], ['spec/../x', 'RUNNER_INPUT_UNSAFE'], ['spec/a/../../x', 'RUNNER_INPUT_UNSAFE'],
     [`spec/${'n'.repeat(256)}`, 'RUNNER_INPUT_UNSAFE'],
     ['spec/', 'VALIDATION_FAILED'], ['spec/.', 'VALIDATION_FAILED'], ['spec/a/', 'VALIDATION_FAILED'],
-    ['spec//etc/passwd', 'VALIDATION_FAILED'], ['spec/a//b.json', 'VALIDATION_FAILED'],
+    ['spec//etc/passwd', 'VALIDATION_FAILED'], ['spec/a//b.json', 'VALIDATION_FAILED'], ['spec/a\0b', 'VALIDATION_FAILED'],
   ];
   for (const [name, code] of refused) {
     assert.throws(() => partTarget(name, names), (err) => err.code === code && err.message.includes(`"${name.slice(0, 100)}`), name);
@@ -181,9 +185,9 @@ test('each refused archive answers its code, naming the part and the entry', asy
     [[{ path: 'l', kind: 'symlink', linkpath: '/etc' }, { path: 'l/', kind: 'directory' }], 'l/'],
     [[{ path: 'l/', kind: 'directory' }, { path: 'l', kind: 'symlink', linkpath: '/etc' }], 'l'],
     [[{ path: 'l/x', content: 'x' }, { path: 'l', kind: 'symlink', linkpath: '/etc' }], 'l'],
-    [[{ path: `${'a/'.repeat(2100)}x`, content: 'x' }], 'longer than 4096 bytes'],
+    [[{ path: `${'a/'.repeat(2100)}x`, content: 'x' }], 'longer than 3840 bytes'],
     [[{ path: 'n'.repeat(256), content: 'x' }], 'longer than 255 bytes'],
-    [[{ path: 'l', kind: 'symlink', linkpath: 'x'.repeat(4097) }], 'link target longer than 4096'],
+    [[{ path: 'l', kind: 'symlink', linkpath: 'x'.repeat(3841) }], 'link target longer than 3840'],
   ];
   for (const [entries, named] of cases) {
     const err = await refusal(parts(['output', archive([{ path: 'fine' }])], ['spec', archive(entries)]));
@@ -379,6 +383,135 @@ test('what is not a .tar.gz answers RUNNER_INPUT_INVALID, naming the part', asyn
     assert.equal(err?.code, 'RUNNER_INPUT_INVALID', file);
     assert.match(err.message, /The part "spec"/);
   }
+});
+
+const zeros = (n) => Buffer.alloc(n);
+
+/**
+ * What a start makes of an archive that arrives as `chunks`, and its run after
+ * it: the refusal's code, or what was unpacked, each path with its content.
+ */
+async function outcomeOf(chunks) {
+  const root = scratch();
+  const input = new RunInput(scratch());
+  await input.receive('spec', Readable.from(chunks, { objectMode: false }));
+  let checked;
+  try {
+    checked = input.checkedFor(FOLDERS);
+  } catch (err) {
+    return err.code;
+  }
+  await checked.unpack(() => root);
+  return readdirSync(root).sort().map((name) => `${name}=${readFileSync(path.join(root, name), 'utf8').length}`).join(' ');
+}
+
+/** `bytes` cut after each of `ends`. */
+function cutAt(bytes, ends) {
+  const at = [0, ...ends.filter((n) => n > 0 && n < bytes.length), bytes.length];
+  return at.slice(1).map((end, i) => bytes.subarray(at[i], end));
+}
+
+/** As chunks that each come once what was sent before is long read. */
+async function* slowly(chunks) {
+  for (const chunk of chunks) {
+    yield chunk;
+    await sleep(15);
+  }
+}
+
+test('only zero bytes may follow an archive\'s end, however its bytes are split and however fast they come', { timeout: 60_000 }, async () => {
+  const a = tarOf([{ path: 'a', content: 'x' }]);
+  const b = tarOf([{ path: 'b', content: 'yy' }]);
+  const whole = gzipSync(Buffer.concat([a, tarEnd()]));
+  // Inflates to far more than its reader takes at once, and ends a zero byte short of a chunk of a file read.
+  const slowTar = tarOf([{ path: 'a', content: zeros(3_000_000) }]);
+  const withComment = (gz, n) => Buffer.concat([gz.subarray(0, 3), Buffer.from([0x10]), gz.subarray(4, 10), Buffer.alloc(n - gz.length - 1, 'c'), zeros(1), gz.subarray(10)]);
+  const slow = withComment(gzipSync(slowTar), 64 * 1024 - 1);
+  const second = gzipSync(Buffer.concat([b, tarEnd()]));
+  const shapes = [
+    ['nothing', [whole], 'a=1'],
+    ['one zero', [whole, zeros(1)], 'a=1'],
+    ['the padding of a tar that writes to a pipe', [whole, zeros(10240 - whole.length)], 'a=1'],
+    ['zeros over more than one chunk', [whole, zeros(200_000)], 'a=1'],
+    ['zero blocks, in the gzip', [gzipSync(Buffer.concat([a, tarEnd(), zeros(20 * 512)]))], 'a=1'],
+    ['a second member with the rest of the tar', [gzipSync(a), second], 'a=1 b=2'],
+    ['the same, its first member slow to read', [gzipSync(slowTar), second, zeros(3)], 'a=3000000 b=2'],
+    ['a member of zero blocks, and an empty one', [gzipSync(a), gzipSync(tarEnd()), gzipSync(''), zeros(7)], 'a=1'],
+    ['a zero, then text', [whole, zeros(1), Buffer.from('tail')], 'RUNNER_INPUT_INVALID'],
+    ['a zero, then a member', [gzipSync(a), zeros(1), second], 'RUNNER_INPUT_INVALID'],
+    ['a zero, then a member that starts a chunk of the staged file', [slow, zeros(1), second], 'RUNNER_INPUT_INVALID'],
+    ['a zero, then an empty member', [whole, zeros(1), gzipSync('')], 'RUNNER_INPUT_INVALID'],
+    ['zeros, then one byte', [whole, zeros(100_000), Buffer.from('x')], 'RUNNER_INPUT_INVALID'],
+    ['text', [whole, Buffer.from('tail')], 'RUNNER_INPUT_INVALID'],
+    ['half a member', [whole, second.subarray(0, 30)], 'RUNNER_INPUT_INVALID'],
+    ['another archive', [whole, second], 'RUNNER_INPUT_INVALID'],
+    ['an entry after the tar\'s end, in the gzip', [gzipSync(Buffer.concat([a, tarEnd(), b, tarEnd()]))], 'RUNNER_INPUT_INVALID'],
+  ];
+  for (const [what, pieces, expected] of shapes) {
+    const bytes = Buffer.concat(pieces);
+    const ends = pieces.map((_, i) => Buffer.concat(pieces.slice(0, i + 1)).length);
+    const splits = {
+      whole: [], 'at each piece': ends, 'a byte before': ends.map((n) => n - 1), 'a byte after': ends.map((n) => n + 1),
+      'a byte around': [...new Set(ends.flatMap((n) => [n - 1, n, n + 1]))],
+      'as a file is read': Array.from({ length: Math.floor(bytes.length / 65536) }, (_, i) => (i + 1) * 65536),
+    };
+    for (const [how, at] of Object.entries(splits)) {
+      const chunks = cutAt(bytes, at);
+      assert.equal(await outcomeOf(chunks), expected, `${what}, split ${how}`);
+      assert.equal(await outcomeOf(slowly(chunks)), expected, `${what}, split ${how}, slowly`);
+    }
+  }
+});
+
+test('the check and the unpack agree on archives put together at random, each split at random', { timeout: 60_000 }, async () => {
+  const pick = (list) => list[randomInt(list.length)];
+  const names = ['a', 'b', 'c'];
+  const pieces = [
+    () => gzipSync(tarOf([{ path: pick(names), content: zeros(pick([0, 1, 511, 512, 300_000])) }])),
+    () => gzipSync(tarOf([{ path: pick(names), content: randomBytes(pick([600, 70_000])) }])),
+    () => gzipSync(tarEnd()), () => gzipSync(''), () => gzipSync(zeros(512)),
+    () => zeros(pick([1, 2, 600, 65_536])), () => randomBytes(pick([1, 40])),
+  ];
+  const seen = { accepted: 0, refused: 0 };
+  for (let round = 0; round < 150; round++) {
+    const bytes = Buffer.concat(Array.from({ length: 1 + randomInt(4) }, () => pick(pieces)()));
+    const outcomes = new Set();
+    for (let split = 0; split < 4; split++) {
+      const ends = Array.from({ length: randomInt(6) }, () => randomInt(bytes.length)).sort((x, y) => x - y);
+      outcomes.add(await outcomeOf(cutAt(bytes, ends))); // an unpack that fails throws
+    }
+    assert.equal(outcomes.size, 1, `${[...outcomes]} for ${bytes.length < 2000 ? bytes.toString('base64') : `${bytes.length} bytes`}`);
+    seen[outcomes.has('RUNNER_INPUT_INVALID') ? 'refused' : 'accepted'] += 1;
+  }
+  assert.ok(seen.accepted > 10 && seen.refused > 10, JSON.stringify(seen));
+});
+
+/** A pax header block pair giving the next entry these records. */
+function paxHeader(records) {
+  const body = Buffer.from(Object.entries(records).map(([k, v]) => {
+    const rest = ` ${k}=${v}\n`;
+    let len = rest.length + 1;
+    while (`${len}${rest}`.length !== len) len += 1;
+    return `${len}${rest}`;
+  }).join(''));
+  return tarOf([{ path: 'PaxHeader', content: body, flag: 'x' }]);
+}
+
+test('an entry that no system could make is refused, never left for the unpack to fail on', async () => {
+  const sent = (...blocks) => outcomeOf([gzipSync(Buffer.concat([...blocks, tarEnd()]))]);
+  const entry = tarOf([{ path: 'a', content: 'x' }]);
+  const link = tarOf([{ path: 'l', kind: 'symlink', linkpath: 'a' }]);
+  assert.equal(await sent(paxHeader({ path: 'a\0b' }), entry), 'RUNNER_INPUT_INVALID');
+  assert.equal(await sent(paxHeader({ linkpath: 'a\0b' }), link), 'RUNNER_INPUT_INVALID');
+  assert.equal(await sent(tarOf([{ path: 'l', kind: 'symlink', linkpath: '' }])), 'RUNNER_INPUT_INVALID');
+  for (const mtime of ['1e300', '-1e300', 'never']) assert.equal(await sent(paxHeader({ mtime }), entry), 'a=1', mtime);
+});
+
+test('an archive the system\'s tar writes to a pipe, its end padded with zeros after the gzip, is taken', async () => {
+  const src = scratch();
+  writeFileSync(path.join(src, 'run.json'), '{}');
+  const piped = execFileSync('tar', ['-czf', '-', '-C', src, 'run.json'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  assert.equal(await outcomeOf([piped]), 'run.json=2');
 });
 
 test('parts unpack into their folders with modes, links, empty folders and times', async () => {
