@@ -8,7 +8,8 @@
       "origin": "manual",
       "sizeBytes": 1500000000,
       "timestamp": "2026-01-06T03-00-00",
-      "vmName": "vm-b"
+      "vmName": "vm-b",
+      "workload": "vm-b"
     }
   ]
 }

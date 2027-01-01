@@ -65,7 +65,7 @@ test('so does a restore as new', async () => {
   const { PATH } = process.env;
   Object.assign(process.env, { REAL_PATH: PATH, PATH: `${bin}:${PATH}` });
   try {
-    await assert.rejects(restoreContainerBackup({ newName: 'copy', manifest: { name: 'c' }, archivePath }), {
+    await assert.rejects(restoreContainerBackup({ newName: 'copy', sourceName: 'c', archivePath }), {
       code: 'BACKUP_RESTORE_FAILED', message: 'Failed to register restored container "copy" in containerd',
     });
   } finally {

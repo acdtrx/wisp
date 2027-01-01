@@ -458,6 +458,7 @@ async function writeBackupContents({ vmName, xml, config, nvramPath, backupDir, 
 
   const manifest = {
     vmName,
+    workloadId: config.uuid || null,
     timestamp,
     origin: origin === 'scheduled' ? 'scheduled' : 'manual',
     vmBasePath: vmBasePathForManifest,
@@ -471,13 +472,11 @@ async function writeBackupContents({ vmName, xml, config, nvramPath, backupDir, 
 
 /**
  * List backups from one or more destination roots (`<root>/vms/<vmName>/<timestamp>/`).
- * Optionally filter by vmName.
  *
  * @param {Array<{ id: string, path: string, label: string }>} destinations - Caller-supplied roots; `id` is opaque (the route layer maps it to/from the API's `destinationId`).
- * @param {string} [vmName] - If set, only return backups for this VM
- * @returns { Promise<Array<{ vmName: string, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number }>> } - `path` is internal; routes drop it before serializing.
+ * @returns { Promise<Array<{ vmName: string, workloadId: string | null, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number }>> } - `vmName` is the folder's name; `workloadId` the VM's UUID the manifest records; `path` is internal, routes drop it before serializing.
  */
-export async function listBackups(destinations, vmName = null) {
+export async function listBackups(destinations) {
   const results = [];
   const list = Array.isArray(destinations) ? destinations : [];
 
@@ -500,9 +499,10 @@ export async function listBackups(destinations, vmName = null) {
         /* no readable manifest.json — incomplete (or foreign) dir, not a backup */
         continue;
       }
-      const { sizeBytes, origin } = manifest;
+      const { workloadId, sizeBytes, origin } = manifest;
       results.push({
         vmName: name,
+        workloadId: typeof workloadId === 'string' && workloadId !== '' ? workloadId : null,
         timestamp: tsEnt.name,
         destinationId: destId,
         destinationLabel: label,
@@ -529,7 +529,6 @@ export async function listBackups(destinations, vmName = null) {
     for (const dirent of vmDirs) {
       if (!dirent.isDirectory()) continue;
       const name = dirent.name;
-      if (vmName != null && vmName !== '' && name !== vmName) continue;
       await scanVmDir({ vmDirPath: join(vmsRoot, name), name, destId, label });
     }
   }

@@ -47,6 +47,8 @@ const RUNNER_GONE = ['RUNNER_NOT_FOUND'];
 const RUN_GONE = ['RUNNER_RUN_NOT_FOUND', 'RUNNER_NOT_FOUND'];
 
 const listed = (list, name) => (Array.isArray(list) ? list.some((w) => w.name === name) : undefined);
+/** A workload list's names and ids, which say whose each backup is. */
+const identities = (list) => (Array.isArray(list) ? list.map((w) => [w.name, w.uuid]) : undefined);
 const changeOf = (change) => ({ change, byId: true });
 const kindChange = (change) => ({ change });
 
@@ -139,9 +141,10 @@ export const RECORD_KINDS = {
     fetch: (_, o) => hostApi.listUpgradablePackages(o),
     cues: [{ topic: TOPIC.STATS, key: (stats) => stats?.updatesLastChecked ?? null }],
   },
-  /* Every `backups` frame is also the cue that the backup lists changed. */
-  [RECORD.VM_BACKUPS]: { singleton: true, fetch: (_, o) => backupsApi.listBackups(o), cues: [{ topic: TOPIC.BACKUPS }] },
-  [RECORD.CONTAINER_BACKUPS]: { singleton: true, fetch: (_, o) => backupsApi.listContainerBackups(o), cues: [{ topic: TOPIC.BACKUPS }] },
+  /* Every `backups` frame is also the cue that the backup lists changed; a workload made,
+   * renamed or deleted changes whose the backups are. */
+  [RECORD.VM_BACKUPS]: { singleton: true, fetch: (_, o) => backupsApi.listBackups(o), cues: [{ topic: TOPIC.BACKUPS }, { topic: TOPIC.VMS, key: identities }] },
+  [RECORD.CONTAINER_BACKUPS]: { singleton: true, fetch: (_, o) => backupsApi.listContainerBackups(o), cues: [{ topic: TOPIC.BACKUPS }, { topic: TOPIC.CONTAINERS, key: identities }] },
 };
 
 /** The one cache of the records the views show. */

@@ -173,10 +173,6 @@ backup reads the same file, so only a restore as new works.
 because its state under `/var/lib/libvirt/swtpm/` is root's; a privileged helper would
 copy it into the backup and back.
 
-**A rename leaves the workload's backups under its old name.** The renamed workload's
-page shows no backups, and the Backups view lists them under a workload that no longer
-exists.
-
 ## Host, storage, stats
 
 **The first figures after a pause in watching are an average over it.** A page opened an

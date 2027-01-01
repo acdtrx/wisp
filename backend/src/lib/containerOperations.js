@@ -41,6 +41,7 @@ import {
   deleteRemovedMountData,
   putMountFileTextContent,
   createContainerBackup,
+  readContainerBackup,
   planContainerBackupRestore,
   restoreContainerBackup,
   restoreContainerBackupInPlace,
@@ -80,6 +81,7 @@ import { atomicTmpName } from './base/index.js';
 import { tryAcquireContainerOperationLock, withContainerOperationLock } from './containerOperationLock.js';
 import { getHeldCertificate } from './hostCertificateStore.js';
 import { createAppError, isAppError, wrapAppError } from './appErrors.js';
+import { isBackupOf } from './backupOwners.js';
 import { resolveBackupDestinations } from './backupDestinations.js';
 import { startWorkloadBackupJob, backUpWorkload } from './workloadBackup.js';
 import { followContainerConfigUpdate, followWorkloadDelete, followWorkloadRename } from './workloadFollowUps.js';
@@ -661,22 +663,37 @@ export function startContainerBackupJob({ name, origin, destinationIds, afterEac
 }
 
 /**
- * Restore the backup `timestamp` of destination `destinationId` over the live
- * container it was taken from, as one job holding its lock: first, unless
+ * Refuse to restore `backup` (`readContainerBackup`'s answer, from the folder
+ * `folderName`) over `live` unless it is that container's. One that records no id must
+ * also name it in its manifest: its folder is then all that ties it to the container.
+ */
+function assertBackupOfContainer(live, backup, folderName) {
+  if (!isBackupOf(live, { workloadId: backup.workloadId, folderName })) {
+    throw createAppError('BACKUP_INVALID', `This backup does not belong to container "${live.name}": restore it as a new container instead`);
+  }
+  if (!backup.workloadId && backup.sourceName !== live.name) {
+    throw createAppError('BACKUP_INVALID', `This backup's manifest names container "${backup.sourceName}", not "${live.name}": restore it as a new container instead`);
+  }
+}
+
+/**
+ * Restore a backup (destination, folder name, timestamp) over the live container
+ * `name`, whose backup it must be, as one job holding its lock: first, unless
  * `safetyBackup` is false, a manual backup of its current state to the same
  * destination through the backup orchestration (0–45% of the bar, steps
  * prefixed `safety-`), whose failure ends the job before the container is
- * touched; then the restore. The container must exist and be stopped,
- * checked under the lock before the job exists. `done`: `{ name, image }`.
+ * touched; then the restore. That the container exists and is stopped, and that
+ * the backup is its own, is checked under the lock before the job exists: the
+ * manifest read then is the one the restore acts on. `done`: `{ name, image }`.
  */
-export function startContainerRestoreJob({ name, destinationId, timestamp, safetyBackup, log }) {
+export function startContainerRestoreJob({ name, destinationId, folderName, timestamp, safetyBackup, log }) {
   let dest;
-  let backupPath;
+  let backup;
   return startJob({
     kind: JOB_KIND.CONTAINER_RESTORE,
     title: titleForContainerRestore(name),
     subject: container(name),
-    // The manager re-checks inside the job.
+    // The manager checks again inside the job that the container is stopped.
     check: async () => {
       const found = (await listContainers()).find((c) => c.name === name);
       if (!found) {
@@ -686,7 +703,8 @@ export function startContainerRestoreJob({ name, destinationId, timestamp, safet
         throw createAppError('CONTAINER_MUST_BE_STOPPED', `Container "${name}" must be stopped to restore in place`);
       }
       [dest] = await resolveBackupDestinations([destinationId]);
-      backupPath = await resolveContainerBackupDir(dest.path, name, timestamp);
+      backup = await readContainerBackup(await resolveContainerBackupDir(dest.path, folderName, timestamp));
+      assertBackupOfContainer(found, backup, folderName);
     },
     log,
     run: async (report) => {
@@ -708,7 +726,7 @@ export function startContainerRestoreJob({ name, destinationId, timestamp, safet
           report: scaled(0, 45, 'safety-'),
         });
       }
-      return restoreContainerBackupInPlace(name, backupPath, {
+      return restoreContainerBackupInPlace(name, backup, {
         onProgress: scaled(safetyBackup ? 45 : 0, safetyBackup ? 55 : 100),
       });
     },

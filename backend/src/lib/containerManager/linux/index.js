@@ -70,6 +70,7 @@ export { renameContainer } from './containerManagerRename.js';
 export {
   createContainerBackup,
   listContainerBackups,
+  readContainerBackup,
   planContainerBackupRestore,
   restoreContainerBackup,
   restoreContainerBackupInPlace,

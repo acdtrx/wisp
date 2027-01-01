@@ -10,7 +10,7 @@ export function startBackup(vmName, options = {}) {
   return api(`/api/vms/${encodeURIComponent(vmName)}/backup`, { method: 'POST', body });
 }
 
-/** Every VM backup, on every configured destination. */
+/** Every VM backup, on every configured destination; `workload`: the VM it belongs to, by its name now, or null. */
 export function listBackups({ signal } = {}) {
   return api('/api/backups', { signal });
 }
@@ -46,7 +46,7 @@ export function startContainerBackup(name, options = {}) {
   return api(`/api/containers/${encodeURIComponent(name)}/backup`, { method: 'POST', body });
 }
 
-/** Every container backup, on every configured destination. */
+/** Every container backup, on every configured destination; `workload` as for a VM's. */
 export function listContainerBackups({ signal } = {}) {
   return api('/api/container-backups', { signal });
 }
@@ -61,15 +61,16 @@ export function restoreContainerBackup(target, newName) {
 }
 
 /**
- * Restore a backup over the live container it was taken from. Container must
+ * Restore a backup over the live container it belongs to. Container must
  * be stopped. A job: answers { jobId, kind, title, subject } (follow with awaitJob).
- * @param {{ destinationId: string, name: string, timestamp: string }} target
+ * @param {{ destinationId: string, name: string, timestamp: string }} target — `name` is the backup's folder
+ * @param {string} container — the container as it is named now; the server refuses a backup that is not its own
  * @param {{ safetyBackup?: boolean }} [options] — back up current state first (default true)
  */
-export function restoreContainerBackupInPlace(target, options = {}) {
+export function restoreContainerBackupInPlace(target, container, options = {}) {
   const { destinationId, name, timestamp } = target;
   const safetyBackup = options.safetyBackup !== false;
-  return api('/api/container-backups/restore-in-place', { method: 'POST', body: { destinationId, name, timestamp, safetyBackup } });
+  return api('/api/container-backups/restore-in-place', { method: 'POST', body: { destinationId, name, timestamp, container, safetyBackup } });
 }
 
 /** @param {{ destinationId: string, name: string, timestamp: string }} target */

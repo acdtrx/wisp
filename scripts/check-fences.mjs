@@ -201,6 +201,16 @@ const EXCEPTIONS = [
     reason: "the runner's test puts a stand-in sudo first on PATH",
   },
   {
+    file: 'backend/src/routes/backups.test.js',
+    specifier: '../lib/containerManager/linux/containerManagerConnection.js',
+    reason: "the backups' API test runs the real manager, against stand-ins for containerd's clients",
+  },
+  {
+    file: 'backend/src/routes/backups.test.js',
+    specifier: '../lib/vmManager/linux/vmManagerConnection.js',
+    reason: "the backups' API test runs the real manager, against a stand-in libvirt",
+  },
+  {
     file: 'backend/src/lib/mdns/linux/avahi.js',
     specifier: 'emitter',
     reason: 'a service browse keeps its { onUp, onDown, onReset } subscribers per type, refcounted, and frees the avahi browser when the last one leaves: not a change emitter',

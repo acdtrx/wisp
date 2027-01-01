@@ -173,6 +173,10 @@ export async function listContainerBackups() {
   return [];
 }
 
+export async function readContainerBackup() {
+  throw noContainerd();
+}
+
 export async function planContainerBackupRestore() {
   throw noContainerd();
 }

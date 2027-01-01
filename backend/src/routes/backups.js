@@ -1,14 +1,13 @@
 import {
-  listBackups,
   deleteBackup,
   resolveVmBackupDir,
 } from '../lib/vmManager/index.js';
 import {
-  listContainerBackups,
   deleteContainerBackup,
   resolveContainerBackupDir,
 } from '../lib/containerManager/index.js';
 import { getSettings, listConfiguredBackupRoots, listBackupDestinationsWithMountCheck } from '../lib/settings.js';
+import { listOwnedContainerBackups, listOwnedVmBackups } from '../lib/backupOwners.js';
 import { startVmRestoreJob } from '../lib/vmOperations.js';
 import { startContainerRestoreJob, startContainerRestoreAsNewJob } from '../lib/containerOperations.js';
 import { createAppError } from '../lib/appErrors.js';
@@ -24,6 +23,12 @@ import { jobAckSchema, noContentSchema } from './schemas.js';
  * cannot resolve to (or above) the destination root.
  */
 const timestampSchema = { type: 'string', maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$' };
+
+/** The live workload a listed backup belongs to, by its name now; null when none does. */
+const ownerSchema = { type: ['string', 'null'] };
+
+/** A backup list takes no filter: one asked for is refused, not answered with every backup. */
+const noQuerySchema = { type: 'object', properties: {}, additionalProperties: false };
 
 /** `local` or the backup mount's id. */
 const destinationIdSchema = { type: 'string', minLength: 1 };
@@ -54,15 +59,11 @@ function stripPath(row) {
 }
 
 export default async function backupsRoutes(fastify) {
-  // GET /backups — list backups from configured destinations; optional ?vmName= filter
+  // GET /backups — every VM backup on the destinations usable now
   fastify.get('/backups', {
     config: { auth: 'read' },
     schema: {
-      querystring: {
-        type: 'object',
-        properties: { vmName: vmNameSchema },
-        additionalProperties: false,
-      },
+      querystring: noQuerySchema,
       response: {
         200: {
           type: 'array',
@@ -70,6 +71,7 @@ export default async function backupsRoutes(fastify) {
             type: 'object',
             properties: {
               vmName: { type: 'string' },
+              workload: ownerSchema,
               timestamp: { type: 'string' },
               destinationId: { type: 'string' },
               destinationLabel: { type: 'string' },
@@ -81,10 +83,10 @@ export default async function backupsRoutes(fastify) {
         },
       },
     },
-    handler: async (request) => {
+    handler: async () => {
       const settings = await getSettings();
       const destinations = await listBackupDestinationsWithMountCheck(settings);
-      const list = await listBackups(destinations, request.query.vmName);
+      const list = await listOwnedVmBackups(destinations);
       return list.map(stripPath);
     },
   });
@@ -157,11 +159,7 @@ export default async function backupsRoutes(fastify) {
   fastify.get('/container-backups', {
     config: { auth: 'read' },
     schema: {
-      querystring: {
-        type: 'object',
-        properties: { containerName: containerNameSchema },
-        additionalProperties: false,
-      },
+      querystring: noQuerySchema,
       response: {
         200: {
           type: 'array',
@@ -169,6 +167,7 @@ export default async function backupsRoutes(fastify) {
             type: 'object',
             properties: {
               name: { type: 'string' },
+              workload: ownerSchema,
               timestamp: { type: 'string' },
               destinationId: { type: 'string' },
               destinationLabel: { type: 'string' },
@@ -181,10 +180,10 @@ export default async function backupsRoutes(fastify) {
         },
       },
     },
-    handler: async (request) => {
+    handler: async () => {
       const settings = await getSettings();
       const destinations = await listBackupDestinationsWithMountCheck(settings);
-      const list = await listContainerBackups(destinations, request.query.containerName);
+      const list = await listOwnedContainerBackups(destinations);
       return list.map(stripPath);
     },
   });
@@ -221,18 +220,21 @@ export default async function backupsRoutes(fastify) {
   });
 
   // POST /container-backups/restore-in-place — restore a backup over the live
-  // container it was taken from (same name/MAC/lease). One job, its optional
-  // safety backup first; `done` is `{ name, image }`.
+  // container it belongs to (same name/MAC/lease). `container` is that container as
+  // the operator confirmed it: one the backup is not of is BACKUP_INVALID, so a
+  // manifest edited since cannot send the restore over another. One job, its
+  // optional safety backup first; `done` is `{ name, image }`.
   fastify.post('/container-backups/restore-in-place', {
     config: { auth: 'admin' },
     schema: {
       body: {
         type: 'object',
-        required: ['destinationId', 'name', 'timestamp'],
+        required: ['destinationId', 'name', 'timestamp', 'container'],
         properties: {
           destinationId: destinationIdSchema,
           name: containerNameSchema,
           timestamp: timestampSchema,
+          container: containerNameSchema,
           safetyBackup: { type: 'boolean', default: true },
         },
         additionalProperties: false,
@@ -242,9 +244,9 @@ export default async function backupsRoutes(fastify) {
       },
     },
     handler: async (request, reply) => {
-      const { destinationId, name, timestamp, safetyBackup } = request.body;
+      const { destinationId, name, timestamp, container, safetyBackup } = request.body;
       const job = await startContainerRestoreJob({
-        name, destinationId, timestamp, safetyBackup, log: request.log,
+        name: container, destinationId, folderName: name, timestamp, safetyBackup, log: request.log,
       });
       return reply.code(202).send(job);
     },

@@ -10,11 +10,11 @@
  * (docs/ARCHITECTURE.md, Events); at most one run is on, whatever started it.
  */
 import { getSettings, listConfiguredBackupRoots } from './settings.js';
+import { listOwnedContainerBackups } from './backupOwners.js';
 import { computeScheduledBackupPruneList } from './backupRetention.js';
 import {
   listContainers,
   getContainerConfig,
-  listContainerBackups,
   deleteContainerBackup,
 } from './containerManager/index.js';
 import { whenJobEnds } from './jobs/index.js';
@@ -148,10 +148,11 @@ async function backupAutoBackupContainers(trigger, log) {
   log.info({ trigger, backedUp, failed, skipped }, 'Backup scheduler: run finished');
 }
 
+/** Retention over the backups at `dest` that are the container's, its earlier names' folders included. */
 async function pruneScheduledBackups(name, dest, allowedRoots, log) {
   let rows;
   try {
-    rows = await listContainerBackups([dest], name);
+    rows = (await listOwnedContainerBackups([dest])).filter((row) => row.workload === name);
   } catch (err) {
     log.warn({ err, container: name, destination: dest.id }, 'Backup scheduler: retention listing failed');
     return;
@@ -165,11 +166,11 @@ async function pruneScheduledBackups(name, dest, allowedRoots, log) {
     try {
       await deleteContainerBackup(row.path, allowedRoots);
       log.info(
-        { container: name, destination: dest.id, timestamp: row.timestamp },
+        { container: name, destination: dest.id, folder: row.name, timestamp: row.timestamp },
         'Backup scheduler: pruned scheduled backup',
       );
     } catch (err) {
-      log.warn({ err, container: name, timestamp: row.timestamp }, 'Backup scheduler: prune failed');
+      log.warn({ err, container: name, folder: row.name, timestamp: row.timestamp }, 'Backup scheduler: prune failed');
     }
   }
 }

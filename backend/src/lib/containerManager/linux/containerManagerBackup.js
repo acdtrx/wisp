@@ -4,7 +4,8 @@
  *
  *   <dest>/containers/<name>/<timestamp>/
  *     ├── data.tar.gz     the container directory: container.json, files/, runs/
- *     └── manifest.json   written last; its `origin` is manual or scheduled
+ *     └── manifest.json   written last; its `origin` is manual or scheduled, its
+ *                         `workloadId` the container's `uuid`
  *
  * A Storage mount is restored as it was saved: a storage this host lacks is
  * reported at the start, by `assertBindSourcesReady`.
@@ -330,6 +331,7 @@ export async function createContainerBackup(name, destinationPath, { onProgress,
     type: 'container',
     schemaVersion: 1,
     name,
+    workloadId: config.uuid || null,
     timestamp,
     origin: origin === 'scheduled' ? 'scheduled' : 'manual',
     image: config.image || null,
@@ -352,14 +354,18 @@ export async function createContainerBackup(name, destinationPath, { onProgress,
   return { path: backupDir, timestamp };
 }
 
+/** The `uuid` of the container a backup was taken from, or null when its manifest records none. */
+function recordedWorkloadId({ workloadId }) {
+  return typeof workloadId === 'string' && workloadId !== '' ? workloadId : null;
+}
+
 /**
  * List container backups under each destination's `containers/` subdirectory.
  *
  * @param {Array<{ id: string, path: string, label: string }>} destinations - Caller-supplied roots; `id` is opaque (the route layer maps it to/from the API's `destinationId`).
- * @param {string} [containerName] - optional filter
- * @returns {Promise<Array<{ name: string, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number, image?: string | null }>>} - `path` is internal; routes drop it before serializing.
+ * @returns {Promise<Array<{ name: string, workloadId: string | null, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number, image?: string | null }>>} - `name` is the folder's; `workloadId` the `uuid` the manifest records; `path` is internal, routes drop it before serializing.
  */
-export async function listContainerBackups(destinations, containerName = null) {
+export async function listContainerBackups(destinations) {
   const results = [];
   for (const dest of (Array.isArray(destinations) ? destinations : [])) {
     const basePath = dest && typeof dest.path === 'string' ? dest.path : null;
@@ -379,7 +385,6 @@ export async function listContainerBackups(destinations, containerName = null) {
     for (const nd of nameDirs) {
       if (!nd.isDirectory()) continue;
       const cName = nd.name;
-      if (containerName != null && containerName !== '' && cName !== containerName) continue;
 
       const cPath = join(containersRoot, cName);
       let timestamps;
@@ -405,6 +410,7 @@ export async function listContainerBackups(destinations, containerName = null) {
 
         results.push({
           name: cName,
+          workloadId: recordedWorkloadId(manifest),
           timestamp: ts.name,
           destinationId: destId,
           destinationLabel: label,
@@ -510,8 +516,12 @@ export async function deleteContainerBackup(backupPath, allowedRoots) {
   await removeContainerBackupFolderIfEmpty(dirname(resolvedBackup), resolvedRoots);
 }
 
-/** Read and type-check a container backup's manifest; verify the archive is readable. */
-async function readContainerBackupManifest(backupPath) {
+/**
+ * Read one backup for a restore: its manifest is a container backup's, and its archive
+ * is readable. `sourceName` is the container's name in the manifest.
+ * @returns {Promise<{ workloadId: string | null, sourceName: string, archivePath: string }>}
+ */
+export async function readContainerBackup(backupPath) {
   const archivePath = join(backupPath, 'data.tar.gz');
   let manifest;
   try {
@@ -525,7 +535,7 @@ async function readContainerBackupManifest(backupPath) {
   try { await access(archivePath, constants.R_OK); } catch (err) {
     throw containerError('BACKUP_INVALID', `Backup missing data.tar.gz: ${backupPath}`, err.message);
   }
-  return { manifest, archivePath };
+  return { workloadId: recordedWorkloadId(manifest), sourceName: manifest.name, archivePath };
 }
 
 /**
@@ -667,8 +677,8 @@ export async function planContainerBackupRestore(backupPath, newName) {
   /* Pre-flight: target name must be free both on disk and in containerd. */
   await assertContainerNameAvailable(newNameTrim);
 
-  const { manifest, archivePath } = await readContainerBackupManifest(backupPath);
-  return { newName: newNameTrim, manifest, archivePath };
+  const { sourceName, archivePath } = await readContainerBackup(backupPath);
+  return { newName: newNameTrim, sourceName, archivePath };
 }
 
 /** Remove a restored container that could not be finished, which its container.json has already listed. */
@@ -684,7 +694,7 @@ async function removeUnfinishedRestore(name) {
  * missing; the containerd container record is created (the snapshot is
  * prepared lazily on first start, like a normal stopped container).
  */
-export async function restoreContainerBackup({ newName: newNameTrim, manifest, archivePath }) {
+export async function restoreContainerBackup({ newName: newNameTrim, sourceName, archivePath }) {
   /* Extract the tar into the containers root. The archive's top-level
    * entry is the *original* container name (we tarred `<name>` from
    * containersRoot). After extraction we rename the top-level directory
@@ -746,26 +756,21 @@ export async function restoreContainerBackup({ newName: newNameTrim, manifest, a
     );
   }
 
-  return { name: newNameTrim, sourceName: manifest.name, image: config.image || null };
+  return { name: newNameTrim, sourceName, image: config.image || null };
 }
 
 /**
- * Restore a container backup over the live container `name`, which must exist
- * and be stopped: its directory is swapped whole, so config edits made after the
- * backup go with it. The name and the live container's `uuid` stay, and so does
- * the containerd record, made again when it is missing. The backup must be of
- * `name` by its manifest and by its archive: the caller's lock, checks and safety
- * backup are of that container, and a backup is untrusted input.
+ * Restore `backup` (`readContainerBackup`'s answer) over the live container `name`,
+ * which must exist and be stopped: its directory is swapped whole, so config edits
+ * made after the backup go with it. The name and the live container's `uuid` stay, and
+ * so does the containerd record, made again when it is missing. That the backup is of
+ * this container is the caller's check; here its archive must hold the container its
+ * manifest names.
  */
-export async function restoreContainerBackupInPlace(name, backupPath, { onProgress } = {}) {
+export async function restoreContainerBackupInPlace(name, { sourceName, archivePath }, { onProgress } = {}) {
   const emit = (step, data = {}) => {
     if (typeof onProgress === 'function') onProgress({ step, ...data });
   };
-
-  const { manifest, archivePath } = await readContainerBackupManifest(backupPath);
-  if (manifest.name !== name) {
-    throw containerError('BACKUP_INVALID', `This backup's manifest names container "${manifest.name}", not "${name}": restore it as a new container instead`);
-  }
 
   const finalDir = getContainerDir(name);
   try {
@@ -804,9 +809,9 @@ export async function restoreContainerBackupInPlace(name, backupPath, { onProgre
 
   emit('extracting', { percent: 10, currentFile: 'Extracting archive' });
   const { stagingDir, extractedTop } = await extractArchiveToStaging(archivePath);
-  if (extractedTop !== name) {
+  if (extractedTop !== sourceName) {
     await removeLeftoverDir(stagingDir);
-    throw containerError('BACKUP_INVALID', `Archive top-level directory "${extractedTop}" does not match container "${name}"`);
+    throw containerError('BACKUP_INVALID', `Archive top-level directory "${extractedTop}" does not match container "${sourceName}", which the backup's manifest names`);
   }
 
   /* Validate the staged container.json before touching the live directory. */

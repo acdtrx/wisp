@@ -28,7 +28,7 @@ mockModule('./containerManager/index.js', [
   'addContainerService', 'updateContainerService', 'removeContainerService', 'planMountFileUpload',
   'commitMountFileUpload', 'assertMountTakesZip', 'planMountZipExtract', 'extractMountZip', 'assertMountOperation',
   'initMountContent', 'deleteMountData', 'deleteRemovedMountData', 'putMountFileTextContent', 'createContainerBackup',
-  'planContainerBackupRestore', 'restoreContainerBackup', 'restoreContainerBackupInPlace', 'resolveContainerBackupDir', 'pullImage',
+  'readContainerBackup', 'planContainerBackupRestore', 'restoreContainerBackup', 'restoreContainerBackupInPlace', 'resolveContainerBackupDir', 'pullImage',
   'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'deleteContainerBackup',
 ]);
 mockModule('./containerApps/index.js', [

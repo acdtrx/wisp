@@ -32,6 +32,7 @@ import { useBackupsStore } from '../../store/backupsStore.js';
 import PageBody from '../shared/PageBody.jsx';
 import Button from '../shared/Button.jsx';
 import IconButton from '../shared/IconButton.jsx';
+import { groupBackups } from './backupGroups.js';
 
 /* Same stopped set as the VM Overview. `shutdown` is a guest shutdown still in
  * progress (qemu holds the disks) — the backend refuses a backup then. */
@@ -44,34 +45,6 @@ function backupTsToIso(ts) {
   if (typeof ts !== 'string') return null;
   const m = ts.match(/^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})$/);
   return m ? `${m[1]}:${m[2]}:${m[3]}Z` : null;
-}
-
-/* A backup row may carry no `origin` (one on a backup mount that was unmounted
- * when migration 0007 ran); it is shown as manual — never auto-pruned, as the
- * server treats it. */
-function decorateVmRow(row) {
-  return {
-    kind: 'vm',
-    name: row.vmName,
-    timestamp: row.timestamp,
-    destinationId: row.destinationId,
-    destinationLabel: row.destinationLabel,
-    sizeBytes: row.sizeBytes,
-    origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
-  };
-}
-
-function decorateContainerRow(row) {
-  return {
-    kind: 'container',
-    name: row.name,
-    timestamp: row.timestamp,
-    destinationId: row.destinationId,
-    destinationLabel: row.destinationLabel,
-    sizeBytes: row.sizeBytes,
-    image: row.image,
-    origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
-  };
 }
 
 function OriginBadge({ origin }) {
@@ -128,7 +101,7 @@ function groupStatusLine(group, scheduleEnabled) {
   };
 }
 
-/** A backup's key for its commands: kind, workload, destination and timestamp. */
+/** A backup's key for its commands: kind, folder, destination and timestamp. */
 const backupKey = (b) => [b.kind, b.name, b.destinationId, b.timestamp].join('|');
 
 export default function BackupsPanel() {
@@ -179,44 +152,14 @@ export default function BackupsPanel() {
 
   /* What a backup's command is about (what its error names, and its workload's card),
    * held by the command hook with its key. */
-  const aboutOf = (backup, group) => ({ backup: `the backup ${backup.timestamp} of ${backup.name}`, workload: group.name, group: group.key });
+  const aboutOf = (backup, group) => ({ backup: `the backup ${backup.timestamp} of ${group.name}`, workload: group.name, group: group.key });
   /** Whether a restore in place of the workload of `group` is under way (one at a time). */
   const inPlaceRunning = (group) => inPlace.running.some((key) => inPlace.aboutOf(key)?.group === group.key);
 
-  const groups = useMemo(() => {
-    const map = new Map();
-    const ensure = (kind, name) => {
-      const key = `${kind}:${name}`;
-      let g = map.get(key);
-      if (!g) {
-        g = { key, kind, name, live: false, state: null, autoBackup: false, backups: [] };
-        map.set(key, g);
-      }
-      return g;
-    };
-    for (const vm of vms) {
-      const g = ensure('vm', vm.name);
-      g.live = true;
-      g.state = vm.state;
-    }
-    for (const c of containers) {
-      const g = ensure('container', c.name);
-      g.live = true;
-      g.state = c.state;
-      g.autoBackup = !!c.autoBackup;
-    }
-    for (const b of vmBackups) ensure('vm', b.vmName).backups.push(decorateVmRow(b));
-    for (const b of ctBackups) ensure('container', b.name).backups.push(decorateContainerRow(b));
-    for (const g of map.values()) {
-      g.backups.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
-      g.totalBytes = g.backups.reduce((sum, b) => sum + (b.sizeBytes || 0), 0);
-      g.status = status?.[g.kind === 'vm' ? 'vms' : 'containers']?.[g.name] ?? null;
-    }
-    return [...map.values()].sort((a, b) => {
-      if (a.live !== b.live) return a.live ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-  }, [vms, containers, vmBackups, ctBackups, status]);
+  const groups = useMemo(
+    () => groupBackups({ vms, containers, vmBackups, containerBackups: ctBackups, status }),
+    [vms, containers, vmBackups, ctBackups, status],
+  );
 
   const toggleExpanded = (key) => {
     setExpanded((prev) => {
@@ -228,8 +171,9 @@ export default function BackupsPanel() {
   };
 
   const subjectOf = (group) => ({ type: group.kind, name: group.name });
-  /** The running backup or restore-in-place of a workload: what the card shows. */
-  const activeJobFor = (group) => workloadBackupJob(jobs, subjectOf(group));
+  /** The running backup or restore-in-place of a workload: what the card shows. A job by a
+   *  deleted one's name is a live workload's. */
+  const activeJobFor = (group) => (group.live ? workloadBackupJob(jobs, subjectOf(group)) : null);
 
   const isWorkloadStopped = (group) => (
     group.kind === 'vm'
@@ -293,8 +237,8 @@ export default function BackupsPanel() {
       return;
     }
     setInPlaceTarget(null);
-    const target = { destinationId: backup.destinationId, name: group.name, timestamp: backup.timestamp };
-    inPlace.run(() => restoreContainerBackupInPlace(target, { safetyBackup: inPlaceSafety }), { key: backupKey(backup), about: aboutOf(backup, group) });
+    const target = { destinationId: backup.destinationId, name: backup.name, timestamp: backup.timestamp };
+    inPlace.run(() => restoreContainerBackupInPlace(target, group.name, { safetyBackup: inPlaceSafety }), { key: backupKey(backup), about: aboutOf(backup, group) });
   };
 
   /* ── Delete ── */
@@ -427,7 +371,7 @@ export default function BackupsPanel() {
                             ? workloadBusyReason(busyJob)
                             : 'Restore in place (overwrite current state)';
                       return (
-                        <tr key={`${b.destinationId}:${b.timestamp}`} className={dataTableInteractiveRowClass}>
+                        <tr key={k} className={dataTableInteractiveRowClass}>
                           <DataTableTd>
                             <span className="font-mono text-xs text-text-secondary">{b.timestamp}</span>
                             {iso && <span className="ml-2 text-[11px] text-text-muted">{formatRelativeTime(iso)}</span>}
