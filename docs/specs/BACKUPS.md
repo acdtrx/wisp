@@ -135,6 +135,10 @@ the old one. Deleting a VM removes its TPM state for good, so when the guest rel
 - The new VM has its own name, UUID and MAC addresses. The rest of its definition comes
   back as it was, settings Wisp does not model included: the definition is checked against
   an allowlist (`vmManagerRestoreCheck.js`), never rebuilt.
+- One setting is brought to this host: nested virtualization is written as this host's
+  processor has it, and a backup made before the setting was written either way comes
+  back as an update leaves such a VM, off
+  ([VM-MANAGEMENT.md](VM-MANAGEMENT.md#creation)).
 - The allowlist admits what a Wisp VM can hold. A definition that names host files outside
   the allowed places, extends QEMU's command line, or passes through a device other than
   USB by vendor and product id is refused.

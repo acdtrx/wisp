@@ -26,6 +26,9 @@ brings it along.
   A VM that requires the other maker's feature gets the host's in its place. A VM that
   requires the host's feature is left as it is. The change reaches a running guest at its
   next stop and start, and the update marks no VM as needing a restart for it.
+- **A restore settles a backup's definition by the same rule** as the update: a backup of
+  a VM with the host's CPU and no line comes back off, and one that names the other
+  maker's feature comes back with this host's.
 
 ## Not in this work
 
