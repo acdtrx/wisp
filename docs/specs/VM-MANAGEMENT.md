@@ -178,6 +178,11 @@ any path.
   asked for.
 - **Graphics listen on `127.0.0.1` only**: QEMU's VNC has no password, so the way in is
   Wisp's console ([CONSOLE.md](CONSOLE.md)). A restore keeps the graphics its backup has.
+- **Nested virtualization is written either way**, as the host processor's own feature
+  (`vmx` on Intel, `svm` on AMD): required when on, disabled when off. So off is off for
+  a guest that has the host's CPU, which would otherwise bring the feature with it. A VM
+  whose definition names neither, as one made outside Wisp may, reads as on when it has
+  the host's CPU and as off otherwise.
 - The Windows tuning follows `osType`: the Hyper-V features, a clock on local time and the
   Hyper-V timer. A change of it leaves the VM's other features and the clock's other
   timers as they are. A TPM is a setting of its own. libvirt reads back `osType` as `hvm`
