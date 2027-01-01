@@ -3,7 +3,8 @@
 Today every request that carries a session cookie reads `config/wisp-password` from disk,
 to learn which password is in force: that is how `wispctl password`, a separate program,
 ends the sessions of a running Wisp with no restart. The user's decision: `wispctl
-password` is rare, and it restarts Wisp; no request reads a file for it.
+password` is rare, and the user restarts Wisp after it; no request reads a file for it,
+and the command restarts nothing.
 
 `docs/specs/AUTH.md` (The password), `docs/specs/DEPLOYMENT.md` and `README.md` on this
 branch say the product as it will be (`git diff main -- docs README.md`).
@@ -16,11 +17,10 @@ branch say the product as it will be (`git diff main -- docs README.md`).
 - **A change from the page** writes the file and changes what Wisp holds, in that order,
   and is otherwise as now: every other session ends, every stream and WebSocket closes,
   the changing browser gets a new session.
-- **`wispctl password` writes the file and restarts Wisp** when the service is running,
-  waiting until Wisp is ready as `wispctl svc restart` does, and says that it does. With
-  the service stopped, it writes the file alone. When it wrote nothing (a password exists
-  and `--force` was not given), it restarts nothing. The installer's own use of
-  `password.sh` (`--stdin`, before there is a service) restarts nothing.
+- **`wispctl password` writes the file and restarts nothing.** When it wrote a password,
+  it says that the password holds from Wisp's next start and names the command for it
+  (`wispctl.sh svc restart`). The installer's own use of `password.sh` (`--stdin`, before
+  there is a service) says nothing of a restart.
 - **A session still belongs to the password it was started under**, and a start drops the
   sessions of another password: that is how `wispctl password` ends every session. The
   record of that in `sessions.json` stays.
@@ -51,8 +51,7 @@ branch say the product as it will be (`git diff main -- docs README.md`).
   until a restart; an app built again over the directory then knows the new password and
   no earlier session.
 - A broken file stops the start; no file starts and refuses a login as `LOGIN_FAILED`.
-- `wispctl.sh password --force` restarts the service when it is running and not
-  otherwise. There is no systemd on this Mac: show it as the repo tests its shell scripts
-  (see `backend/scripts/test/` and how `scripts/linux/setup` scripts are tested, with
-  stand-in commands), and say plainly what was not run for real.
+- `wispctl.sh password --force` writes the file, says the password holds from the next
+  start, and calls nothing of systemd; the installer's `--stdin` use says nothing of a
+  restart.
 - `npm run check` passes.

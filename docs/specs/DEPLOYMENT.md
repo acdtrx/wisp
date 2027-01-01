@@ -174,7 +174,7 @@ A host on v2.8.0-beta.1 or older comes to a later release this way, once
 
 ```
 <install-dir>/scripts/wispctl.sh svc start|stop|restart|logs
-<install-dir>/scripts/wispctl.sh password --force              # set a new password, and restart Wisp
+<install-dir>/scripts/wispctl.sh password --force              # set a new password, for the next start
 ```
 
 - `svc start` and `svc restart` wait until Wisp is ready, and print its last log lines

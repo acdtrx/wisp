@@ -106,7 +106,7 @@ Wisp is single-user, single-host, and deliberately scoped. It has no VM snapshot
 
    Before it changes anything it asks for sudo's password, a server name and a Wisp password, and, when the uplink has no bridge yet, for one confirmation that names the interface and the address it will bridge, keeping that address. Then it installs what Wisp needs, makes the bridge and starts Wisp.
 
-Wisp then runs as one systemd service, `wisp.service`, on port **8080** (`WISP_PORT` in `config/runtime.env` changes it). Set a new password with `/opt/wisp/scripts/wispctl.sh password --force`, which restarts Wisp.
+Wisp then runs as one systemd service, `wisp.service`, on port **8080** (`WISP_PORT` in `config/runtime.env` changes it). Set a new password with `/opt/wisp/scripts/wispctl.sh password --force`, then restart Wisp (`wispctl.sh svc restart`) for it to hold.
 
 Supported hosts, what setup makes and every refusal with its remedy: [`docs/specs/DEPLOYMENT.md`](./docs/specs/DEPLOYMENT.md).
 

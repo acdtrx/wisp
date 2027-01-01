@@ -56,16 +56,16 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
   and no request reads it. A file that is broken or unreadable stops the start. With no
   file at all Wisp starts and nobody can sign in: a login is refused as a wrong password
   (`LOGIN_FAILED`).
-- **`wispctl password` writes the file and restarts Wisp**, which is when the new password
-  holds. The restart ends what Wisp was doing, a backup under way among it. With Wisp
-  stopped, it writes the file alone.
+- **`wispctl password` writes the file, and the new password holds from Wisp's next
+  start.** The command says so and restarts nothing: the restart is the operator's
+  (`wispctl svc restart`).
 - The password is kept as it was typed, in the page and in `wispctl password`: a space at
   either end is part of it.
-- **Changing the password ends every session**, from the page and from `wispctl password`
-  alike: a session belongs to the password it was started under, and a start drops those
-  of another. The change from the page also closes every open stream and WebSocket, and
-  the browser that made it gets a new session, so all its tabs stay signed in and only the
-  others are out. API tokens stay valid.
+- **Changing the password ends every session**: a session belongs to the password it was
+  started under. From the page that is at once: the change also closes every open stream
+  and WebSocket, and the browser that made it gets a new session, so all its tabs stay
+  signed in and only the others are out. After `wispctl password` it is at the restart,
+  where Wisp drops the sessions of another password. API tokens stay valid.
 - **Failed attempts are limited to 5 per address in 60 s**, then `RATE_LIMITED`. Logins,
   wrong current passwords and unknown bearer tokens share the one count, so alternating
   between them buys no more guesses. The address is the peer's own; forwarded headers
