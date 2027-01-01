@@ -76,10 +76,11 @@ holds: a name can come back once its run is gone.
   - Parts are unpacked in the order sent, and a file or a link at the same path replaces
     the one before: a file sent after its folder's archive replaces the archive's.
   - **Every part is received and checked before anything is unpacked.** A start is refused
-    for a part named for none of the runner's folders, an archive that cannot be read, a
-    path that is absolute, leaves its folder or passes through a link the input makes, a
-    path that is a folder in one place and a file or a link in another, and an entry that
-    is not a file, a folder or a symbolic link. The answer names the part, and the entry.
+    for a part named for none of the runner's folders, an archive that cannot be read or
+    has anything but zero bytes after its end, a path that is absolute, leaves its folder
+    or passes through a link the input makes, a path that is a folder in one place and a
+    file or a link in another, and an entry that is not a file, a folder or a symbolic
+    link. The answer names the part, and the entry.
   - Nothing is written outside the run's folders, and a symbolic link is stored as a link,
     never followed.
 
