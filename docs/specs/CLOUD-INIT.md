@@ -25,7 +25,7 @@ are in [API-VMS.md](API-VMS.md), and the form is in [UI-VM.md](UI-VM.md).
 - **The guest knows its adapter by the MAC**, and writes its network settings only for a
   new instance id, which is why the id follows that MAC. A restore, whose adapters get new
   MACs, makes a new id by itself. After an edit of the first adapter's MAC the setup is
-  saved again, and until then the guest has no address.
+  saved again, and until then the guest may have no address.
 - Everything in the seed is written by a YAML serializer, so a field's text cannot add a
   key.
 
