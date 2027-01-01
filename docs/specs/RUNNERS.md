@@ -120,10 +120,10 @@ outcome:
 - **Wisp sets no time limit on a run**, and none on what it writes to the host's disk.
 - **A restart of Wisp leaves a run on.** When Wisp starts, a run whose process is gone is
   ended: `exited` with its code when containerd still holds it, `interrupted` otherwise. A
-  start the restart cut before its process ran is `interrupted` too. Wisp starts no run
-  again.
-- **With containerd down at Wisp's start**, that is done when containerd first answers,
-  once. A run started since is not touched by it.
+  start the restart cut before its process ran is `interrupted` too, or `stopped` or
+  `killed` when that was asked of it. Wisp starts no run again.
+- **With containerd down at Wisp's start**, a run stays listed as on, and is ended once
+  containerd answers. A run started since is not touched by it.
 - **At its end, whatever the outcome**, a run's root filesystem, its network, its name on
   the LAN and the folders that are not kept are removed. Its record, its log and its kept
   folders stay as the run left them, but for this: before the record says `ended`, each
