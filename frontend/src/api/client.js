@@ -53,14 +53,14 @@ export function isNetworkError(err) {
  * login page from auto-redirecting to the SSO provider — with a live provider
  * session that redirect would sign the user straight back in.
  */
-export const SIGNED_OUT_LOGIN_PATH = '/login?sso=signedout';
+const SIGNED_OUT_LOGIN_PATH = '/login?sso=signedout';
 
 /**
  * Tell the other tabs the session is gone. `reason` is `'signedout'` for a
  * deliberate sign-out (other tabs land on SIGNED_OUT_LOGIN_PATH, no SSO
  * auto-redirect) or `'expired'` for a 401 (plain /login, which may SSO back in).
  */
-export function broadcastLogout(reason = 'expired') {
+function broadcastLogout(reason) {
   try {
     if (typeof window !== 'undefined') {
       localStorage.setItem(LOGOUT_SIGNAL_KEY, `${reason}:${Date.now()}`);
@@ -68,6 +68,29 @@ export function broadcastLogout(reason = 'expired') {
   } catch {
     /* ignore — multi-tab logout is best-effort */
   }
+}
+
+/**
+ * A deliberate sign-out, this tab's or another's, is taking this page to
+ * SIGNED_OUT_LOGIN_PATH. Until it is gone, what it has open or in flight is
+ * refused as a lost session, which must not take any tab elsewhere.
+ */
+let signedOut = false;
+
+/** A deliberate sign-out begins: before its request, as the server ends the session before it answers. */
+export function beginSignOut() {
+  signedOut = true;
+  broadcastLogout('signedout');
+}
+
+/**
+ * Leave for the login page after a deliberate sign-out; `notice` is what it says
+ * in place of "You are signed out.". A page load, not a route change: it closes
+ * every stream, request and console of this page, and forgets all it holds.
+ */
+export function leaveSignedOut(notice = null) {
+  leaveLoginNotice(notice);
+  window.location.replace(SIGNED_OUT_LOGIN_PATH);
 }
 
 // Multi-tab logout: when one tab calls broadcastLogout the other tabs see
@@ -78,9 +101,16 @@ export function broadcastLogout(reason = 'expired') {
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key !== LOGOUT_SIGNAL_KEY || !e.newValue) return;
-    if (window.location.pathname === '/login') return;
-    window.location.href = e.newValue.startsWith('signedout:') ? SIGNED_OUT_LOGIN_PATH : '/login';
+    if (signedOut || window.location.pathname === '/login') return;
+    if (e.newValue.startsWith('signedout:')) {
+      signedOut = true;
+      leaveSignedOut();
+    } else {
+      window.location.href = '/login';
+    }
   });
+  // Back to this page out of the back-forward cache: its session is a lost one like any other.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) signedOut = false; });
 }
 
 /**
@@ -110,20 +140,27 @@ function timeoutError(timeoutMs) {
   return new ApiError({ code: CLIENT_CODES.TIMEOUT, detail: `Wisp did not answer within ${Math.round(timeoutMs / 1000)} s` });
 }
 
-/** Where the login page finds why a lost session brought the user there (this tab only). */
+/** Where the login page finds what to say about why the user is there (this tab only). */
 export const LOGIN_NOTICE_KEY = 'wisp_login_notice';
 
-/**
- * The session is gone (`err` is the lost-session error): tell the other tabs,
- * leave the login page the error's text, and go there.
- */
-export function leaveForLogin(err) {
+function leaveLoginNotice(text) {
   try {
-    sessionStorage.setItem(LOGIN_NOTICE_KEY, errorText(err));
+    if (text === null) sessionStorage.removeItem(LOGIN_NOTICE_KEY);
+    else sessionStorage.setItem(LOGIN_NOTICE_KEY, text);
   } catch {
     /* no storage: the login page shows no reason */
   }
-  broadcastLogout();
+}
+
+/**
+ * The session is gone (`err` is the lost-session error): tell the other tabs,
+ * leave the login page the error's text, and go there. A page that is signing
+ * out is on its way already.
+ */
+export function leaveForLogin(err) {
+  if (signedOut) return;
+  leaveLoginNotice(errorText(err));
+  broadcastLogout('expired');
   window.location.href = '/login';
 }
 

@@ -23,9 +23,13 @@ function fakeStorage() {
 
 /** Install fresh `window`, `document`, `localStorage` and `sessionStorage` globals; returns them. */
 export function installBrowser() {
-  const events = { addEventListener() {}, removeEventListener() {} };
-  const window = { location: { href: '', pathname: '/' }, ...events };
-  const document = { visibilityState: 'visible', cookie: '', ...events };
+  const events = () => {
+    const target = new EventTarget();
+    return Object.fromEntries(['addEventListener', 'removeEventListener', 'dispatchEvent'].map((name) => [name, target[name].bind(target)]));
+  };
+  const location = { href: '', pathname: '/', replace(url) { this.href = url; } };
+  const window = { location, ...events() };
+  const document = { visibilityState: 'visible', cookie: '', ...events() };
   const localStorage = fakeStorage();
   const sessionStorage = fakeStorage();
   // defineProperty: Node may already own a read-only `localStorage` global.

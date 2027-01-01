@@ -4,7 +4,7 @@ import { LogIn } from 'lucide-react';
 
 import { useAuthStore } from '../store/authStore';
 import { getOidcStatus, OIDC_LOGIN_URL } from '../api/auth';
-import { LOGIN_NOTICE_KEY } from '../api/client';
+import { LOGIN_NOTICE_KEY } from '../api/client.js';
 import FullScreenSpinner from '../components/shared/FullScreenSpinner.jsx';
 import WispGlyph from '../components/shared/WispGlyph.jsx';
 import { autoFocusField } from '../lib/focus.js';
@@ -44,8 +44,9 @@ export default function Login() {
   const [checking, setChecking] = useState(true);
   const [oidcEnabled, setOidcEnabled] = useState(false);
   const [ssoNotice, setSsoNotice] = useState(null);
-  // Why a lost session brought the user here, left by the client that saw it;
-  // read once, so a reload of the login page shows it no more.
+  // Why a lost session brought the user here, or what went wrong with a sign-out,
+  // left by the client that saw it; read once, so a reload of the login page shows
+  // it no more. It says more than the marker's own text, so it is shown in its place.
   const [sessionNotice] = useState(takeSessionNotice);
 
   useEffect(() => {
@@ -89,15 +90,9 @@ export default function Login() {
             <p className="mt-1 text-sm text-text-secondary">Sign in to manage your server</p>
           </div>
 
-          {sessionNotice && !ssoNotice && (
+          {(sessionNotice || ssoNotice) && (
             <p className="mb-4 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm text-text-secondary">
-              {sessionNotice}
-            </p>
-          )}
-
-          {ssoNotice && (
-            <p className="mb-4 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm text-text-secondary">
-              {ssoNotice}
+              {sessionNotice || ssoNotice}
             </p>
           )}
 

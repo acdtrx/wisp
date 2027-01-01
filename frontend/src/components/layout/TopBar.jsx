@@ -1,9 +1,9 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { LogOut, Menu, X } from 'lucide-react';
 
 import { useAuthStore } from '../../store/authStore.js';
-import { SIGNED_OUT_LOGIN_PATH } from '../../api/client.js';
 import { useUiStore } from '../../store/uiStore.js';
+import { useCommand } from '../../hooks/useCommand.js';
 import HostStatsBar from './HostStatsBar.jsx';
 import BackgroundJobsIndicator from './BackgroundJobsIndicator.jsx';
 import ServerSwitcher from './ServerSwitcher.jsx';
@@ -15,12 +15,7 @@ export default function TopBar() {
   const logout = useAuthStore((s) => s.logout);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
-  const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    await logout();
-    navigate(SIGNED_OUT_LOGIN_PATH);
-  };
+  const signOut = useCommand();
 
   return (
     /* Grid so the single HostStatsBar instance (it owns the stats SSE
@@ -59,7 +54,7 @@ export default function TopBar() {
       <div className="col-start-3 row-start-1 flex shrink-0 items-center gap-1.5">
         <BackgroundJobsIndicator />
         <ThemeToggle />
-        <IconButton icon={LogOut} label="Sign out" variant="neutral" size="lg" onClick={handleLogout} />
+        <IconButton icon={LogOut} label="Sign out" variant="neutral" size="lg" busy={signOut.busy} onClick={() => signOut.run(logout)} />
       </div>
     </header>
   );

@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 
-import { api, isAuthenticated, broadcastLogout, isNetworkError, NETWORK_ERROR_MESSAGE, API_TIMEOUT_MS } from '../api/client.js';
-import { errorFromBody } from '../api/errors.js';
-import { records } from './records.js';
+import {
+  api, isAuthenticated, beginSignOut, leaveSignedOut, isNetworkError, NETWORK_ERROR_MESSAGE, API_TIMEOUT_MS,
+} from '../api/client.js';
+import { errorFromBody, errorText, isSessionLost } from '../api/errors.js';
+
+const SIGN_OUT_UNANSWERED = 'Wisp did not answer the sign-out, so this browser may still be signed in.';
 
 export const useAuthStore = create((set) => ({
   // Cookie-based session — the HttpOnly session cookie is invisible to JS.
@@ -36,17 +39,17 @@ export const useAuthStore = create((set) => ({
     }
   },
 
+  /** Sign out, and leave for the login page whatever came of it: it says so when the
+   *  server did not end the session for good. */
   logout: async () => {
-    // Before the request: once the server has ended the session, a call from
-    // another tab would be refused as a lost session, and take every tab to a
-    // login page that may sign straight back in.
-    broadcastLogout('signedout');
+    beginSignOut();
+    let notice = null;
     try {
       await api('/api/auth/logout', { method: 'POST' });
-    } catch {
-      /* logout is best-effort — even on failure clear local state */
+    } catch (err) {
+      // A session already gone is a signed-out one.
+      if (!isSessionLost(err)) notice = err.status ? errorText(err) : SIGN_OUT_UNANSWERED;
     }
-    records.clear();
-    set({ authenticated: false });
+    leaveSignedOut(notice);
   },
 }));

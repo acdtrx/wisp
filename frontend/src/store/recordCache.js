@@ -35,8 +35,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * The records the views show, read from the server (docs/ARCHITECTURE.md, The client):
  * once for everyone showing one, again on its cues and at each (re)connect of the events
  * stream, so a page load reads each record twice. When nothing shows it the read is
- * aborted and a keyed record dropped; a singleton keeps its last data until `clear()`
- * (sign-out).
+ * aborted and a keyed record dropped; a singleton keeps its last data.
  *
  * The one guard against a stale answer (docs/specs/ERROR-HANDLING.md, Stale responses):
  * reads are numbered, an answer is applied only when it is newer than the last one
@@ -229,16 +228,6 @@ export function createRecordCache(kinds) {
       if (!entry || !entry.error || !entry.hasData) return;
       entry.error = null;
       publish(entry);
-    },
-
-    /** Forget every record (sign-out). */
-    clear() {
-      for (const entry of entries.values()) {
-        entry.live = false;
-        for (const off of entry.offs) off();
-        for (const controller of entry.inflight.keys()) controller.abort();
-      }
-      entries.clear();
     },
   };
 }

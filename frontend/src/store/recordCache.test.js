@@ -187,7 +187,7 @@ test('a Retry joins the read on its way, and shows it busy', async () => {
   v.off();
 });
 
-test('a record without an id keeps its last data for the session; sign-out drops it', async () => {
+test('a record without an id keeps its last data for a view that returns', async () => {
   const reads = handFetch();
   const cache = createRecordCache({ one: { fetch: reads.fetch, singleton: true, cues: [] } });
   const first = cache.subscribe('one', undefined, () => {});
@@ -199,10 +199,6 @@ test('a record without an id keeps its last data for the session; sign-out drops
   assert.equal(reads.calls.length, 2);
   assert.deepEqual(cache.get('one').data, { v: 1 });
   assert.equal(cache.get('one').reading, true);
-  cache.clear();
-  assert.equal(reads.calls[1].signal.aborted, true);
-  assert.equal(cache.get('one').status, 'loading');
-  assert.equal(cache.get('one').data, null);
   again();
 });
 
