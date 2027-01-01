@@ -118,6 +118,7 @@ export default async function containerConsoleRoutes(fastify) {
       });
 
       socket.on('message', (data, isBinary) => {
+        if (socket.readyState !== 1) return; // told to close: what it still sends is dropped
         const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
         if (!isBinary) {
           const resize = parseResizeControl(buf);

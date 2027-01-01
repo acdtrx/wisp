@@ -91,7 +91,7 @@ export default async function consoleRoutes(fastify) {
       });
 
       socket.on('message', (data) => {
-        if (!sock.destroyed) sock.write(data);
+        if (socket.readyState === 1 && !sock.destroyed) sock.write(data);
       });
       socket.on('close', (code, reason) => {
         log.info(

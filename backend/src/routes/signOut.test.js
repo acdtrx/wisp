@@ -2,11 +2,12 @@
  * A sign-out ends the session on the server (docs/specs/AUTH.md, Sessions): its
  * cookies are refused wherever a copy of them is, its streams and consoles are
  * closed, and the other sessions go on. The VM's VNC port is a local server that
- * only holds its connections.
+ * only reads.
  */
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -25,9 +26,11 @@ writeFileSync(path.join(dir, 'wisp-config.json'), '{}');
 // config.js reads the path when it loads: set it before the app is imported.
 process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 
+/** What the consoles sent to the VM. */
+let vncInput = '';
 const vnc = createServer((socket) => {
   socket.on('error', () => { /* the console was closed under it */ });
-  socket.resume(); // an unread socket never sees its peer leave
+  socket.on('data', (data) => { vncInput += data; });
 });
 await new Promise((resolve) => vnc.listen(0, '127.0.0.1', resolve));
 const vmManager = await import('../lib/vmManager/index.js');
@@ -148,6 +151,23 @@ test('a sign-out closes its own session\'s stream and console, and leaves anothe
 
   await signOut(second);
   await Promise.all([secondStream.closed, secondConsole.closed]);
+});
+
+test('what a console still sends after the sign-out does not reach the VM, and its socket is cut', async () => {
+  const session = await signIn();
+  const connected = once(vnc, 'connection');
+  const { ws, closed } = await openConsole(session);
+  const [input] = await connected;
+  ws.send('before');
+  await once(input, 'data');
+
+  ws.pause(); // a client that does not answer the close
+  await signOut(session);
+  ws.send('after');
+  await once(input, 'close');
+  assert.equal(vncInput, 'before');
+  ws.resume();
+  await closed;
 });
 
 test('a stream still on its way to open at the sign-out is refused', async () => {

@@ -47,7 +47,7 @@ export function trackWebSocket(socket, request, { pingIntervalMs = WS_PING_INTER
   if (isSessionEnded(sessionId)) closeSocket(socket, SIGNED_OUT);
 }
 
-/** How long a peer has to answer the close before its socket is cut: until then what it sends still arrives. */
+/** How long a peer has to answer the close before its socket is cut, and with it the shell or VNC connection behind it. */
 const WS_CLOSE_GRACE_MS = 1000;
 
 function closeSocket(socket, reason) {
