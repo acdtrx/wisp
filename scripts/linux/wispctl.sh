@@ -15,7 +15,7 @@ source "$SETUP_DIR/service.sh"
 usage() {
   echo "Usage: $0 password [--force] | svc start|stop|restart|logs"
   echo ""
-  echo "  password [--force]          Set config/wisp-password (--force replaces an existing one)"
+  echo "  password [--force]          Set config/wisp-password (--force replaces an existing one), which holds from Wisp's next start"
   echo "  svc start|stop|restart|logs wisp.service through systemd; start and restart wait until Wisp is ready"
 }
 

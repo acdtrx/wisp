@@ -3,8 +3,10 @@
 # Usage: password.sh <install-dir> [--force | --stdin]
 #   --force  ask and replace an existing password file (wispctl password --force)
 #   --stdin  take the password as one line on stdin, unasked (the installer's root
-#            process; the installer has already checked it)
+#            process, before Wisp runs; the installer has already checked it)
 # Without either, skips if password file already exists.
+# Wisp reads the file when it starts, and nothing here restarts it: an operator is
+# told to.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
@@ -88,3 +90,7 @@ printf '%s' "$PASSWORD" | node -e '
   fs.closeSync(dfd);
 ' "$PASSWORD_FILE"
 echo "  Wrote hashed password to config/wisp-password"
+if (( ! FROM_STDIN )); then
+  echo "  RESTART NEEDED: the new password holds from Wisp's next start. Restart it with:"
+  echo "    $INSTALL_DIR/scripts/wispctl.sh svc restart"
+fi

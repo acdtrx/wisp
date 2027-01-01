@@ -4,6 +4,7 @@
 
 ### New Features
 - **A VM's machine and CPU model are no settings** — every VM is made on Q35 with the host's CPU, and Expert settings has no CPU model any more: one of its three choices made a VM libvirt refuses. A create or an edit that sends `cpuMode` or `machineType` is refused as any unknown key is. A VM that has another keeps it, and its page names it; `GET /api/vms/:name`, MCP `get_vm` and `wisp vms show` carry the name of its CPU model (`cpuModel`).
+- **After `wispctl password`, restart Wisp** — Wisp now reads the password when it starts, and no longer at every request, so a password set with `wispctl password` holds, and ends every session, from the next start: `wispctl.sh svc restart`. It held at once before. The command says so when it wrote one. A change from the page still holds at once.
 
 ### Bug Fixes
 - **A refused console request no longer holds its connection** — Wisp answered a console request without a valid session and never hung up, so anything on the network could use up the server's connections without signing in, and a stop of Wisp then waited its full 10 s and ended with an error.
