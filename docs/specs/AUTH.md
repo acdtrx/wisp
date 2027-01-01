@@ -39,7 +39,8 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
   `/login`.
 - **Signing out reaches every tab.** The signal carries its reason: after a deliberate
   sign-out every tab lands on `/login?sso=signedout`, so that none signs straight back in
-  through the provider, and after an expired session on `/login`.
+  through the provider, and after an expired session on `/login`. A sign-out that Wisp
+  could not record, or did not answer, says so on the login page of the tab that made it.
 
 ## The password
 

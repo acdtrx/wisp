@@ -148,7 +148,8 @@ there, both directions summed.
 - With single sign-on on, it goes straight to the provider, except after a failed attempt
   or a sign-out, when it says what happened and waits
   ([AUTH.md](AUTH.md#oidc--sso-login)).
-- It says once why a lost session brought the user there.
+- It says once why a lost session brought the user there, or what went wrong with a
+  sign-out.
 - A sign-in that never reached the server says to check the VPN or the network.
 
 ## Server Unreachable Screen
