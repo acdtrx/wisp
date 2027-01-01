@@ -1,5 +1,5 @@
 import { startSession, endSession } from '../lib/auth.js';
-import { setPassword, verifyPassword } from '../lib/password.js';
+import { currentPasswordId, setPassword, verifyPassword } from '../lib/password.js';
 import { closeAllSSE } from '../lib/sse.js';
 import { closeAllWebSockets } from '../lib/wsTracking.js';
 import { getRawOidcConfig, getSettings } from '../lib/settings.js';
@@ -76,12 +76,13 @@ export default async function authRoutes(fastify) {
 
       const { password } = request.body;
 
-      if (!verifyPassword(password)) {
+      const passwordId = verifyPassword(password);
+      if (!passwordId) {
         recordFailedAuthAttempt(ip);
         throw createAppError('LOGIN_FAILED', 'The password is incorrect');
       }
 
-      await startSession(reply, request);
+      await startSession(reply, request, passwordId);
       return { ok: true };
     },
   });
@@ -135,13 +136,13 @@ export default async function authRoutes(fastify) {
       }
 
       try {
-        await setPassword(newPassword);
+        const passwordId = await setPassword(newPassword);
         // That ended every session (lib/sessions.js); what they had open goes too.
         closeAllSSE();
         closeAllWebSockets('password changed');
         // A new session, so the user who just changed their password isn't
         // immediately bounced to /login.
-        await startSession(reply, request);
+        await startSession(reply, request, passwordId);
         reply.code(204).send();
       } catch (err) {
         throw asAppError(err, 'Failed to update password');
@@ -316,7 +317,7 @@ export default async function authRoutes(fastify) {
           code,
         });
         request.log.info({ sub: claims.sub }, 'OIDC login succeeded');
-        await startSession(reply, request);
+        await startSession(reply, request, currentPasswordId());
         redirect(reply, '/');
       } catch (err) {
         request.log.warn({ err: err.message, code: err.code }, 'OIDC callback failed');

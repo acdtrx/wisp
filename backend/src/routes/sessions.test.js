@@ -8,7 +8,9 @@ import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -31,6 +33,7 @@ function makeInstall(name) {
 }
 const config = makeInstall('wisp');
 const sessionsPath = path.join(config, 'sessions.json');
+const passwordPath = path.join(config, 'wisp-password');
 // config.js reads the path when it loads: set it before the app is imported.
 process.env.WISP_CONFIG_PATH = path.join(config, 'wisp-config.json');
 
@@ -139,15 +142,17 @@ test('a console opened after the hour leaves the cookies to the next request, wh
     const session = await signIn();
     mock.timers.tick(HOUR_MS);
     const ws = await app.injectWS('/ws/console/web/vnc', { headers: { ...session.headers, host: 'wisp.local', origin: 'http://wisp.local' } });
-    ws.terminate();
+    await once(ws, 'close'); // there is no such VM here
     assert.equal(sessionOf(await read(session)).token, session.token);
+    // Cuts the server's end, which no client of an injected socket does: it would hold the test for 30 s.
+    await app.inject({ method: 'POST', url: '/api/auth/logout', headers: session.headers });
   } finally {
     mock.timers.reset();
   }
 });
 
 test('a cookie of the release before, a token signed with the password\'s key, is refused', async () => {
-  const key = Buffer.from(readFileSync(path.join(config, 'wisp-password'), 'utf8').trim().split(':')[2], 'hex');
+  const key = Buffer.from(readFileSync(passwordPath, 'utf8').trim().split(':')[2], 'hex');
   const now = Math.floor(Date.now() / 1000);
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const signed = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ iat: now, exp: now + 86400 })}`;
@@ -203,7 +208,7 @@ test('a sessions file that is damaged, of another shape or missing signs everyon
   };
   await Promise.all(Object.entries(cases).map(async ([name, { text, before, warnings }]) => {
     const dir = makeInstall(name);
-    writeFileSync(path.join(dir, 'wisp-password'), readFileSync(path.join(config, 'wisp-password')));
+    writeFileSync(path.join(dir, 'wisp-password'), readFileSync(passwordPath));
     if (text !== null) writeFileSync(path.join(dir, 'sessions.json'), text);
     const answers = await startOver(dir, cookie);
     assert.deepEqual(answers, { before, login: 200, after: 200, logout: null, warnings }, name);
@@ -214,7 +219,7 @@ test('a sessions file that is damaged, of another shape or missing signs everyon
 
 test('with a sessions file that cannot be read or written a sign-in works, and a sign-out says it was not recorded', async () => {
   const dir = makeInstall('unwritable');
-  writeFileSync(path.join(dir, 'wisp-password'), readFileSync(path.join(config, 'wisp-password')));
+  writeFileSync(path.join(dir, 'wisp-password'), readFileSync(passwordPath));
   mkdirSync(path.join(dir, 'sessions.json')); // no file can be read from it, or renamed over it
   const answers = await startOver(dir, 'wisp_session=x', { signOut: true });
   assert.deepEqual(answers, {
@@ -224,6 +229,60 @@ test('with a sessions file that cannot be read or written a sign-in works, and a
       'The sessions could not be written: a restart of Wisp forgets what changed',
     ],
   });
+});
+
+const OTHER_PASSWORD = 'other-password';
+/**
+ * Run `act` with the password changed under it, as another process does: to
+ * OTHER_PASSWORD, right after Wisp's first read of the password file.
+ */
+async function withPasswordChangedAfterItsRead(act) {
+  const { setPassword } = await import('../lib/password.js');
+  const current = readFileSync(passwordPath);
+  await setPassword(OTHER_PASSWORD);
+  const changed = readFileSync(passwordPath);
+  writeFileSync(passwordPath, current);
+
+  const readFile = fs.readFileSync;
+  let reads = 0;
+  const reading = mock.method(fs, 'readFileSync', (file, ...args) => {
+    const content = readFile(file, ...args);
+    if (file === passwordPath && ++reads === 1) writeFileSync(passwordPath, changed);
+    return content;
+  });
+  syncBuiltinESMExports();
+  try {
+    return await act();
+  } finally {
+    reading.mock.restore();
+    syncBuiltinESMExports();
+    assert.ok(reads > 0, 'the password changed');
+  }
+}
+
+test('a session whose use is recorded while the password changes ends with the others', async (t) => {
+  const { setPassword } = await import('../lib/password.js');
+  t.after(() => setPassword(PASSWORD));
+  mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  try {
+    const session = await signIn();
+    mock.timers.tick(HOUR_MS);
+    await withPasswordChangedAfterItsRead(() => read(session));
+    await assertRefused(session);
+    await signIn(OTHER_PASSWORD);
+    assert.equal(storedSessions().length, 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a sign-in with the password that changes while it is checked gives no session under the new one', async (t) => {
+  const { setPassword } = await import('../lib/password.js');
+  t.after(() => setPassword(PASSWORD));
+  const session = await withPasswordChangedAfterItsRead(() => signIn());
+  await assertRefused(session);
+  await signIn(OTHER_PASSWORD);
+  assert.equal(storedSessions().length, 1);
 });
 
 // Last: it changes the password the other tests sign in with.

@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { createAppError } from './appErrors.js';
 import { parseCookieHeader, appendSetCookie, buildSetCookie } from './cookies.js';
-import { createSession, findSessionId, recordSessionUse, removeSession, SESSION_MAX_AGE_SECONDS } from './sessions.js';
+import { createSession, findSession, recordSessionUse, removeSession, SESSION_MAX_AGE_SECONDS } from './sessions.js';
 import { closeSessionSSE } from './sse.js';
 import { closeSessionWebSockets } from './wsTracking.js';
 import { verifyApiToken } from './apiTokens.js';
@@ -114,14 +114,15 @@ function setSessionCookies(reply, request, { token, csrfToken, maxAge }) {
 }
 
 /**
- * Sign the browser in: a session of its own, whatever proved the user.
+ * Sign the browser in: a session of its own, whatever proved the user, under
+ * the password `passwordId` names (lib/sessions.js, createSession).
  *
  * Its CSRF token is random. The frontend reads the (non-HttpOnly) wisp_csrf
  * cookie and echoes it as X-CSRF-Token on state-changing requests; the auth hook
  * compares header to cookie.
  */
-export async function startSession(reply, request) {
-  const token = await createSession();
+export async function startSession(reply, request, passwordId) {
+  const token = await createSession(passwordId);
   setSessionCookies(reply, request, { token, csrfToken: randomBytes(32).toString('base64url'), maxAge: SESSION_MAX_AGE_SECONDS });
 }
 
@@ -255,8 +256,8 @@ export function createAuthHook() {
 
     if (!token) throw createAppError('AUTH_REQUIRED', 'You are not signed in');
 
-    const sessionId = findSessionId(token);
-    if (!sessionId) throw createAppError('AUTH_INVALID', 'Your session has expired or is no longer valid: sign in again');
+    const session = findSession(token);
+    if (!session) throw createAppError('AUTH_INVALID', 'Your session has expired or is no longer valid: sign in again');
 
     // Double-submit CSRF: state-changing requests must echo the wisp_csrf
     // cookie value back as X-CSRF-Token. SameSite=Lax already stops most
@@ -275,16 +276,17 @@ export function createAuthHook() {
     }
 
     // Slide the session: a use that is recorded sets both cookies again, as
-    // they are, with a fresh expiry, so that the browser keeps them as long as
-    // Wisp keeps the session. A WebSocket upgrade's answer carries no cookie, so
-    // it leaves the use to the next request. A handler that sets the cookies
-    // itself (change-password, logout) appends its Set-Cookie after these, and
-    // the browser applies the last one.
+    // they are, with a fresh expiry. This answer alone renews the browser's copy
+    // until the next recorded use; one that is lost leaves that copy the older,
+    // earlier expiry. A WebSocket upgrade's answer carries no cookie, so it
+    // leaves the use to the next request. A handler that sets the cookies itself
+    // (change-password, logout) appends its Set-Cookie after these, and the
+    // browser applies the last one.
     const csrfToken = cookies[CSRF_COOKIE];
-    if (csrfToken && !request.ws && recordSessionUse(sessionId)) {
+    if (csrfToken && !request.ws && recordSessionUse(session)) {
       setSessionCookies(reply, request, { token, csrfToken, maxAge: SESSION_MAX_AGE_SECONDS });
     }
 
-    request.user = { via: 'session', sessionId };
+    request.user = { via: 'session', sessionId: session.id };
   };
 }

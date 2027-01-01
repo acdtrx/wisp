@@ -55,23 +55,31 @@ export function checkPasswordFile() {
 }
 
 /**
- * Names the password in force: another one at every change, be it to the same
- * password, since each has a salt of its own. Throws when none is set.
+ * Names a stored password: another one at every change, be it to the same
+ * password, since each has a salt of its own. What is started under a password
+ * (lib/sessions.js) takes the id from the read that proved it, never from a
+ * later one: the file can be another by then.
  */
+function passwordIdOf(key) {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+/** The id of the password in force. Throws when none is set. */
 export function currentPasswordId() {
   const stored = readPasswordFile();
   if (!stored) throw createAppError('NO_PASSWORD_CONFIGURED', 'No password configured: run wispctl password (or scripts/linux/setup/password.sh)');
-  return createHash('sha256').update(stored.key).digest('hex');
+  return passwordIdOf(stored.key);
 }
 
+/** The id of the stored password when `input` is it, else null. */
 export function verifyPassword(input) {
   const stored = readPasswordFile();
-  if (!stored) return false;
-  return timingSafeEqual(scryptSync(input, stored.salt, SCRYPT_KEYLEN), stored.key);
+  if (!stored) return null;
+  return timingSafeEqual(scryptSync(input, stored.salt, SCRYPT_KEYLEN), stored.key) ? passwordIdOf(stored.key) : null;
 }
 
 /**
- * Store a new password. It is hashed as it was typed, as `verifyPassword`
+ * Store a new password; resolves to its id. It is hashed as it was typed, as `verifyPassword`
  * hashes what a sign-in sends.
  */
 export async function setPassword(newPassword) {
@@ -81,4 +89,5 @@ export async function setPassword(newPassword) {
   const key = scryptSync(str, salt, SCRYPT_KEYLEN);
   const line = `scrypt:${salt.toString('hex')}:${key.toString('hex')}\n`;
   await writeFileAtomic(PASSWORD_FILE, line, { mode: 0o600 });
+  return passwordIdOf(key);
 }

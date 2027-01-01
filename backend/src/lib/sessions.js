@@ -62,7 +62,7 @@ function parseSessions(text) {
   if (problem) return { problem: `${problem.instancePath || 'the file'} ${problem.message}` };
   return {
     passwordId: data.passwordId,
-    sessions: new Map(data.sessions.map(({ tokenHash, lastUsedAt }) => [tokenHash, Date.parse(lastUsedAt)])),
+    sessions: new Map(data.sessions.map(({ tokenHash, lastUsedAt }) => [tokenHash, { id: tokenHash, lastUse: Date.parse(lastUsedAt) }])),
   };
 }
 
@@ -82,8 +82,8 @@ function readSessionsFile() {
 }
 
 /**
- * `{ passwordId, sessions }`, the sessions as id → last use (ms). Read once:
- * only this module writes the file.
+ * `{ passwordId, sessions }`, the sessions as id → `{ id, lastUse }` (ms). Read
+ * once: only this module writes the file.
  */
 let stored = null;
 
@@ -92,16 +92,15 @@ export function loadSessions() {
   stored ??= readSessionsFile();
 }
 
-/** The sessions started under the password in force; throws when there is none. */
-function currentSessions() {
+/** The sessions started under the password `passwordId` names; those of another one are over. */
+function sessionsUnder(passwordId) {
   loadSessions();
-  const passwordId = currentPasswordId();
   if (stored.passwordId !== passwordId) stored = { passwordId, sessions: new Map() };
   return stored.sessions;
 }
 
 /** True as well for a last use that is no date (NaN), which the file's pattern lets through. */
-const isLapsed = (lastUse) => !(Date.now() - lastUse < SESSION_MAX_AGE_SECONDS * 1000);
+const isLapsed = ({ lastUse }) => !(Date.now() - lastUse < SESSION_MAX_AGE_SECONDS * 1000);
 
 let writeChain = Promise.resolve();
 
@@ -109,10 +108,10 @@ let writeChain = Promise.resolve();
 function writeSessions() {
   const write = writeChain.then(() => {
     const { passwordId, sessions } = stored;
-    for (const [id, lastUse] of sessions) if (isLapsed(lastUse)) sessions.delete(id);
+    for (const session of sessions.values()) if (isLapsed(session)) sessions.delete(session.id);
     return writeJsonAtomic(SESSIONS_PATH, {
       passwordId,
-      sessions: [...sessions].map(([tokenHash, lastUse]) => ({ tokenHash, lastUsedAt: new Date(lastUse).toISOString() })),
+      sessions: [...sessions.values()].map(({ id, lastUse }) => ({ tokenHash: id, lastUsedAt: new Date(lastUse).toISOString() })),
     }, { mode: 0o600 });
   });
   writeChain = write.catch(() => { /* the rejection is the caller's (write), not the chain's */ });
@@ -131,43 +130,53 @@ async function writeSessionsOrWarn() {
   }
 }
 
-/** Start a session; resolves to its token, which is kept nowhere. */
-export async function createSession() {
+/**
+ * Start a session under the password `passwordId` names, the one that let the
+ * user in: where that was changed meanwhile, the session is over already.
+ * Resolves to its token, which is kept nowhere.
+ */
+export async function createSession(passwordId) {
   const token = randomBytes(TOKEN_RANDOM_BYTES).toString('base64url');
-  currentSessions().set(hashToken(token), Date.now());
+  const id = hashToken(token);
+  sessionsUnder(passwordId).set(id, { id, lastUse: Date.now() });
   await writeSessionsOrWarn();
   return token;
 }
 
-/** Whether the session `id` names goes on: not signed out, lapsed, or ended by a change of the password. */
-export function isSessionActive(id) {
-  const lastUse = currentSessions().get(id);
-  return lastUse !== undefined && !isLapsed(lastUse);
+/** The session `id` names, or null when it is signed out, lapsed, or ended by a change of the password. */
+function activeSession(id) {
+  const session = sessionsUnder(currentPasswordId()).get(id);
+  return session && !isLapsed(session) ? session : null;
 }
 
-/** The id of the active session a token is of, or null. */
-export function findSessionId(token) {
-  const id = hashToken(token);
-  return isSessionActive(id) ? id : null;
+export function isSessionActive(id) {
+  return activeSession(id) !== null;
+}
+
+/** The active session a token is of, for `recordSessionUse` and its `id`, or null. */
+export function findSession(token) {
+  return activeSession(hashToken(token));
 }
 
 /**
- * Record that an active session is used now, unless its last hour's use is
- * recorded; returns whether it did. The file follows: no request waits for it.
+ * Record that a session `findSession` gave is used now, unless its last hour's
+ * use is recorded; returns whether it did. The file follows: no request waits
+ * for it. It marks that session and looks none up, so one that ended since is
+ * not brought back.
  */
-export function recordSessionUse(id) {
-  const sessions = currentSessions();
-  if (Date.now() - sessions.get(id) < USE_RECORD_INTERVAL_MS) return false;
-  sessions.set(id, Date.now());
+export function recordSessionUse(session) {
+  if (Date.now() - session.lastUse < USE_RECORD_INTERVAL_MS) return false;
+  session.lastUse = Date.now();
   writeSessionsOrWarn();
   return true;
 }
 
 /**
- * End a session. Its token is refused from this call on, and across a restart
- * once the promise resolves: it rejects when the file could not be written.
+ * End a session that was active in this process. Its token is refused from this
+ * call on, and across a restart once the promise resolves: it rejects when the
+ * file could not be written.
  */
 export function removeSession(id) {
-  currentSessions().delete(id);
+  stored.sessions.delete(id);
   return writeSessions();
 }
