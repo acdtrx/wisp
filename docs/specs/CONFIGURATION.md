@@ -6,8 +6,8 @@ What an operator can set, and what Wisp does with a file it cannot read. It is a
 - `runtime.env`: optional settings of the process.
 - `wisp-config.json`: the application's settings.
 - `wisp-password`: the login secret.
-- `ended-sessions.json`: the sessions signed out whose cookies have not yet expired
-  ([AUTH.md](AUTH.md#sessions)). One that is not what Wisp writes stops the start.
+- `sessions.json`: the browser sessions, each by the hash of its token
+  ([AUTH.md](AUTH.md#sessions)).
 - `certificate.json`: the host's certificate and its key
   ([CERTIFICATES.md](CERTIFICATES.md)).
 - `migrations.json`: the state migrations that have run
@@ -32,7 +32,7 @@ write is atomic, so a reader sees the old file or the new one.
 - `WISP_DEFAULT_BRIDGE` has to name a bridge the host has when Wisp starts.
 - `GITHUB_TOKEN` is used for the Home Assistant OS download only.
 - **`WISP_CONFIG_PATH` is for development and tests.** It moves `wisp-config.json`, and
-  with it the password, the ended sessions, the certificate and the migration ledger. An installed Wisp, a
+  with it the password, the sessions, the certificate and the migration ledger. An installed Wisp, a
   tree with a `RELEASE` file, refuses to start with it (`CONFIG_PATH_NOT_ALLOWED`): an
   update's rollback covers the install's own `config/` only.
 - `NODE_ENV=development` is for the dev server

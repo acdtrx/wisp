@@ -6,17 +6,23 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
 
 ## Sessions
 
-- A login sets two cookies: `wisp_session`, the signed session, which scripts cannot read,
-  and `wisp_csrf`, which the client reads. The session travels in its cookie only, never
-  in a header or a URL.
-- **A session lasts 7 days from its last use.** An authenticated request re-issues both
-  cookies once the session is over an hour old. The CSRF value stays the same, so other
-  tabs' requests in flight still match.
-- **A sign-out ends the session on the server.** Each sign-in, by password or by single
-  sign-on, starts a session of its own. From its sign-out on, its cookie is refused
-  (`AUTH_INVALID`) wherever a copy of it is, a re-issued one too, and the session's open
-  streams and WebSockets are closed. It stays ended across a restart of Wisp. The sessions
-  of other browsers go on.
+- A login sets two cookies: `wisp_session`, the session's token, which scripts cannot
+  read, and `wisp_csrf`, which the client reads. The session travels in its cookie only,
+  never in a header or a URL.
+- **Wisp keeps the sessions it has**, in `config/sessions.json`: each sign-in, by password
+  or by single sign-on, starts one, and its token is a random value that says nothing by
+  itself. Wisp stores the token's hash, so the file signs nobody in. A cookie whose token
+  names no session there is refused (`AUTH_INVALID`). The sessions outlast a restart of
+  Wisp.
+- **A session lasts 7 days from its last use**, counted to the hour: a request sets both
+  cookies again once the last hour's use is not yet recorded. The token and the CSRF value
+  stay the same, so other tabs' requests in flight still match. A session past its 7 days
+  is dropped from the file.
+- **A sign-out removes the session.** From then on its cookie is refused wherever a copy
+  of it is, and the session's open streams and WebSockets are closed. The sessions of
+  other browsers go on.
+- **A sessions file that is not what Wisp writes holds no session**: Wisp starts, logs it,
+  and everyone signs in again.
 - The cookies are `Secure` only when the request came over HTTPS: a browser drops a
   `Secure` cookie received over plain HTTP, so on a LAN install it would never sign in.
   Behind a proxy the scheme is known only through `trustedProxies`
@@ -53,10 +59,10 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
   cookie is told `NO_PASSWORD_CONFIGURED` (503).
 - The password is kept as it was typed, in the page and in `wispctl password`: a space at
   either end is part of it.
-- **Changing the password ends every session**, because the hash is what sessions are
-  signed with. The change also closes every open stream and WebSocket. The browser that
-  made it gets a new session, so all its tabs stay signed in and only the others are out.
-  API tokens stay valid.
+- **Changing the password ends every session**, from the page and from `wispctl password`
+  alike, with no restart. The change from the page also closes every open stream and
+  WebSocket, and the browser that made it gets a new session, so all its tabs stay signed
+  in and only the others are out. API tokens stay valid.
 - **Failed attempts are limited to 5 per address in 60 s**, then `RATE_LIMITED`. Logins,
   wrong current passwords and unknown bearer tokens share the one count, so alternating
   between them buys no more guesses. The address is the peer's own; forwarded headers
