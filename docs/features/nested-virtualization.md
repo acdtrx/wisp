@@ -26,14 +26,22 @@ brings it along.
   A VM that requires the other maker's feature gets the host's in its place. A VM that
   requires the host's feature is left as it is. The change reaches a running guest at its
   next stop and start, and the update marks no VM as needing a restart for it.
-- **A restore settles a backup's definition by the same rule** as the update: a backup of
-  a VM with the host's CPU and no line comes back off, and one that names the other
-  maker's feature comes back with this host's.
+- **A restore changes nothing of this**: a backup's definition comes back as it was, as
+  `BACKUPS.md` says of every setting. One made before this change has no line and so
+  reads as on, which is what its guest has.
+- **`host-model` counts as the host's CPU**, in the read and in the migration: libvirt
+  builds it from the host's processor, the feature included.
+- **The migration never fails an update over one VM.** A VM libvirt refuses to define
+  back (a host that has lost KVM, a machine type a QEMU upgrade removed) is logged and
+  left as it is, and so is every VM on a host whose processor maker libvirt does not
+  name. It still fails when libvirt cannot be reached or a VM cannot be read.
+- **On a host whose maker libvirt does not name**, a create writes no line and works as
+  before, and an edit of this setting is refused, saying why.
 
 ## Not in this work
 
 - A host whose KVM has nesting turned off: the switch is not checked against it.
-- VMs with a named CPU model or `host-model`, beyond what the rules above say of them.
+- VMs with a named CPU model, beyond what the rules above say of them.
 
 ## Verification
 

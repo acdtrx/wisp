@@ -166,8 +166,9 @@ any path.
   and a start apply the change.
 - An edit sets it when the VM is on and its definition changed outside `<metadata>`: the
   icon and autostart ask for no restart, and sending a current value again usually changes
-  nothing. A CD slot added to a VM that is on sets it too, and so does a state migration,
-  through `setVMPendingRestart`.
+  nothing. A CD slot added to a VM that is on sets it too, and so does a state migration
+  whose change the running guest should have, through `setVMPendingRestart`. The one that
+  settled nested virtualization sets none.
 - A read reports a flag in force and writes nothing. A flag no longer in force is dropped
   when libvirt says the VM started, and at each connect to libvirt. When the start time
   cannot be read, the flag stays.
@@ -182,7 +183,9 @@ any path.
   (`vmx` on Intel, `svm` on AMD): required when on, disabled when off. So off is off for
   a guest that has the host's CPU, which would otherwise bring the feature with it. A VM
   whose definition names neither, as one made outside Wisp may, reads as on when it has
-  the host's CPU and as off otherwise.
+  the host's CPU or a model like it (`host-model`), and as off otherwise. On a host whose
+  processor maker libvirt does not name, a create writes no line and the setting cannot
+  be changed.
 - The Windows tuning follows `osType`: the Hyper-V features, a clock on local time and the
   Hyper-V timer. A change of it leaves the VM's other features and the clock's other
   timers as they are. A TPM is a setting of its own. libvirt reads back `osType` as `hvm`
