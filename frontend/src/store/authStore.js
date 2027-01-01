@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { api, isAuthenticated, broadcastLogout, isNetworkError, NETWORK_ERROR_MESSAGE, API_TIMEOUT_MS } from '../api/client';
+import { api, isAuthenticated, broadcastLogout, isNetworkError, NETWORK_ERROR_MESSAGE, API_TIMEOUT_MS } from '../api/client.js';
 import { errorFromBody } from '../api/errors.js';
 import { records } from './records.js';
 
@@ -37,12 +37,15 @@ export const useAuthStore = create((set) => ({
   },
 
   logout: async () => {
+    // Before the request: once the server has ended the session, a call from
+    // another tab would be refused as a lost session, and take every tab to a
+    // login page that may sign straight back in.
+    broadcastLogout('signedout');
     try {
       await api('/api/auth/logout', { method: 'POST' });
     } catch {
       /* logout is best-effort — even on failure clear local state */
     }
-    broadcastLogout('signedout');
     records.clear();
     set({ authenticated: false });
   },
