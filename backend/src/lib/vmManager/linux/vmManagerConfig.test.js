@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 
 /** The bridge the host gives by default. */
 let defaultBridge;
+/** What libvirt's capabilities say of the host's processor. */
+let hostCpu;
 mock.module(new URL('../../networking/index.js', import.meta.url).href, { exports: { getDefaultBridge: async () => defaultBridge } });
 
 const { connectionState } = await import('./vmManagerConnection.js');
@@ -30,6 +32,7 @@ function domain({ xml = XML } = {}) {
     ListDomains: async () => [],
     DomainLookupByName: async () => PATH,
     DomainDefineXML: async (text) => { defined.push(text); },
+    GetCapabilities: async () => `<capabilities><host><cpu><arch>x86_64</arch>${hostCpu}</cpu></host></capabilities>`,
   };
   connectionState.domainProxyCache.set(PATH, {
     iface: { GetState: async () => [5, 0], GetXMLDesc: async (flags) => { xmlFlags.push(flags); return xml; } },
@@ -40,6 +43,7 @@ function domain({ xml = XML } = {}) {
 beforeEach(() => {
   connectionState.domainProxyCache.clear();
   defaultBridge = 'br0';
+  hostCpu = '<vendor>Intel</vendor>';
 });
 
 test('a domain without a profile is defined back from its secure inactive XML, with the profile added', async () => {
@@ -91,11 +95,49 @@ test('an edit of the cores or of nested virtualization keeps the machine and the
       assert.deepEqual(rest, wasRest);
       assert.equal(dom.os.type['@_machine'], 'pc-i440fx-10.2');
       assert.deepEqual(feature.filter((f) => f['@_name'] !== 'vmx'), wasFeature);
-      assert.equal(feature.some((f) => f['@_name'] === 'vmx'), patch.nestedVirt === true);
+      const written = { true: ['require'], false: ['disable'] }[patch.nestedVirt] ?? [];
+      assert.deepEqual(feature.filter((f) => f['@_name'] === 'vmx').map((f) => f['@_policy']), written);
       if (patch.vcpus) assert.deepEqual([dom.vcpu['#text'], topology['@_cores']], ['4', '4']);
       else assert.deepEqual(topology, wasTopology);
     }
   }
+});
+
+/** The `<feature>` lines of a definition, as `policy name`. */
+const featureLines = (dom) => (dom.cpu?.feature ?? []).map((f) => `${f['@_policy']} ${f['@_name']}`);
+const hostCpuWith = (...lines) => `<cpu mode="host-passthrough">${lines.map((l) => l.split(' ')).map(([policy, name]) => `<feature policy="${policy}" name="${name}"/>`).join('')}</cpu>`;
+
+test('nested virtualization is written as the host maker\'s own feature, on and off', async () => {
+  for (const [maker, name] of [['Intel', 'vmx'], ['AMD', 'svm'], ['Hygon', 'svm']]) {
+    hostCpu = `<vendor>${maker}</vendor>`;
+    assert.deepEqual(featureLines(await edited(hostCpuWith(), { nestedVirt: true })), [`require ${name}`]);
+    assert.deepEqual(featureLines(await edited(hostCpuWith(), { nestedVirt: false })), [`disable ${name}`]);
+  }
+});
+
+test('an edit of nested virtualization changes its line alone, in its place, and no other edit changes it', async () => {
+  const on = hostCpuWith('disable hle', 'require vmx', 'disable rtm');
+  const off = hostCpuWith('disable hle', 'disable vmx', 'disable rtm');
+  assert.deepEqual(featureLines(await edited(on, { nestedVirt: false })), ['disable hle', 'disable vmx', 'disable rtm']);
+  assert.deepEqual(featureLines(await edited(off, { nestedVirt: true })), ['disable hle', 'require vmx', 'disable rtm']);
+  for (const [cpu, line] of [[on, 'require vmx'], [off, 'disable vmx']]) {
+    assert.equal(featureLines(await edited(cpu, { vcpus: 4 }))[1], line);
+    assert.equal(featureLines(await edited(cpu, { memoryMiB: 2048 }))[1], line);
+  }
+});
+
+test('an edit of nested virtualization takes out a line that asks for the other maker\'s feature', async () => {
+  assert.deepEqual(featureLines(await edited(hostCpuWith('require svm'), { nestedVirt: true })), ['require vmx']);
+  assert.deepEqual(featureLines(await edited(hostCpuWith('require svm'), { nestedVirt: false })), ['disable vmx']);
+});
+
+test('an edit of nested virtualization is refused on a host whose processor libvirt does not name', async () => {
+  hostCpu = '';
+  domain();
+  await assert.rejects(updateVMConfig('dubi', { nestedVirt: true }), { code: 'LIBVIRT_ERROR' });
+  assert.deepEqual(defined, []);
+  await updateVMConfig('dubi', { vcpus: 4 });
+  assert.equal(defined.length, 1);
 });
 
 test('the Windows tuning goes on and off and leaves the other features, the SMM of Secure Boot among them', async () => {

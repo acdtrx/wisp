@@ -16,7 +16,9 @@ import {
   parseDomainRaw, setWispIcon, setWispPendingRestart, removeWispPref, domainDefinitionSignature,
   getWispProfile, setWispProfile, profileFromDefinition,
 } from './vmManagerXml.js';
-import { cpuTopology, createOwnVMDir, nestedVirtFeature, tuneForOs } from './vmManagerCreate.js';
+import { cpuTopology, createOwnVMDir, tuneForOs } from './vmManagerCreate.js';
+import { getHostVirtFeature } from './vmManagerHost.js';
+import { disableUnsaidNestedVirt, readNestedVirt, translateNestedVirt, writeNestedVirt } from './vmManagerNestedVirt.js';
 import { nicsWithDefaults } from './vmManagerNics.js';
 import { moveVmDirectory, rewriteDomainPaths } from './vmManagerRename.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
@@ -106,6 +108,7 @@ export async function updateVMConfig(name, changes) {
   const domPath = await resolveVM(name);
   const patch = { ...changes };
   if (patch.nics) patch.nics = await nicsWithDefaults(patch.nics);
+  const hostVirtFeature = patch.nestedVirt == null ? null : await getHostVirtFeature();
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
   let requiresRestart = false;
@@ -115,7 +118,7 @@ export async function updateVMConfig(name, changes) {
   // revert them.
   await redefineVM(domPath, (dom, { parsed }) => {
     const baselineSignature = domainDefinitionSignature(parsed);
-    applyConfigChanges(dom, patch);
+    applyConfigChanges(dom, patch, { hostVirtFeature });
     requiresRestart = isOn && domainDefinitionSignature(parsed) !== baselineSignature;
     if (requiresRestart) setWispPendingRestart(dom, new Date().toISOString());
   }, {
@@ -138,8 +141,8 @@ export async function updateVMConfig(name, changes) {
   return { ok: true, requiresRestart, name };
 }
 
-/** Apply `patch` to the parsed `<domain>`. */
-function applyConfigChanges(dom, patch) {
+/** Apply `patch` to the parsed `<domain>`. `hostVirtFeature` (getHostVirtFeature) is there when the patch has `nestedVirt`. */
+function applyConfigChanges(dom, patch, { hostVirtFeature }) {
   if (patch.memoryMiB != null) {
     const kib = patch.memoryMiB * 1024;
     dom.memory = { '@_unit': 'KiB', '#text': String(kib) };
@@ -154,12 +157,7 @@ function applyConfigChanges(dom, patch) {
     dom.cpu = { ...dom.cpu, topology: cpuTopology(patch.vcpus) };
   }
 
-  if (patch.nestedVirt != null) {
-    const { feature = [], ...cpu } = dom.cpu || {};
-    const features = feature.filter((f) => f['@_name'] !== 'vmx' && f['@_name'] !== 'svm');
-    if (patch.nestedVirt) features.push(nestedVirtFeature());
-    dom.cpu = { ...cpu, ...(features.length ? { feature: features } : {}) };
-  }
+  if (patch.nestedVirt != null) writeNestedVirt(dom, patch.nestedVirt, hostVirtFeature);
 
   if (patch.bootOrder != null && dom.os) {
     dom.os.boot = patch.bootOrder.map((dev) => ({ '@_dev': dev }));
@@ -243,6 +241,27 @@ export async function setMissingVMProfile(name) {
     defineError: (err) => vmError('LIBVIRT_ERROR', `Failed to set the profile of VM "${name}"`, err.message),
   });
   return { changed, profile };
+}
+
+/**
+ * Write the nested virtualization of a VM defined before the setting was written either
+ * way: off where the guest has the host's CPU and the definition says nothing, and the
+ * host's own feature in place of the other maker's. For a state migration, which says
+ * whether a running VM is to restart for it. Defines only when something differs. Returns
+ * `{ changed, nestedVirt, feature }`: the setting, and the name the host's processor has for it.
+ */
+export async function settleVMNestedVirt(name) {
+  const domPath = await resolveVM(name);
+  const feature = await getHostVirtFeature();
+  let nestedVirt;
+  const changed = await redefineVM(domPath, (dom) => {
+    const differs = translateNestedVirt(dom, feature) || disableUnsaidNestedVirt(dom, feature);
+    nestedVirt = readNestedVirt(dom.cpu);
+    return differs;
+  }, {
+    defineError: (err) => vmError('LIBVIRT_ERROR', `Failed to write the nested virtualization of VM "${name}"`, err.message),
+  });
+  return { changed, nestedVirt, feature };
 }
 
 /**

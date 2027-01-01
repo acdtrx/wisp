@@ -178,6 +178,10 @@ export async function setMissingVMProfile() {
   throw noConn();
 }
 
+export async function settleVMNestedVirt() {
+  throw noConn();
+}
+
 export async function setGraphicsListen() {
   throw noConn();
 }

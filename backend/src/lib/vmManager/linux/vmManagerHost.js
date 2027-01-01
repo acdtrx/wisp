@@ -1,5 +1,5 @@
 /**
- * Host info and host-level queries (firmware). Bridge enumeration lives in
+ * Host info and host-level queries (firmware, the processor's virtualization feature). Bridge enumeration lives in
  * `lib/networking/`; USB enumeration lives in `lib/host/` and is consumed
  * directly by the route layer.
  */
@@ -8,7 +8,8 @@ import { hostname, release, uptime, networkInterfaces, cpus, totalmem } from 'no
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { connectionState } from './vmManagerConnection.js';
+import { connectionState, vmError } from './vmManagerConnection.js';
+import { hostCpuMaker } from './vmManagerXml.js';
 
 function getPrimaryAddress() {
   const ifaces = networkInterfaces();
@@ -48,6 +49,23 @@ export function getHostHardware() {
     cores: cpus().length,
     totalMemoryBytes: totalmem(),
   };
+}
+
+/** The makers whose x86 processors have AMD's virtualization (`svm`); every other one has Intel's (`vmx`). */
+const SVM_MAKERS = ['AMD', 'Hygon'];
+
+/** The host processor's own virtualization feature, as a definition names it: `vmx` or `svm`. */
+export async function getHostVirtFeature() {
+  if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
+  let capabilities;
+  try {
+    capabilities = await connectionState.connectIface.GetCapabilities();
+  } catch (err) {
+    throw vmError('LIBVIRT_ERROR', 'Failed to read the host\'s processor from libvirt', err.message);
+  }
+  const maker = hostCpuMaker(capabilities);
+  if (!maker) throw vmError('LIBVIRT_ERROR', 'libvirt does not name the maker of the host\'s processor');
+  return SVM_MAKERS.includes(maker) ? 'svm' : 'vmx';
 }
 
 /** Where distros install UEFI firmware (OVMF/edk2 code and vars templates). */

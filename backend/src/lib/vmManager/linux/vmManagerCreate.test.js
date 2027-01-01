@@ -26,13 +26,18 @@ const iface = {
 /** The XML createVM defined, and the bridge the host gives by default. */
 let defined;
 let defaultBridge;
+/** The maker of the host's processor, as libvirt names it. */
+let hostCpuMaker;
 
 const url = (file) => new URL(file, import.meta.url).href;
 mock.module(url('./vmManagerConnection.js'), {
   exports: {
     connectionState: {
       vmStartTimes: new Map(), prevVMStats: new Map(), logger: null,
-      connectIface: { DomainDefineXML: async (xml) => { defined = xml; } },
+      connectIface: {
+        DomainDefineXML: async (xml) => { defined = xml; },
+        GetCapabilities: async () => `<capabilities><host><cpu><vendor>${hostCpuMaker}</vendor></cpu></host></capabilities>`,
+      },
     },
     vmError,
     generateMAC: () => '52:54:00:00:00:01',
@@ -71,6 +76,7 @@ beforeEach(() => {
   domain.calls = [];
   defined = undefined;
   defaultBridge = 'br0';
+  hostCpuMaker = 'Intel';
 });
 
 test('a VM that finished shutting down as its Destroy ran is deleted', async () => {
@@ -103,6 +109,16 @@ test('every VM is made on Q35 with the host\'s CPU', async () => {
   await definitionOf({ name: 'hardware' });
   const vm = parseVMFromXML(defined);
   assert.deepEqual([vm.machineType, vm.cpuMode, vm.cpuTopology.cores], ['q35', 'host-passthrough', 2]);
+});
+
+test('nested virtualization is written either way, as the host processor\'s feature, and is off unless asked for', async () => {
+  for (const [maker, name] of [['Intel', 'vmx'], ['AMD', 'svm']]) {
+    hostCpuMaker = maker;
+    for (const [spec, policy] of [[{}, 'disable'], [{ nestedVirt: false }, 'disable'], [{ nestedVirt: true }, 'require']]) {
+      const dom = await definitionOf({ name: `nested-${maker}-${policy}-${Object.keys(spec).length}`, ...spec });
+      assert.deepEqual(dom.cpu.feature, [{ '@_policy': policy, '@_name': name }]);
+    }
+  }
 });
 
 test('a Secure Boot VM asks libvirt for a firmware with Secure Boot and its keys enrolled, a UEFI one for none', async () => {

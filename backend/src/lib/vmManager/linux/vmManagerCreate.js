@@ -17,6 +17,8 @@ import {
   resizeDisk as resizeDiskImage, copyAndConvert, getDiskInfo, imageFormatForFile, inspectDiskImage,
   makeDiskImageGroupWritable,
 } from '../../storage/index.js';
+import { getHostVirtFeature } from './vmManagerHost.js';
+import { writeNestedVirt } from './vmManagerNestedVirt.js';
 import { nicsWithDefaults } from './vmManagerNics.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { isShutOff } from './libvirtConstants.js';
@@ -27,17 +29,12 @@ import {
 
 const execFile = promisify(execFileCb);
 
-/** What every VM's `<cpu>` is: the host's own, whole. No setting names another. */
+/** What every VM's `<cpu>` is: the host's own. No setting names another. */
 const HOST_CPU = { '@_mode': 'host-passthrough', '@_check': 'none', '@_migratable': 'on' };
 
 /** The processor's layout for `vcpus` cores: one socket, one thread a core. */
 export function cpuTopology(vcpus) {
   return { '@_sockets': '1', '@_dies': '1', '@_cores': String(vcpus), '@_threads': '1' };
-}
-
-/** The CPU feature that lets the guest run VMs of its own. */
-export function nestedVirtFeature() {
-  return { '@_policy': 'require', '@_name': 'vmx' };
 }
 
 /**
@@ -104,9 +101,9 @@ export function tuneForOs(dom, osType) {
  * @param {string|null} cdrom1Path
  * @param {string|null} cdrom2Path
  * @param {string|null} sdePath
- * @param {{ nics: object[], nvramPath: string }} opts The adapters, each with its source and MAC; where a UEFI VM's variables go.
+ * @param {{ nics: object[], nvramPath: string, hostVirtFeature: string }} opts The adapters, each with its source and MAC; where a UEFI VM's variables go; the host processor's virtualization feature.
  */
-function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nics, nvramPath }) {
+function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nics, nvramPath, hostVirtFeature }) {
   const name = spec.name;
   const uuid = randomUUID();
   const memoryKiB = (spec.memoryMiB || 1024) * 1024;
@@ -117,7 +114,6 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nic
   const guestAgent = spec.guestAgent !== false;
   const vtpm = !!spec.vtpm;
   const virtioRng = spec.virtioRng !== false;
-  const nestedVirt = !!spec.nestedVirt;
   const videoDriver = spec.videoDriver || 'virtio';
   const graphicsType = spec.graphicsType || 'vnc';
 
@@ -127,9 +123,6 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nic
     boot: bootOrder.map(dev => ({ '@_dev': dev === 'hd' ? 'hd' : dev === 'cdrom' ? 'cdrom' : 'network' })),
   };
   if (bootMenu) os.bootmenu = { '@_enable': 'yes' };
-
-  const cpu = { ...HOST_CPU, topology: cpuTopology(vcpus) };
-  if (nestedVirt) cpu.feature = [nestedVirtFeature()];
 
   const controllers = blockDisks.some((d) => d.bus === 'scsi') ? [scsiControllerElement()] : [];
   const disks = blockDisks.map(({ path, bus }, i) => blockDiskElement({ slot: ['sda', 'sdb'][i], bus, path, format: 'qcow2' }));
@@ -164,10 +157,11 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nic
     memory: { '@_unit': 'KiB', '#text': String(memoryKiB) },
     ...(memBalloon ? { currentMemory: { '@_unit': 'KiB', '#text': String(memoryKiB) } } : {}),
     vcpu: { '@_placement': 'static', '#text': String(vcpus) },
-    cpu,
+    cpu: { ...HOST_CPU, topology: cpuTopology(vcpus) },
     os,
     devices,
   };
+  writeNestedVirt(dom, spec.nestedVirt === true, hostVirtFeature);
   tuneForOs(dom, spec.osType);
   /* What the VM was made as, which the page shows and a later edit leaves alone. */
   if (spec.profile) setWispProfile(dom, spec.profile);
@@ -256,6 +250,7 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
   // given here so that populateVMDir knows the first adapter's.
   const nics = (await nicsWithDefaults(s.nics?.length ? s.nics : [{}]))
     .map((nic) => ({ ...nic, mac: nic.mac || generateMAC() }));
+  const hostVirtFeature = await getHostVirtFeature();
 
   const disk = s.disk || {};
   const disk2 = s.disk2 || {};
@@ -269,7 +264,7 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
 
   const vmBasePath = await createOwnVMDir(name);
   try {
-    await provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2, nics });
+    await provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2, nics, hostVirtFeature });
   } catch (err) {
     // Everything under vmBasePath was written by this call (the dir was created
     // exclusively above), so removing it undoes the whole attempt.
@@ -297,7 +292,7 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
  * createVM body after the VM directory exists: caller files, disks, domain XML,
  * define. Any throw leaves cleanup to createVM (it removes the whole directory).
  */
-async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2, nics }) {
+async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2, nics, hostVirtFeature }) {
   const name = s.name;
 
   // Caller-supplied files (e.g. a cloud-init seed ISO) are written into the
@@ -359,7 +354,7 @@ async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primar
 
   emit('defining');
   const xml = buildDomainXML(s, blockDisksForXml, cdrom1Path, cdrom2Path, sdePath, {
-    nics, nvramPath: join(vmBasePath, 'VARS.fd'),
+    nics, nvramPath: join(vmBasePath, 'VARS.fd'), hostVirtFeature,
   });
 
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');

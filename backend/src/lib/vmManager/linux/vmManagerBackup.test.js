@@ -17,18 +17,21 @@ import { deleteBackup, planBackupRestore } from './vmManagerBackup.js';
 let root;
 
 /** A backup directory holding a manifest and the domain XML (no disks). */
-function backup(name, metadata, manifest = { vmName: name, vmBasePath: `/var/lib/wisp/vms/${name}`, timestamp: '20261101-000000' }) {
+function backup(name, metadata, manifest = { vmName: name, vmBasePath: `/var/lib/wisp/vms/${name}`, timestamp: '20261101-000000' }, cpu = '') {
   const dir = path.join(root, 'backups', name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
-  writeFileSync(path.join(dir, 'domain.xml'), `<domain type="kvm"><name>${name}</name>${metadata}<devices><interface type="bridge"><mac address="52:54:00:00:00:01"/><source bridge="br0"/></interface></devices></domain>`);
+  writeFileSync(path.join(dir, 'domain.xml'), `<domain type="kvm"><name>${name}</name>${metadata}${cpu}<devices><interface type="bridge"><mac address="52:54:00:00:00:01"/><source bridge="br0"/></interface></devices></domain>`);
   return dir;
 }
 
 before(() => {
   root = mkdtempSync(path.join(tmpdir(), 'wisp-restore-test-'));
   setVmManagerPaths({ vmsPath: path.join(root, 'vms') });
-  connectionState.connectIface = { DomainLookupByName: async () => { throw new Error('Domain not found'); } };
+  connectionState.connectIface = {
+    DomainLookupByName: async () => { throw new Error('Domain not found'); },
+    GetCapabilities: async () => '<capabilities><host><cpu><vendor>Intel</vendor></cpu></host></capabilities>',
+  };
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -50,6 +53,20 @@ test('a backup with a profile is planned, the profile kept', async () => {
   } finally {
     await plan.payload.close();
   }
+});
+
+test('a backup from a host of the other maker keeps its nested virtualization, as this host\'s feature', async () => {
+  const profile = '<metadata><wisp:prefs xmlns:wisp="https://wisp.local/app"><wisp:profile>other</wisp:profile></wisp:prefs></metadata>';
+  const restored = async (name, feature) => {
+    const dir = backup(name, profile, undefined, `<cpu mode="host-passthrough">${feature}</cpu>`);
+    const plan = await planBackupRestore(dir, `${name}-copy`);
+    await plan.payload.close();
+    return [...plan.newXml.matchAll(/<feature policy="(\w+)" name="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`);
+  };
+  assert.deepEqual(await restored('amd-on', '<feature policy="require" name="svm"/>'), ['require vmx']);
+  assert.ok((await restored('amd-off', '<feature policy="disable" name="svm"/>')).includes('disable vmx'));
+  assert.deepEqual(await restored('intel-off', '<feature policy="disable" name="vmx"/>'), ['disable vmx']);
+  assert.deepEqual(await restored('unsaid', ''), []);
 });
 
 test('a backup whose manifest does not name the VM\'s directory is refused, and nothing is created', async () => {

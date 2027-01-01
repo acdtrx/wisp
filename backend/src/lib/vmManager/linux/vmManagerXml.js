@@ -3,6 +3,8 @@
  */
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 
+import { readNestedVirt } from './vmManagerNestedVirt.js';
+
 // Every text node and attribute stays the exact string libvirt wrote: domain
 // XML is parsed, mutated and rebuilt for DomainDefineXML, so coercion would
 // rewrite values on the round-trip (`<name>007</name>` → 7, a disk `<serial>`
@@ -173,6 +175,11 @@ function xmlLeafText(v) {
   return String(v).trim();
 }
 
+/** The maker of the host's processor in libvirt's capabilities XML (`Intel`, `AMD`), or null when it names none. */
+export function hostCpuMaker(capabilitiesXml) {
+  return xmlLeafText(xmlParser.parse(capabilitiesXml).capabilities?.host?.cpu?.vendor) || null;
+}
+
 export function parseVMFromXML(xmlString) {
   const parsed = xmlParser.parse(xmlString);
   const dom = parsed.domain;
@@ -285,8 +292,6 @@ export function parseVMFromXML(xmlString) {
     }
   }
 
-  const nestedVirt = cpuFeatures.some(f => (f.name === 'vmx' || f.name === 'svm') && f.policy !== 'disable');
-
   const hostdevs = [];
   for (const hd of (dom.devices?.hostdev || [])) {
     if (hd['@_type'] === 'usb' && hd['@_mode'] === 'subsystem') {
@@ -326,7 +331,7 @@ export function parseVMFromXML(xmlString) {
     vtpm,
     virtioRng,
     cpuFeatures,
-    nestedVirt,
+    nestedVirt: readNestedVirt(dom.cpu),
     _hostdevs: hostdevs,
     iconId: prefs.iconId,
     pendingRestart: prefs.pendingRestart,
