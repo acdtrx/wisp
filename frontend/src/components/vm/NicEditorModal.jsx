@@ -40,8 +40,9 @@ function NicEditor({ index, opened, bridges = [], onSubmit, onClose }) {
   /* An edit needs a change; a new NIC only its values (they are all valid). */
   const canSave = (!isEdit || dirty) && !saving;
 
-  /* cloud-init writes the network config against the first NIC's MAC. */
-  const macBreaksCloudInit = isEdit && index === 0 && nicSent(form).mac !== start.mac.trim().toLowerCase();
+  /* The guest knows its first adapter by the MAC until its first boot setup runs again
+   * (docs/specs/CLOUD-INIT.md), which a save of the setup brings about. */
+  const macBreaksGuestNetwork = isEdit && index === 0 && nicSent(form).mac !== start.mac.trim().toLowerCase();
 
   const handleSave = () => {
     if (!canSave) return;
@@ -86,10 +87,10 @@ function NicEditor({ index, opened, bridges = [], onSubmit, onClose }) {
       <FormField
         label="MAC address"
         htmlFor="nic-editor-mac"
-        hint={macBreaksCloudInit ? (
+        hint={macBreaksGuestNetwork ? (
           <span className="inline-flex items-center gap-1 text-status-warning">
             <AlertTriangle size={12} aria-hidden />
-            If this VM uses cloud-init, re-save cloud-init after changing the MAC.
+            If this VM has a first boot setup, save it again after this: until then the guest has no address.
           </span>
         ) : null}
       >

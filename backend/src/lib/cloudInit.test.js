@@ -47,15 +47,25 @@ mock.module(new URL('./vmManager/index.js', import.meta.url).href, {
     },
     attachISO: async () => {},
     ejectISO: async () => {},
+    getVMConfig: async () => ({ nics: [{ mac: firstNicMac }] }),
   },
 });
 
-const { detachCloudInitDisk, generateCloudInit, getCloudInitConfig, updateCloudInit } = await import('./cloudInit.js');
+const {
+  detachCloudInitDisk, generateCloudInit, getCloudInitConfig, rebuildCloudInitISO, updateCloudInit,
+} = await import('./cloudInit.js');
+
+/** The MAC of the VMs' first adapter. */
+const MAC = '52:54:00:00:00:01';
+let firstNicMac;
 
 const SETUP = { enabled: true, username: 'alex', installQemuGuestAgent: false, installAvahiDaemon: false };
 
 after(() => rmSync(dir, { recursive: true, force: true }));
-beforeEach(() => { userData = undefined; });
+beforeEach(() => {
+  userData = undefined;
+  firstNicMac = MAC;
+});
 
 test('the option that installs avahi also sets publish-aaaa-on-ipv4=no and restarts it, in that order', async () => {
   await updateCloudInit('web', { ...SETUP, installAvahiDaemon: true });
@@ -70,13 +80,35 @@ test('the option that installs avahi also sets publish-aaaa-on-ipv4=no and resta
 test('the seed says nothing of the network, and a save with nothing edited after the create keeps its instance id', async () => {
   storeWithPassword('same');
   const setup = { ...SETUP, password: 'set' };
-  await generateCloudInit('same', setup);
+  await generateCloudInit('same', setup, MAC.toUpperCase());
   const { 'instance-id': id } = metaData;
   await updateCloudInit('same', setup);
   assert.equal('network' in userData, false);
   assert.equal(metaData['instance-id'], id);
   await updateCloudInit('same', { ...setup, username: 'other' });
   assert.notEqual(metaData['instance-id'], id);
+});
+
+test('a new MAC on the first adapter makes a new instance id: after a save, and by itself in a restore under the same name', async () => {
+  storeWithPassword('moved');
+  const setup = { ...SETUP, password: 'set' };
+  const ids = [];
+  const saved = async (mac) => {
+    firstNicMac = mac;
+    await updateCloudInit('moved', setup);
+    ids.push(metaData['instance-id']);
+  };
+  await saved(MAC);
+  await saved('52:54:00:00:00:02');
+  await saved(MAC);
+  assert.notEqual(ids[1], ids[0]);
+  assert.equal(ids[2], ids[0]);
+  const restored = async (mac) => {
+    await rebuildCloudInitISO('moved', path.dirname(storedFile('moved')), mac);
+    return metaData['instance-id'];
+  };
+  assert.notEqual(await restored('52:54:00:00:00:03'), ids[0]);
+  assert.equal(await restored(MAC), ids[0]);
 });
 
 test('a setup without avahi leaves its config alone', async () => {

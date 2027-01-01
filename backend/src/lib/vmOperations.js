@@ -82,9 +82,9 @@ export function startVmCreateJob({ spec: request, log }) {
           report({ step, ...data });
         },
         populateVMDir: wantsCloudInit
-          ? async () => {
+          ? async (_vmDir, { firstNicMac }) => {
             report({ step: 'cloudinit' });
-            await generateCloudInit(name, spec.cloudInit);
+            await generateCloudInit(name, spec.cloudInit, firstNicMac);
           }
           : undefined,
       });
@@ -263,7 +263,7 @@ export function startVmRestoreJob({ backupPath, newName, log }) {
     log,
     run: async (report) => {
       const result = await restoreBackup(plan, {
-        populateVMDir: (vmDir) => rebuildCloudInitISO(newName, vmDir),
+        populateVMDir: (vmDir, { firstNicMac }) => rebuildCloudInitISO(newName, vmDir, firstNicMac),
         onProgress: report,
       });
       return { name: result?.name ?? newName };

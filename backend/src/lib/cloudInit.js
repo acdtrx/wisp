@@ -20,6 +20,7 @@ import {
   assertVMState,
   attachISO,
   ejectISO,
+  getVMConfig,
 } from './vmManager/index.js';
 import { createEmitter } from './base/index.js';
 import { log } from './log.js';
@@ -84,12 +85,13 @@ async function hashPassword(password) {
 /**
  * @param {string} vmName
  * @param {object} config - cloud-init config (hostname, username, password, etc.)
- * @param {{ priorPasswordHash?: string, vmDir?: string }} [opts]
+ * @param {{ firstNicMac: string | null, priorPasswordHash?: string, vmDir?: string }} opts
+ *   firstNicMac: the MAC of the VM's first adapter, which the instance id follows.
  *   vmDir: directory the ISO is written to (default: the VM's directory).
  *   priorPasswordHash: hashed password from a previous save. Used when the caller passes a placeholder back in — `'set'` (what `GET` returns, so a client echoing it keeps the password) or `'***'` (the stored placeholder) — to mean "leave password unchanged"; we re-emit the prior hash instead of re-hashing the placeholder string.
  */
-export async function generateCloudInitISO(vmName, config, opts = {}) {
-  const { priorPasswordHash } = opts;
+export async function generateCloudInitISO(vmName, config, opts) {
+  const { firstNicMac, priorPasswordHash } = opts;
   const vmBasePath = opts.vmDir || getVMBasePath(vmName);
   await mkdir(vmBasePath, { recursive: true });
   const isoPath = join(vmBasePath, 'cloud-init.iso');
@@ -174,8 +176,11 @@ export async function generateCloudInitISO(vmName, config, opts = {}) {
     // so a constant id would make every edit a silent no-op on a VM that has
     // booted. Hashed from the user-data (the hostname is in it): an unchanged
     // config keeps its id and runs nothing again, and any edit gets a new one.
-    const userDataHash = createHash('sha256').update(userData).digest('hex').slice(0, 12);
-    const instanceId = `${vmName}-${userDataHash}`;
+    // The first adapter's MAC is in the hash too: cloud-init's default network
+    // config matches the adapter by its MAC and is written once per instance-id,
+    // so a guest with a new MAC and its old id comes up with no address.
+    const hash = createHash('sha256').update(userData).update(`first-nic: ${firstNicMac?.toLowerCase() ?? ''}`);
+    const instanceId = `${vmName}-${hash.digest('hex').slice(0, 12)}`;
     const metaData = yamlDump(
       { 'instance-id': instanceId, 'local-hostname': hostname },
       { lineWidth: -1, noRefs: true },
@@ -267,12 +272,12 @@ export async function deleteCloudInitConfig(vmName) {
 
 // ─── Orchestration (called from routes/cloudinit.js + routes/vms.js) ─────
 
-/** Build the ISO and persist the config. The VM need not exist: a create builds both before its define. */
-export async function generateCloudInit(vmName, config) {
+/** Build the ISO and persist the config. The VM need not exist: a create builds both before its define, and knows `firstNicMac`. */
+export async function generateCloudInit(vmName, config, firstNicMac) {
   const prior = await loadCloudInitConfig(vmName);
   const priorPasswordHash = prior?.passwordHash || '';
 
-  const { isoPath, passwordHash } = await generateCloudInitISO(vmName, config, { priorPasswordHash });
+  const { isoPath, passwordHash } = await generateCloudInitISO(vmName, config, { firstNicMac, priorPasswordHash });
 
   const stored = {
     ...config,
@@ -288,10 +293,11 @@ export async function generateCloudInit(vmName, config) {
  * Rebuild the seed ISO of a VM being restored, from the cloud-init.json the
  * restore placed in `vmDir` (docs/specs/BACKUPS.md, Cloud-init seed ISO).
  * vmManager's restore calls it as its populateVMDir hook, before the domain is
- * defined, so a failure rolls the restore back. With no JSON, or
- * `enabled: false`, it builds nothing.
+ * defined, so a failure rolls the restore back. `firstNicMac` is the
+ * restored VM's, new as all its MACs are. With no JSON, or `enabled: false`,
+ * it builds nothing.
  */
-export async function rebuildCloudInitISO(vmName, vmDir) {
+export async function rebuildCloudInitISO(vmName, vmDir, firstNicMac) {
   let config;
   try {
     config = JSON.parse(await readFile(join(vmDir, 'cloud-init.json'), 'utf-8'));
@@ -302,6 +308,7 @@ export async function rebuildCloudInitISO(vmName, vmDir) {
   if (!config || typeof config !== 'object' || config.enabled === false) return;
   const priorPasswordHash = typeof config.passwordHash === 'string' ? config.passwordHash : '';
   await generateCloudInitISO(vmName, { ...config, password: priorPasswordHash ? '***' : '' }, {
+    firstNicMac,
     priorPasswordHash,
     vmDir,
   });
@@ -361,7 +368,7 @@ export async function getCloudInitConfig(vmName) {
 
 export async function updateCloudInit(vmName, config) {
   // generateCloudInit asks for no VM and would make one's directory.
-  await assertVMState(vmName, 'exists');
+  const { nics } = await getVMConfig(vmName);
   if (config.enabled === false) {
     const existing = await loadCloudInitConfig(vmName);
     const merged = mergeCloudInitDisablePayload(existing, config);
@@ -377,7 +384,7 @@ export async function updateCloudInit(vmName, config) {
     return;
   }
 
-  await generateCloudInit(vmName, config);
+  await generateCloudInit(vmName, config, nics[0]?.mac ?? null);
   // The config is on file from here on: announce it even when the attach throws,
   // and the save fails with that error.
   try {

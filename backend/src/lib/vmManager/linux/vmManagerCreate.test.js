@@ -122,6 +122,17 @@ test('a disk on the scsi bus brings its controller', async () => {
   assert.deepEqual(dom.devices.controller.map((c) => c['@_model']), ['virtio-scsi']);
 });
 
+test('what is written into the new directory is told the MAC the first adapter gets', async () => {
+  const told = [];
+  const create = async (name, nics) => {
+    await createVM({ name, disk: { type: 'none' }, nics }, { populateVMDir: async (_dir, { firstNicMac }) => { told.push(firstNicMac); } });
+    return parseVMFromXML(defined).nics[0].mac;
+  };
+  const made = [await create('mac-given', [{ mac: '52:54:00:aa:00:01' }, {}]), await create('mac-made')];
+  assert.deepEqual(told, made);
+  assert.equal(made[0], '52:54:00:aa:00:01');
+});
+
 test('a VM joins the default bridge unless it names one, and is refused on a host with none', async () => {
   const sources = (dom) => dom.devices.interface.map((i) => i.source['@_bridge']);
   assert.deepEqual(sources(await definitionOf({ name: 'net-none' })), ['br0']);

@@ -181,10 +181,11 @@ test('a create with a first boot setup is refused for a profile that takes none,
 });
 
 test('a Linux create with a first boot setup builds it into the new VM', async () => {
-  impl.createVM = async (_spec, { populateVMDir }) => { await populateVMDir(); };
+  impl.createVM = async (_spec, { populateVMDir }) => { await populateVMDir('/vms/l', { firstNicMac: '52:54:00:00:00:01' }); };
   const { jobId } = await startVmCreateJob({ spec: { name: 'l', profile: 'linux', cloudInit: SETUP }, log });
   assert.equal(await whenJobEnds(jobId), 'done');
   assert.deepEqual(names(), ['assertVMNameAvailable', 'createVM', 'generateCloudInit']);
+  assert.deepEqual(calls.at(-1), ['generateCloudInit', 'l', SETUP, '52:54:00:00:00:01']);
   assertUnlocked('l');
 });
 

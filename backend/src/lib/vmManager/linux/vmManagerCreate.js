@@ -94,7 +94,7 @@ export function tuneForOs(dom, osType) {
  * @param {string|null} cdrom1Path
  * @param {string|null} cdrom2Path
  * @param {string|null} sdePath
- * @param {{ nics: object[], nvramPath: string }} opts The adapters, each with its source; where a UEFI VM's variables go.
+ * @param {{ nics: object[], nvramPath: string }} opts The adapters, each with its source and MAC; where a UEFI VM's variables go.
  */
 function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nics, nvramPath }) {
   const name = spec.name;
@@ -130,7 +130,7 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nic
   const ifaces = nics.map((nic) => nicElement({
     type: nic.type || 'bridge',
     source: nic.source,
-    mac: nic.mac || generateMAC(),
+    mac: nic.mac,
     model: nic.model || 'virtio',
   }));
 
@@ -227,7 +227,7 @@ export async function removeOwnVMDir(dir) {
  * is taken in libvirt or `<vmsPath>/<name>/` already exists; on any failure
  * after creating that directory, removes it.
  * @param {object} spec
- * @param {{ onStep?: (step: string, data?: object) => void, populateVMDir?: (vmDir: string) => Promise<void> }} [opts]
+ * @param {{ onStep?: (step: string, data?: object) => void, populateVMDir?: (vmDir: string, ctx: { firstNicMac: string }) => Promise<void> }} [opts]
  *   populateVMDir: writes caller-owned files (e.g. the cloud-init seed ISO) into
  *   the freshly created VM directory before disks are provisioned; they share
  *   the directory's rollback.
@@ -242,8 +242,10 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
 
   emit('validating');
   await assertNoDomainNamed(name);
-  // Before anything is created: it refuses a host with no bridge to join.
-  const nics = await nicsWithBridge(s.nics?.length ? s.nics : [{}]);
+  // Before anything is created: it refuses a host with no bridge to join. The MACs are
+  // given here so that populateVMDir knows the first adapter's.
+  const nics = (await nicsWithBridge(s.nics?.length ? s.nics : [{}]))
+    .map((nic) => ({ ...nic, mac: nic.mac || generateMAC() }));
 
   const disk = s.disk || {};
   const disk2 = s.disk2 || {};
@@ -290,7 +292,7 @@ async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primar
 
   // Caller-supplied files (e.g. a cloud-init seed ISO) are written into the
   // fresh directory before anything else, inside the same rollback scope.
-  if (populateVMDir) await populateVMDir(vmBasePath);
+  if (populateVMDir) await populateVMDir(vmBasePath, { firstNicMac: nics[0].mac });
 
   /* cdrom1Path / cdrom2Path are caller-provided absolute paths — the route
      resolves library-relative input and runs the security check before
