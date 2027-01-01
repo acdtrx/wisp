@@ -32,7 +32,6 @@ export {
   disconnect,
 } from './vmManagerConnection.js';
 
-export { parseVMFromXML } from './vmManagerXml.js';
 export { isShutOff } from './libvirtConstants.js';
 
 export {

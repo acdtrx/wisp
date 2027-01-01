@@ -3,10 +3,8 @@
  */
 import { hostname, release, uptime, networkInterfaces, cpus, totalmem } from 'node:os';
 
-import { parseVMFromXML } from '../linux/vmManagerXml.js';
 import { vmError } from '../vmManagerShared.js';
 
-export { parseVMFromXML };
 export { isShutOff } from '../linux/libvirtConstants.js';
 
 let logger = null;

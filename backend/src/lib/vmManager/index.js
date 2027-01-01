@@ -62,7 +62,6 @@ export const resizeDiskBySlot = impl.resizeDiskBySlot;
 
 export const attachISO = impl.attachISO;
 export const ejectISO = impl.ejectISO;
-export const parseVMFromXML = impl.parseVMFromXML;
 export const isShutOff = impl.isShutOff;
 
 export const createBackup = impl.createBackup;

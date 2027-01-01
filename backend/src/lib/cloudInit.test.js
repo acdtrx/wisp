@@ -1,6 +1,6 @@
 /*
  * The seed a VM's cloud-init config builds, with the seed tool stood in for: its fake
- * keeps the user-data it is given and leaves an empty ISO. vmManager is mocked, the VMs'
+ * keeps the user-data and the meta-data it is given and leaves an empty ISO. vmManager is mocked, the VMs'
  * folder is a temporary one (WISP_CONFIG_PATH, set before the settings module loads).
  */
 import { after, beforeEach, mock, test } from 'node:test';
@@ -25,14 +25,16 @@ function storeWithPassword(vm) {
   writeFileSync(storedFile(vm), JSON.stringify({ ...SETUP, password: '***', passwordHash: HASH }));
 }
 
-/** The user-data of the last seed built. */
+/** The user-data and the meta-data of the last seed built. */
 let userData;
+let metaData;
 
 mock.module('node:child_process', {
   exports: {
     ...childProcess,
-    execFile: (_tool, [isoPath, userDataPath], _options, done) => {
+    execFile: (_tool, [isoPath, userDataPath, metaDataPath], _options, done) => {
       userData = yamlLoad(readFileSync(userDataPath, 'utf8'));
+      metaData = yamlLoad(readFileSync(metaDataPath, 'utf8'));
       writeFileSync(isoPath, '');
       done(null, '', '');
     },
@@ -45,12 +47,10 @@ mock.module(new URL('./vmManager/index.js', import.meta.url).href, {
     },
     attachISO: async () => {},
     ejectISO: async () => {},
-    getVMXML: async () => '<domain/>',
-    parseVMFromXML: () => ({ nics: [{ mac: '52:54:00:00:00:01' }] }),
   },
 });
 
-const { detachCloudInitDisk, getCloudInitConfig, updateCloudInit } = await import('./cloudInit.js');
+const { detachCloudInitDisk, generateCloudInit, getCloudInitConfig, updateCloudInit } = await import('./cloudInit.js');
 
 const SETUP = { enabled: true, username: 'alex', installQemuGuestAgent: false, installAvahiDaemon: false };
 
@@ -65,6 +65,18 @@ test('the option that installs avahi also sets publish-aaaa-on-ipv4=no and resta
   assert.ok(edit.includes('/^\\[publish\\]/a publish-aaaa-on-ipv4=no'));
   assert.equal(edit.at(-1), '/etc/avahi/avahi-daemon.conf');
   assert.deepEqual(restart, ['systemctl', 'try-restart', 'avahi-daemon']);
+});
+
+test('the seed says nothing of the network, and a save with nothing edited after the create keeps its instance id', async () => {
+  storeWithPassword('same');
+  const setup = { ...SETUP, password: 'set' };
+  await generateCloudInit('same', setup);
+  const { 'instance-id': id } = metaData;
+  await updateCloudInit('same', setup);
+  assert.equal('network' in userData, false);
+  assert.equal(metaData['instance-id'], id);
+  await updateCloudInit('same', { ...setup, username: 'other' });
+  assert.notEqual(metaData['instance-id'], id);
 });
 
 test('a setup without avahi leaves its config alone', async () => {

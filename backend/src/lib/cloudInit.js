@@ -20,8 +20,6 @@ import {
   assertVMState,
   attachISO,
   ejectISO,
-  getVMXML,
-  parseVMFromXML,
 } from './vmManager/index.js';
 import { createEmitter } from './base/index.js';
 import { log } from './log.js';
@@ -86,13 +84,12 @@ async function hashPassword(password) {
 /**
  * @param {string} vmName
  * @param {object} config - cloud-init config (hostname, username, password, etc.)
- * @param {{ firstNicMac?: string, priorPasswordHash?: string, vmDir?: string }} [opts]
- *   firstNicMac: when set, emit network config matching that MAC so netplan applies to the VM's real NIC.
+ * @param {{ priorPasswordHash?: string, vmDir?: string }} [opts]
  *   vmDir: directory the ISO is written to (default: the VM's directory).
  *   priorPasswordHash: hashed password from a previous save. Used when the caller passes a placeholder back in — `'set'` (what `GET` returns, so a client echoing it keeps the password) or `'***'` (the stored placeholder) — to mean "leave password unchanged"; we re-emit the prior hash instead of re-hashing the placeholder string.
  */
 export async function generateCloudInitISO(vmName, config, opts = {}) {
-  const { firstNicMac, priorPasswordHash } = opts;
+  const { priorPasswordHash } = opts;
   const vmBasePath = opts.vmDir || getVMBasePath(vmName);
   await mkdir(vmBasePath, { recursive: true });
   const isoPath = join(vmBasePath, 'cloud-init.iso');
@@ -134,17 +131,6 @@ export async function generateCloudInitISO(vmName, config, opts = {}) {
       hostname,
       users: ['default', userEntry],
     };
-    if (firstNicMac) {
-      userDataObj.network = {
-        version: 2,
-        ethernets: {
-          default: {
-            match: { macaddress: firstNicMac },
-            dhcp4: true,
-          },
-        },
-      };
-    }
     // cloud-init's `users:` module (cc_users_groups) only sets `passwd:` on user
     // creation — for an existing user it logs "already exists, skipping" and
     // leaves the password untouched, even with a fresh instance-id forcing the
@@ -281,27 +267,12 @@ export async function deleteCloudInitConfig(vmName) {
 
 // ─── Orchestration (called from routes/cloudinit.js + routes/vms.js) ─────
 
-/** Build the ISO and persist the config. Looks up the first NIC's MAC if the VM
- * already exists so netplan match works against the real interface. */
+/** Build the ISO and persist the config. The VM need not exist: a create builds both before its define. */
 export async function generateCloudInit(vmName, config) {
-  let firstNicMac;
-  try {
-    const xml = await getVMXML(vmName);
-    const vm = parseVMFromXML(xml);
-    firstNicMac = vm?.nics?.[0]?.mac ?? undefined;
-  } catch {
-    /* VM missing or XML unreadable (typical at create time before define) — cloud-init
-       still works without a MAC hint; netplan falls back to default match. */
-    firstNicMac = undefined;
-  }
-
   const prior = await loadCloudInitConfig(vmName);
   const priorPasswordHash = prior?.passwordHash || '';
 
-  const { isoPath, passwordHash } = await generateCloudInitISO(vmName, config, {
-    firstNicMac,
-    priorPasswordHash,
-  });
+  const { isoPath, passwordHash } = await generateCloudInitISO(vmName, config, { priorPasswordHash });
 
   const stored = {
     ...config,
@@ -317,11 +288,10 @@ export async function generateCloudInit(vmName, config) {
  * Rebuild the seed ISO of a VM being restored, from the cloud-init.json the
  * restore placed in `vmDir` (docs/specs/BACKUPS.md, Cloud-init seed ISO).
  * vmManager's restore calls it as its populateVMDir hook, before the domain is
- * defined, so a failure rolls the restore back. `xml` is that domain: its
- * first NIC's MAC feeds the netplan match. With no JSON, or `enabled: false`,
- * it builds nothing.
+ * defined, so a failure rolls the restore back. With no JSON, or
+ * `enabled: false`, it builds nothing.
  */
-export async function rebuildCloudInitISO(vmName, vmDir, xml) {
+export async function rebuildCloudInitISO(vmName, vmDir) {
   let config;
   try {
     config = JSON.parse(await readFile(join(vmDir, 'cloud-init.json'), 'utf-8'));
@@ -332,7 +302,6 @@ export async function rebuildCloudInitISO(vmName, vmDir, xml) {
   if (!config || typeof config !== 'object' || config.enabled === false) return;
   const priorPasswordHash = typeof config.passwordHash === 'string' ? config.passwordHash : '';
   await generateCloudInitISO(vmName, { ...config, password: priorPasswordHash ? '***' : '' }, {
-    firstNicMac: parseVMFromXML(xml)?.nics?.[0]?.mac ?? undefined,
     priorPasswordHash,
     vmDir,
   });
@@ -391,9 +360,8 @@ export async function getCloudInitConfig(vmName) {
 }
 
 export async function updateCloudInit(vmName, config) {
-  // The VM must exist: generateCloudInit tolerates a missing domain (create
-  // builds the seed before the define), and would make its directory.
-  await getVMXML(vmName);
+  // generateCloudInit asks for no VM and would make one's directory.
+  await assertVMState(vmName, 'exists');
   if (config.enabled === false) {
     const existing = await loadCloudInitConfig(vmName);
     const merged = mergeCloudInitDisablePayload(existing, config);

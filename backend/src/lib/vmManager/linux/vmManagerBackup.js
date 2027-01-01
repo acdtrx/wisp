@@ -920,12 +920,12 @@ export async function planBackupRestore(backupPath, newVmName, { isExternalSourc
  * Run a `planBackupRestore` plan: create the new VM directory, copy the
  * payload into it and define the VM.
  * @param {object} plan - from planBackupRestore
- * @param {{ populateVMDir?: (vmDir: string, ctx: { xml: string }) => Promise<void>,
+ * @param {{ populateVMDir?: (vmDir: string) => Promise<void>,
  *   onProgress?: (event: { step: string, percent: number, currentFile: string }) => void }} [opts]
  *   populateVMDir: writes caller-owned files a backup does not hold (e.g. the
  *   cloud-init seed ISO) into the new VM directory once the payload is in
- *   place, before the domain is defined; `xml` is the domain XML about to be
- *   defined. A throw rolls the restore back like any other failure.
+ *   place, before the domain is defined. A throw rolls the restore back like
+ *   any other failure.
  *   onProgress: how far the copy of the disks is.
  * @returns { Promise<{ name: string }> }
  */
@@ -936,7 +936,7 @@ export async function restoreBackup({ backupPath, newVmName, newBase, newXml, pa
     await createOwnVMDir(newVmName);
     try {
       await copyBackupPayload(backupPath, payload, newBase, onProgress);
-      if (populateVMDir) await populateVMDir(newBase, { xml: newXml });
+      if (populateVMDir) await populateVMDir(newBase);
       try {
         await connectionState.connectIface.DomainDefineXML(newXml);
       } catch (err) {
