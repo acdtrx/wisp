@@ -35,7 +35,7 @@ export const containerAgentTools = [
     description:
       'Create a new container from an OCI image and start it (start: false leaves it stopped). It joins the ' +
       'host bridge with its own DHCP LAN IP and registers <name>.local (localDns defaults true). Use a ' +
-      'fully-qualified image ref (e.g. zotty.anapana.trixbits.ro/acdtrx/app:tag). No mounts, devices, root, ' +
+      'fully-qualified image ref (e.g. registry.example.com/team/app:tag). No mounts, devices, root, ' +
       'or app templates here. Put secret env values in secretEnv (stored write-only; get_container can never ' +
       'read them back). ' + JOB_NOTE + ' Its result is the new container (secrets masked).',
     inputSchema: {

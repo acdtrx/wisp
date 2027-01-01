@@ -269,10 +269,6 @@ containers and not runners.
 **A backup to an adopted drive that is not mounted is not refused up front.** Where the
 mount point is writable the backup could land on the host's own disk.
 
-**An MCP tool's example image names a private registry.** The description of
-`deploy_container` (`lib/mcp/tools/containerAgentTools.js`), which every MCP client reads,
-uses a real private host as its example.
-
 **A password with a space at an end is refused at sign-in.** `setPassword` trims and
 `verifyPassword` does not.
 

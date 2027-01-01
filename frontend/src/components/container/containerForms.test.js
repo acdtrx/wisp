@@ -81,7 +81,7 @@ test('an image reference names the same image with or without Docker Hub, librar
   assert.ok(sameImage('caddy', 'docker.io/library/caddy:latest'));
   assert.ok(sameImage('jellyfin/jellyfin:latest', 'docker.io/jellyfin/jellyfin:latest'));
   assert.ok(sameImage('ghcr.io/acdtrx/tiny-samba:latest', 'ghcr.io/acdtrx/tiny-samba'));
-  assert.ok(!sameImage('caddy:latest', 'zotty.anapana.trixbits.ro/acdtrx/caddy:latest'));
+  assert.ok(!sameImage('caddy:latest', 'registry.example.com/team/caddy:latest'));
   assert.ok(!sameImage('caddy:2', 'caddy:latest'));
   assert.ok(!sameImage('localhost:5000/caddy:latest', 'caddy:latest'));
 });
