@@ -32,10 +32,18 @@ function announceVMStopped(domainPath) {
 
 subscribeDomainStopped(announceVMStopped);
 
+/** A start takes a VM that is shut off: VM_ALREADY_RUNNING in any other state. */
+function assertStartable(name, state) {
+  if (isShutOff(state.code)) return;
+  throw vmError('VM_ALREADY_RUNNING', state.code === VIR_DOMAIN_STATE_PAUSED
+    ? `VM "${name}" is paused: resume it instead`
+    : `VM "${name}" is already on`);
+}
+
 /**
  * The checks a lifecycle call makes first, alone and quick, for a caller that
  * answers them before starting slow work: `start` (VM_NOT_FOUND,
- * VM_ALREADY_RUNNING), `running` (VM_NOT_FOUND, VM_NOT_RUNNING when shut off:
+ * VM_ALREADY_RUNNING when it is on, paused included), `running` (VM_NOT_FOUND, VM_NOT_RUNNING when shut off:
  * a force stop's test), `stop` (VM_NOT_FOUND, VM_NOT_RUNNING in any state but
  * running: a paused guest cannot act on a shutdown request), `exists`
  * (VM_NOT_FOUND).
@@ -46,7 +54,7 @@ export async function assertVMState(name, what) {
   const path = await resolveVM(name);
   if (what === 'exists') return;
   const state = await getDomainState(path);
-  if (what === 'start' && state.code === VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_ALREADY_RUNNING', `VM "${name}" is already running`);
+  if (what === 'start') assertStartable(name, state);
   if (what === 'running' && isShutOff(state.code)) throw vmError('VM_NOT_RUNNING', `VM "${name}" is not running`);
   if (what === 'stop' && state.code !== VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_NOT_RUNNING', `VM "${name}" is not running`);
 }
@@ -54,7 +62,7 @@ export async function assertVMState(name, what) {
 export async function startVM(name) {
   const path = await resolveVM(name);
   const state = await getDomainState(path);
-  if (state.code === VIR_DOMAIN_STATE_RUNNING) throw vmError('VM_ALREADY_RUNNING', `VM "${name}" is already running`);
+  assertStartable(name, state);
 
   const { iface } = await getDomainObjAndIface(path);
   try {
