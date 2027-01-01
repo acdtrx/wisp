@@ -57,7 +57,7 @@ test('a backup whose manifest does not name the VM\'s directory is refused, and 
   const dir = backup('older', profile, { vmName: 'older', timestamp: '20261101-000000' });
   await assert.rejects(
     planBackupRestore(dir, 'older-copy'),
-    (err) => err.code === 'BACKUP_INVALID' && /older Wisp/.test(err.message),
+    (err) => err.code === 'BACKUP_INVALID' && /does not name its VM and the VM's directory/.test(err.message),
   );
   assert.equal(existsSync(path.join(root, 'vms', 'older-copy')), false);
 });

@@ -656,7 +656,8 @@ export async function setVMBackupOrigin(backupPath, origin) {
  * Read a backup's manifest.json and domain.xml, the one check that the backup
  * is one this Wisp restores: both readable, the manifest naming the VM and its
  * directory, the definition carrying a profile. A backup made by an older Wisp
- * misses one of them and is BACKUP_INVALID: no code reads an older shape.
+ * misses one of them and is BACKUP_INVALID: no code reads an older shape. A
+ * manifest that was damaged misses the same fields, so the refusal names both.
  * @returns {Promise<{ xml: string, manifest: object, config: object }>}
  */
 async function readBackupDomain(backupPath) {
@@ -676,11 +677,13 @@ async function readBackupDomain(backupPath) {
   if (!config) throw vmError('PARSE_ERROR', 'Failed to parse backup domain.xml');
   /* Every VM Wisp defines has a profile; a backup that holds none is refused, not
    * given one (docs/specs/BACKUPS.md, What a backup is). */
-  const current = config.profile
-    && typeof manifest.vmName === 'string' && manifest.vmName
-    && typeof manifest.vmBasePath === 'string' && manifest.vmBasePath;
-  if (!current) {
+  if (!config.profile) {
     throw vmError('BACKUP_INVALID', 'This backup was made by an older Wisp (before VM profiles) and can\'t be restored: back the VM up again');
+  }
+  const named = typeof manifest.vmName === 'string' && manifest.vmName
+    && typeof manifest.vmBasePath === 'string' && manifest.vmBasePath;
+  if (!named) {
+    throw vmError('BACKUP_INVALID', 'This backup\'s manifest.json does not name its VM and the VM\'s directory, so it can\'t be restored: it is damaged, or an older Wisp made it');
   }
   return { xml, manifest, config };
 }

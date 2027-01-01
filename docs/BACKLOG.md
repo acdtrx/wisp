@@ -285,9 +285,6 @@ container's name (`ContainerNetworkGroup.jsx`).
 **An unknown app's page offers saves the server refuses.** The page shows the Environment
 group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metadata.app`.
 
-**A damaged VM backup manifest is called "made by an older Wisp".** `readBackupDomain`
-gives that message whenever `vmName` or `vmBasePath` is missing.
-
 **Light theme: the running colour on the sidebar is 4.40:1.** `status-running` on
 `surface-sidebar` is under the 4.5:1 that `FRONTEND-RULES.md` asks for, and the comment in
 `index.css` that calls muted text the floor is wrong with it.

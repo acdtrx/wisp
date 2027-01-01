@@ -12,7 +12,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 - **The manifest makes it complete.** `manifest.json` is written last; a folder without
   one is an interrupted backup, neither listed nor restorable.
 - **A listed VM backup is not always restorable**: a restore takes only one whose
-  definition carries a Wisp profile, and refuses any other with `BACKUP_INVALID`.
+  definition carries a Wisp profile and whose manifest names the VM and its directory,
+  and refuses any other with `BACKUP_INVALID`.
 - **A VM's** holds the libvirt definition (`domain.xml`), each disk gzipped, `VARS.fd`
   with UEFI and `cloud-init.json` when the VM has one.
 - **A container's** holds `data.tar.gz`: the container's directory, so its
