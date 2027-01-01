@@ -15,9 +15,8 @@ change is made in one place.
 - A secret travels by stdin, environment, header or cookie, and appears in no command
   line, URL, log or error text.
 - Stream data through where it can be streamed.
-- Keep stored data in one shape, the current one. Before the first production
-  deployment a change of shape starts from empty data; from then on a migration brings
-  the stored data to it.
+- Keep stored data in one shape, the current one. A migration brings the stored data
+  to it.
 - Store timestamps in UTC, as ISO-8601 strings.
 - A test proves one thing a user or caller can observe, through the surface they use. It
   changes when behaviour changes and stands when code is rearranged.
