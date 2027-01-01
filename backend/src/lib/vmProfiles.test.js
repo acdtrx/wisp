@@ -23,11 +23,16 @@ test('a create takes its profile settings, and what the request sends wins', () 
   assert.equal(createSpecForProfile({ name: 'l', profile: 'linux', firmware: 'bios' }).firmware, 'bios');
 });
 
-test('a disk that names its bus keeps it; no disk stays no disk', () => {
+test('a disk that names its bus keeps it, and one that is none has none', () => {
   const spec = createSpecForProfile({ name: 'l', profile: 'linux', disk: { type: 'existing', sourcePath: '/i.img', bus: 'sata' }, disk2: { type: 'none' } });
   assert.equal(spec.disk.bus, 'sata');
   assert.deepEqual(spec.disk2, { type: 'none' });
-  assert.equal('disk' in createSpecForProfile({ name: 'x', profile: 'other' }), false);
+});
+
+test('a request without a disk, or without its type, makes one on the profile\'s bus', () => {
+  assert.deepEqual(createSpecForProfile({ name: 'w', profile: 'windows-11' }).disk, { bus: 'scsi' });
+  assert.deepEqual(createSpecForProfile({ name: 'w', profile: 'windows-11', disk: { sizeGB: 64 } }).disk, { sizeGB: 64, bus: 'scsi' });
+  assert.deepEqual(createSpecForProfile({ name: 'l', profile: 'linux' }).disk, { bus: 'virtio' });
 });
 
 test('only a Linux VM takes a first boot setup; another profile and no profile are refused', () => {

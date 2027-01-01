@@ -47,18 +47,19 @@ export function assertFirstBootSetupFits(profile, vmName) {
 }
 
 /** A disk of the request with the profile's bus when it names none. */
-const withBus = (disk, bus) => (disk && disk.type !== 'none' && !disk.bus ? { ...disk, bus } : disk);
+const withBus = (disk, bus) => (disk.type !== 'none' && !disk.bus ? { ...disk, bus } : disk);
 
 /**
  * The create spec for a request: its profile's settings, and the request's own values
- * over them. `profile` stays on the spec (the VM stores it).
+ * over them. `profile` stays on the spec (the VM stores it). `disk` is always there: a
+ * request without one gets a new disk, on the profile's bus like any other.
  */
 export function createSpecForProfile(request) {
   const { diskBus, firstBootSetup, ...settings } = VM_PROFILES[request.profile];
   return {
     ...settings,
     ...request,
-    ...(request.disk ? { disk: withBus(request.disk, diskBus) } : {}),
+    disk: withBus(request.disk ?? {}, diskBus),
     ...(request.disk2 ? { disk2: withBus(request.disk2, diskBus) } : {}),
   };
 }
