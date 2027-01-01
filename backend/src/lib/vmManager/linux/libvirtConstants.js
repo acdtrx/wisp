@@ -24,8 +24,8 @@ export const VIR_DOMAIN_STATE_SHUTOFF = 5;
  * attach/detach/resize, backup, rename). Every other state is on: running,
  * blocked, paused, a guest shutdown in progress (qemu still holds the disks),
  * crashed, pmsuspended, no state. An edit to a VM that is on applies at its
- * next start, and a CD or USB change goes to its QEMU live. Exact lifecycle
- * preconditions (start, suspend, resume) compare named states instead.
+ * next start, and a CD or USB change goes to its QEMU live. A start takes a VM
+ * that is shut off; stop, reboot, suspend and resume compare named states instead.
  */
 export function isShutOff(stateCode) {
   return stateCode === VIR_DOMAIN_STATE_SHUTOFF;
