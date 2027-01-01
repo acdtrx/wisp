@@ -1,13 +1,14 @@
 /**
- * Which workloads use a host bridge (app-glue). Reads VM and container
- * configs through the managers' facades, so the networking module — which
+ * Which workloads use a host bridge (app-glue). Reads VM, container and runner
+ * configs through their modules' facades, so the networking module — which
  * the managers themselves import — never has to import them back.
  */
 import { listVMs, getVMConfig } from './vmManager/index.js';
 import { listContainers, getContainerConfig } from './containerManager/index.js';
+import { listRunnersOnBridge } from './runners/index.js';
 import { createAppError, inUseCheckFailed } from './appErrors.js';
 
-/** The VMs and containers whose NIC or network is on `bridgeName`; a read that fails throws. */
+/** The VMs, containers and runners whose NIC or network is on `bridgeName`; a read that fails throws. */
 async function findBridgeUsers(bridgeName) {
   const vmRefs = [];
   for (const vm of await listVMs()) {
@@ -20,26 +21,25 @@ async function findBridgeUsers(bridgeName) {
     const config = await getContainerConfig(container.name);
     if (config?.network?.interface === bridgeName) containerRefs.push(container.name);
   }
-  return { vmRefs, containerRefs };
+  return { VMs: vmRefs, Containers: containerRefs, Runners: await listRunnersOnBridge(bridgeName) };
 }
 
 /**
- * Throw NETWORK_BRIDGE_IN_USE when any VM NIC or container network is attached
- * to `bridgeName`, and refuse the delete when that cannot be read. Passed to
+ * Throw NETWORK_BRIDGE_IN_USE when any VM NIC, container network or runner is
+ * on `bridgeName`, and refuse the delete when that cannot be read. Passed to
  * `planManagedNetworkBridgeDelete` as its in-use check.
  */
 export async function assertBridgeNotInUse(bridgeName) {
-  let vmRefs;
-  let containerRefs;
+  let users;
   try {
-    ({ vmRefs, containerRefs } = await findBridgeUsers(bridgeName));
+    users = await findBridgeUsers(bridgeName);
   } catch (err) {
     throw inUseCheckFailed(`bridge "${bridgeName}"`, err);
   }
-  if (vmRefs.length === 0 && containerRefs.length === 0) return;
-  const detail = [
-    vmRefs.length ? `VMs: ${vmRefs.slice(0, 5).join(', ')}` : null,
-    containerRefs.length ? `Containers: ${containerRefs.slice(0, 5).join(', ')}` : null,
-  ].filter(Boolean).join(' | ');
+  const detail = Object.entries(users)
+    .filter(([, names]) => names.length > 0)
+    .map(([kind, names]) => `${kind}: ${names.slice(0, 5).join(', ')}`)
+    .join(' | ');
+  if (detail === '') return;
   throw createAppError('NETWORK_BRIDGE_IN_USE', `Bridge "${bridgeName}" is in use and cannot be deleted`, detail);
 }

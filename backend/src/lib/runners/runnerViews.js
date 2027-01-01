@@ -103,6 +103,15 @@ export async function readRunnerImageUsers() {
   return (imageName) => refs.filter((r) => r.image === imageName).map((r) => r.name);
 }
 
+/** The names of the runners whose runs join the bridge `bridgeName`. A read that fails throws. */
+export async function listRunnersOnBridge(bridgeName) {
+  const names = [];
+  for (const name of await listRunnerNames()) {
+    if ((await readRunner(name)).network?.interface === bridgeName) names.push(name);
+  }
+  return names;
+}
+
 /**
  * Refuse to delete an image a runner names, as one a container uses is
  * refused (CONTAINER_IMAGE_IN_USE): its next run would find none.

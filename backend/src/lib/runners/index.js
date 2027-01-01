@@ -13,6 +13,7 @@ export { openRunFile, openRunFolder } from './runOutput.js';
 export { newRunnerRecord, changedRunnerRecord, normalizeFolders, normalizeEnv } from './runnerRecord.js';
 export {
   listRunners, listRunnersForOverview, getRunnerDetail, getRunDetail, readRunnerImageUsers, assertNoRunnerUsesImage,
+  listRunnersOnBridge,
 } from './runnerViews.js';
 export {
   createRun, stopRun, killRun, endRunsOf, detachRuns, assertTakingRunCommands, countRunsOn,

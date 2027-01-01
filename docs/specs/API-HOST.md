@@ -74,7 +74,7 @@ guests attach to the bridge untagged.
   whose file is there and whose device is not has `present: false`.
 - Create and delete are checked at once, then run as jobs. A create's result is `{ name,
   baseBridge, vlanId, vlanInterface, present }`, and a delete's `{ name }`. A delete is
-  refused with `NETWORK_BRIDGE_IN_USE` while a VM or a container is on the bridge, and
+  refused with `NETWORK_BRIDGE_IN_USE` while a VM, a container or a runner is on the bridge, and
   with the read's own error when Wisp cannot tell.
 
 ## Mounts

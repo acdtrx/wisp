@@ -263,9 +263,6 @@ read.
 
 Read from the code while the docs were checked against it, and reproduced by no one.
 
-**A bridge a runner uses can be deleted.** `networkBridgeUsage.js` counts VMs and
-containers and not runners.
-
 **A backup to an adopted drive that is not mounted is not refused up front.** Where the
 mount point is writable the backup could land on the host's own disk.
 
