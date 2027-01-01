@@ -8,7 +8,7 @@ import { runtimeEnvWarnings } from './lib/bootRuntimeEnv.js';
 import { buildApp } from './app.js';
 import { routeSchemaProblems, routeSchemaSummary } from './routes/schemas.js';
 import { checkRouteAccess, AUTH_LEVELS } from './lib/auth.js';
-import { checkPasswordFile } from './lib/password.js';
+import { loadPassword } from './lib/password.js';
 import { loadSessions } from './lib/sessions.js';
 import { createAppError } from './lib/appErrors.js';
 import { configPathOverrideProblem, getConfigSync, isInstalledTree } from './lib/config.js';
@@ -136,13 +136,12 @@ function checkConfigLocation() {
 /**
  * The checks stored state must pass once the migrations have run:
  * runtime.env strictly, retired keys included; wisp-config.json through
- * the strict schema; the password file; certificate.json;
- * WISP_DEFAULT_BRIDGE naming a host bridge. Throws the first problem, naming it.
+ * the strict schema; certificate.json; WISP_DEFAULT_BRIDGE naming a host
+ * bridge. Throws the first problem, naming it.
  */
 async function checkStoredConfig() {
   checkRuntimeEnvFile(projectRoot);
   getConfigSync();
-  checkPasswordFile();
   await checkCertificateStore();
   const bridgeProblem = await checkDefaultBridgeOverride();
   if (bridgeProblem) throw createAppError('DEFAULT_BRIDGE_INVALID', bridgeProblem);
@@ -174,6 +173,7 @@ async function main() {
   checkConfigLocation();
   await migrateState(log);
   await checkStoredConfig();
+  loadPassword(); // one that is there and can't be used stops the start
   loadSessions();
   // Before any route registers or any manager-internal code runs
   // (lib/managerBootstrap.js), now with the strict config.

@@ -232,9 +232,6 @@ the code's table in step.
 | `CERTIFICATE_ISSUE_FAILED` | 502 | The certificate job failed; the detail names the step and carries the certificate authority's or Cloudflare's message. A job's error only |
 | `NO_CONNECTION` | 503 | libvirt is not connected |
 | `NO_CONTAINERD` | 503 | containerd is not reachable |
-| `NO_PASSWORD_CONFIGURED` | 503 | `config/wisp-password` is missing |
-| `PASSWORD_FILE_UNSUPPORTED_FORMAT` | 503 | `config/wisp-password` is not in the `scrypt:salt:hash` shape |
-| `PASSWORD_FILE_UNREADABLE` | 503 | `config/wisp-password` cannot be read |
 | `BACKUP_DEST_NOT_FOUND` | 503 | The backup destination's path does not exist |
 | `BACKUP_DEST_NOT_WRITABLE` | 503 | The backup destination cannot be written |
 | `BACKUP_MOUNT_FAILED` | 503 | The backup destination's mount could not be mounted |
@@ -273,6 +270,8 @@ before the port opens.
 | `SMART_READ_FAILED` | — | The same: the helper failed, and its error line says why (smartctl not installed, no answer, past its limit) |
 | `RUNTIME_ENV_INVALID` | — | The start: `config/runtime.env` fails its strict read |
 | `CONFIG_PATH_NOT_ALLOWED` | — | The start: an installed Wisp is given `WISP_CONFIG_PATH`, which is for development and tests ([CONFIGURATION.md → Optional `config/runtime.env`](CONFIGURATION.md#optional-configruntimeenv)) |
+| `PASSWORD_FILE_UNREADABLE` | — | The start: `config/wisp-password` cannot be read |
+| `PASSWORD_FILE_UNSUPPORTED_FORMAT` | — | The start: `config/wisp-password` is not in the `scrypt:salt:hash` shape |
 | `DEFAULT_BRIDGE_INVALID` | — | The start: `WISP_DEFAULT_BRIDGE` names no host bridge |
 | `MIGRATION_SETUP` | — | The start: a state migration file is malformed |
 | `MIGRATION_FAILED` | — | The start: a state migration failed |

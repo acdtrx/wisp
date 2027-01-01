@@ -76,13 +76,12 @@ export default async function authRoutes(fastify) {
 
       const { password } = request.body;
 
-      const passwordId = verifyPassword(password);
-      if (!passwordId) {
+      if (!verifyPassword(password)) {
         recordFailedAuthAttempt(ip);
         throw createAppError('LOGIN_FAILED', 'The password is incorrect');
       }
 
-      await startSession(reply, request, passwordId);
+      await startSession(reply, request);
       return { ok: true };
     },
   });
@@ -136,13 +135,13 @@ export default async function authRoutes(fastify) {
       }
 
       try {
-        const passwordId = await setPassword(newPassword);
+        await setPassword(newPassword);
         // That ended every session (lib/sessions.js); what they had open goes too.
         closeAllSSE();
         closeAllWebSockets('password changed');
         // A new session, so the user who just changed their password isn't
         // immediately bounced to /login.
-        await startSession(reply, request, passwordId);
+        await startSession(reply, request);
         reply.code(204).send();
       } catch (err) {
         throw asAppError(err, 'Failed to update password');
@@ -308,6 +307,11 @@ export default async function authRoutes(fastify) {
         redirect(reply, '/login?sso=disabled');
         return;
       }
+      if (!currentPasswordId()) {
+        request.log.warn('OIDC callback: no password is set, and without one nobody signs in');
+        redirect(reply, '/login?sso=error');
+        return;
+      }
       try {
         const { claims } = await completeLogin({
           issuer: config.issuer,
@@ -317,7 +321,7 @@ export default async function authRoutes(fastify) {
           code,
         });
         request.log.info({ sub: claims.sub }, 'OIDC login succeeded');
-        await startSession(reply, request, currentPasswordId());
+        await startSession(reply, request);
         redirect(reply, '/');
       } catch (err) {
         request.log.warn({ err: err.message, code: err.code }, 'OIDC callback failed');

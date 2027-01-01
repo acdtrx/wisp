@@ -115,14 +115,14 @@ function setSessionCookies(reply, request, { token, csrfToken, maxAge }) {
 
 /**
  * Sign the browser in: a session of its own, whatever proved the user, under
- * the password `passwordId` names (lib/sessions.js, createSession).
+ * the password in force as this is called (lib/sessions.js, createSession).
  *
  * Its CSRF token is random. The frontend reads the (non-HttpOnly) wisp_csrf
  * cookie and echoes it as X-CSRF-Token on state-changing requests; the auth hook
  * compares header to cookie.
  */
-export async function startSession(reply, request, passwordId) {
-  const token = await createSession(passwordId);
+export async function startSession(reply, request) {
+  const token = await createSession();
   setSessionCookies(reply, request, { token, csrfToken: randomBytes(32).toString('base64url'), maxAge: SESSION_MAX_AGE_SECONDS });
 }
 

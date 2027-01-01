@@ -137,3 +137,14 @@ test('a change of the password ends the session of a single sign-on login, and t
   await assertRefused(session);
   assert.equal((await read(await signIn())).statusCode, 200);
 });
+
+// Last: it takes the password away.
+test('with no password set a single sign-on login ends on the login page, signed out', async () => {
+  rmSync(path.join(dir, 'wisp-password'));
+  const { loadPassword } = await import('../lib/password.js');
+  loadPassword(); // as a start does
+  const res = await app.inject({ method: 'GET', url: await startLogin() });
+  assert.equal(res.statusCode, 302);
+  assert.equal(res.headers.location, '/login?sso=error');
+  assert.equal(res.headers['set-cookie'], undefined);
+});

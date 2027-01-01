@@ -37,7 +37,7 @@ process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 let app;
 
 before(async () => {
-  // wisp-password beside the config file, where lib/auth.js reads it.
+  // Beside the config file, and in force from here on, as after a change from the page.
   const { setPassword } = await import('./lib/password.js');
   await setPassword(PASSWORD);
   const { buildApp } = await import('./app.js');

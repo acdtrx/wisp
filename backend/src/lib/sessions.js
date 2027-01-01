@@ -4,9 +4,8 @@
  * consoles are kept by, and its last use.
  *
  * The file names the password its sessions were started under, and they are
- * sessions only while that password is in force. So whatever writes
- * `wisp-password`, `wispctl password` included, ends them all, in a Wisp that is
- * running too, and no write of this file can bring one back.
+ * sessions only while that password is in force. So a change of it ends them all:
+ * at once from the page, and at the next start from `wispctl password`.
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -81,20 +80,17 @@ function readSessionsFile() {
   return none;
 }
 
-/**
- * `{ passwordId, sessions }`, the sessions as id → `{ id, lastUse }` (ms). Read
- * once: only this module writes the file.
- */
-let stored = null;
+/** The sessions as id → `{ id, lastUse }` (ms), with the id of the password they were started under. */
+let stored = { passwordId: null, sessions: new Map() };
 
-/** Read the file. The start calls it, so that what is wrong with it is logged there. */
+/** Read the file, for the start: from then on only this module writes it. */
 export function loadSessions() {
-  stored ??= readSessionsFile();
+  stored = readSessionsFile();
 }
 
-/** The sessions started under the password `passwordId` names; those of another one are over. */
-function sessionsUnder(passwordId) {
-  loadSessions();
+/** The sessions of the password in force; those started under another one are over. */
+function currentSessions() {
+  const passwordId = currentPasswordId();
   if (stored.passwordId !== passwordId) stored = { passwordId, sessions: new Map() };
   return stored.sessions;
 }
@@ -107,10 +103,10 @@ let writeChain = Promise.resolve();
 /** Write the sessions as they are when the write's turn comes, without the lapsed ones. */
 function writeSessions() {
   const write = writeChain.then(() => {
-    const { passwordId, sessions } = stored;
+    const sessions = currentSessions();
     for (const session of sessions.values()) if (isLapsed(session)) sessions.delete(session.id);
     return writeJsonAtomic(SESSIONS_PATH, {
-      passwordId,
+      passwordId: stored.passwordId,
       sessions: [...sessions.values()].map(({ id, lastUse }) => ({ tokenHash: id, lastUsedAt: new Date(lastUse).toISOString() })),
     }, { mode: 0o600 });
   });
@@ -131,21 +127,22 @@ async function writeSessionsOrWarn() {
 }
 
 /**
- * Start a session under the password `passwordId` names, the one that let the
- * user in: where that was changed meanwhile, the session is over already.
- * Resolves to its token, which is kept nowhere.
+ * Start a session under the password in force. It is started by the time the call
+ * returns its promise, so a caller that checked the password and awaited nothing
+ * since starts it under the one it checked. Resolves to its token, which is kept
+ * nowhere.
  */
-export async function createSession(passwordId) {
+export async function createSession() {
   const token = randomBytes(TOKEN_RANDOM_BYTES).toString('base64url');
   const id = hashToken(token);
-  sessionsUnder(passwordId).set(id, { id, lastUse: Date.now() });
+  currentSessions().set(id, { id, lastUse: Date.now() });
   await writeSessionsOrWarn();
   return token;
 }
 
 /** The session `id` names, or null when it is signed out, lapsed, or ended by a change of the password. */
 function activeSession(id) {
-  const session = sessionsUnder(currentPasswordId()).get(id);
+  const session = currentSessions().get(id);
   return session && !isLapsed(session) ? session : null;
 }
 
@@ -177,6 +174,6 @@ export function recordSessionUse(session) {
  * file could not be written.
  */
 export function removeSession(id) {
-  stored.sessions.delete(id);
+  currentSessions().delete(id);
   return writeSessions();
 }

@@ -1,13 +1,13 @@
 /*
  * The sessions Wisp keeps (docs/specs/AUTH.md, Sessions), through the routes and
  * config/sessions.json: how long one lasts, what the file holds, a file that is
- * not Wisp's, and a password changed by `wispctl password` under a running app.
- * A sign-out is signOut.test.js's.
+ * not Wisp's, and a request or a sign-in that meets a change of the password. A
+ * sign-out is signOut.test.js's, and the password's file passwordFile.test.js's.
  */
 import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -168,10 +168,14 @@ async function startOver(dir, cookie, { signOut = false } = {}) {
   const script = `
     import Fastify from 'fastify';
     import { setLog } from ${JSON.stringify(new URL('../lib/log.js', import.meta.url).href)};
+    import { loadPassword } from ${JSON.stringify(new URL('../lib/password.js', import.meta.url).href)};
+    import { loadSessions } from ${JSON.stringify(new URL('../lib/sessions.js', import.meta.url).href)};
     import { buildApp } from ${JSON.stringify(new URL('../app.js', import.meta.url).href)};
     const warnings = [];
     const log = Fastify({ logger: { level: 'silent' } }).log;
     setLog({ warn: (_fields, message) => { warnings.push(message); } });
+    loadPassword();
+    loadSessions();
     const { app } = await buildApp(log);
     const read = (cookie) => app.inject({ method: 'GET', url: '/api/settings', headers: { cookie } });
     const before = (await read(process.env.TEST_COOKIE)).statusCode;
@@ -232,73 +236,83 @@ test('with a sessions file that cannot be read or written a sign-in works, and a
 });
 
 const OTHER_PASSWORD = 'other-password';
-/**
- * Run `act` with the password changed under it, as another process does: to
- * OTHER_PASSWORD, right after Wisp's first read of the password file.
- */
-async function withPasswordChangedAfterItsRead(act) {
-  const { setPassword } = await import('../lib/password.js');
-  const current = readFileSync(passwordPath);
-  await setPassword(OTHER_PASSWORD);
-  const changed = readFileSync(passwordPath);
-  writeFileSync(passwordPath, current);
 
-  const readFile = fs.readFileSync;
-  let reads = 0;
-  const reading = mock.method(fs, 'readFileSync', (file, ...args) => {
-    const content = readFile(file, ...args);
-    if (file === passwordPath && ++reads === 1) writeFileSync(passwordPath, changed);
-    return content;
+/** Run `act` while Wisp is about to put its next write of `file` in place, which waits for it. */
+async function beforeItsWrite(file, write, act) {
+  const { rename } = fs.promises;
+  let arrived;
+  let release;
+  const arrival = new Promise((resolve) => { arrived = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const held = mock.method(fs.promises, 'rename', async (from, to) => {
+    if (to === file) {
+      arrived();
+      await gate;
+    }
+    return rename(from, to);
   });
   syncBuiltinESMExports();
   try {
-    return await act();
+    const writing = write();
+    await arrival;
+    const result = await act();
+    release();
+    return [await writing, result];
   } finally {
-    reading.mock.restore();
+    release(); // a failed `act` too: the next write of Wisp's waits for this one
+    held.mock.restore();
     syncBuiltinESMExports();
-    assert.ok(reads > 0, 'the password changed');
   }
 }
 
-test('a session whose use is recorded while the password changes ends with the others', async (t) => {
+async function changePassword({ headers }) {
+  const res = await app.inject({
+    method: 'POST', url: '/api/auth/change-password', headers, payload: { currentPassword: PASSWORD, newPassword: OTHER_PASSWORD },
+  });
+  assert.equal(res.statusCode, 204);
+  return sessionOf(res);
+}
+
+/** `renewed` is the one session there is, in Wisp and in the file. */
+async function assertOnlySession(renewed) {
+  assert.equal((await read(renewed)).statusCode, 200);
+  assert.deepEqual(storedSessions().map((s) => s.tokenHash), [createHash('sha256').update(renewed.token).digest('hex')]);
+}
+
+async function restorePassword() {
   const { setPassword } = await import('../lib/password.js');
-  t.after(() => setPassword(PASSWORD));
+  await setPassword(PASSWORD);
+}
+
+test('a session whose use is recorded while the password changes ends with the others', async (t) => {
+  t.after(restorePassword);
   mock.timers.enable({ apis: ['Date'], now: Date.now() });
   try {
     const session = await signIn();
     mock.timers.tick(HOUR_MS);
-    await withPasswordChangedAfterItsRead(() => read(session));
+    const changing = await signIn();
+    const [renewed, used] = await beforeItsWrite(passwordPath, () => changePassword(changing), () => read(session));
+    assert.equal(sessionOf(used).token, session.token); // its use was recorded
     await assertRefused(session);
-    await signIn(OTHER_PASSWORD);
-    assert.equal(storedSessions().length, 1);
+    await assertOnlySession(renewed);
   } finally {
     mock.timers.reset();
   }
 });
 
-test('a sign-in with the password that changes while it is checked gives no session under the new one', async (t) => {
-  const { setPassword } = await import('../lib/password.js');
-  t.after(() => setPassword(PASSWORD));
-  const session = await withPasswordChangedAfterItsRead(() => signIn());
+test('a sign-in with the old password while it changes gives no session under the new one', async (t) => {
+  t.after(restorePassword);
+  const changing = await signIn();
+  const [renewed, session] = await beforeItsWrite(passwordPath, () => changePassword(changing), () => signIn());
   await assertRefused(session);
-  await signIn(OTHER_PASSWORD);
-  assert.equal(storedSessions().length, 1);
+  await assertOnlySession(renewed);
 });
 
-// Last: it changes the password the other tests sign in with.
-test('`wispctl password` ends every session of a running app, which takes the new password at once', async () => {
-  const session = await signIn();
-  assert.equal((await read(session)).statusCode, 200);
-
-  // What wispctl runs; the prompts read the password and its confirmation from stdin.
-  const script = new URL('../../../scripts/linux/setup/password.sh', import.meta.url).pathname;
-  const changing = run('bash', [script, path.dirname(config), '--force'], { timeout: 8000 });
-  changing.child.stdin.end('second-password\nsecond-password\n');
-  await changing;
-
+test('a sign-in whose session is being written as the password changes gives none under the new one', async (t) => {
+  t.after(restorePassword);
+  const { setPassword } = await import('../lib/password.js');
+  await signIn();
+  const [session] = await beforeItsWrite(sessionsPath, () => signIn(), () => setPassword(OTHER_PASSWORD));
   await assertRefused(session);
-  const renewed = await signIn('second-password');
-  assert.equal((await read(renewed)).statusCode, 200);
-  assert.equal(storedSessions().length, 1);
-  await assertRefused(session);
+  await assertOnlySession(await signIn(OTHER_PASSWORD));
 });

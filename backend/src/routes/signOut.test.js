@@ -184,7 +184,11 @@ test('a stream still on its way to open at the sign-out is refused', async () =>
 async function readAfterRestart(session) {
   const script = `
     import Fastify from 'fastify';
+    import { loadPassword } from ${JSON.stringify(new URL('../lib/password.js', import.meta.url).href)};
+    import { loadSessions } from ${JSON.stringify(new URL('../lib/sessions.js', import.meta.url).href)};
     import { buildApp } from ${JSON.stringify(new URL('../app.js', import.meta.url).href)};
+    loadPassword();
+    loadSessions();
     const { app } = await buildApp(Fastify({ logger: { level: 'silent' } }).log);
     const res = await app.inject({ method: 'GET', url: '/api/settings', headers: { cookie: process.env.TEST_COOKIE } });
     process.stdout.write(JSON.stringify([res.statusCode, res.json().error ?? null]), () => process.exit(0));
