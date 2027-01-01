@@ -28,10 +28,7 @@ function backup(name, metadata, manifest = { vmName: name, vmBasePath: `/var/lib
 before(() => {
   root = mkdtempSync(path.join(tmpdir(), 'wisp-restore-test-'));
   setVmManagerPaths({ vmsPath: path.join(root, 'vms') });
-  connectionState.connectIface = {
-    DomainLookupByName: async () => { throw new Error('Domain not found'); },
-    GetCapabilities: async () => '<capabilities><host><cpu><vendor>Intel</vendor></cpu></host></capabilities>',
-  };
+  connectionState.connectIface = { DomainLookupByName: async () => { throw new Error('Domain not found'); } };
 });
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -55,20 +52,14 @@ test('a backup with a profile is planned, the profile kept', async () => {
   }
 });
 
-test('a restore settles nested virtualization for this host: the other maker\'s feature becomes this one\'s, and no word of it is off', async () => {
+test('a restored VM has the nested virtualization its backup has, another maker\'s or none', async () => {
   const profile = '<metadata><wisp:prefs xmlns:wisp="https://wisp.local/app"><wisp:profile>other</wisp:profile></wisp:prefs></metadata>';
-  const restored = async (name, feature, mode = 'host-passthrough') => {
-    const dir = backup(name, profile, undefined, `<cpu mode="${mode}">${feature}</cpu>`);
+  for (const [name, feature, lines] of [['amd', '<feature policy="require" name="svm"/>', ['require svm']], ['unsaid', '', []]]) {
+    const dir = backup(name, profile, undefined, `<cpu mode="host-passthrough">${feature}</cpu>`);
     const plan = await planBackupRestore(dir, `${name}-copy`);
     await plan.payload.close();
-    return [...plan.newXml.matchAll(/<feature policy="(\w+)" name="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`);
-  };
-  assert.deepEqual(await restored('amd-on', '<feature policy="require" name="svm"/>'), ['require vmx']);
-  assert.ok((await restored('amd-off', '<feature policy="disable" name="svm"/>')).includes('disable vmx'));
-  assert.deepEqual(await restored('intel-off', '<feature policy="disable" name="vmx"/>'), ['disable vmx']);
-  assert.deepEqual(await restored('intel-on', '<feature policy="require" name="vmx"/>'), ['require vmx']);
-  assert.deepEqual(await restored('unsaid', ''), ['disable vmx']);
-  assert.deepEqual(await restored('unsaid-model', '', 'host-model'), []);
+    assert.deepEqual([...plan.newXml.matchAll(/<feature policy="(\w+)" name="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`), lines);
+  }
 });
 
 test('a backup whose manifest does not name the VM\'s directory is refused, and nothing is created', async () => {
