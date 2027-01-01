@@ -4,7 +4,7 @@
  * --experimental-test-module-mocks): an upload in progress never keeps a job
  * off the runner, and a start whose runner was deleted, or taken by a job,
  * while its input came in answers as a start then would, its staged input
- * removed. Once the last byte is in, the start answers with nothing staged read
+ * removed; a runner made again under the same name does not take the start. Once the last byte is in, the start answers with nothing staged read
  * again, by the folders the runner has then. A delete removes the runner's
  * section assignment.
  */
@@ -29,7 +29,7 @@ let staged = 0;
 let stagingDir = null;
 
 const folder = (name) => ({ name, containerPath: `/${name}`, keep: false });
-let runner = { name: 'r', folders: [folder('spec')] };
+let runner = { name: 'r', folders: [folder('spec')], createdAt: '2026-12-01T10:00:00.000Z' };
 const noop = () => {};
 mock.module(new URL('./runners/index.js', import.meta.url).href, {
   exports: {
@@ -141,6 +141,39 @@ test('a start whose runner was deleted while its input came in answers RUNNER_NO
   assert.equal(err.code, 'RUNNER_NOT_FOUND');
   assert.equal(existsSync(stagingDir), false);
   assert.equal(created.length, 0);
+});
+
+/** The runner deleted, its staged input with it, and another made under its name. */
+function replaceRunner() {
+  rmSync(stagingDir, { recursive: true });
+  runner = { ...runner, createdAt: '2026-12-01T10:05:00.000Z' };
+}
+
+test('a start whose runner was replaced by another of its name while its input came in answers RUNNER_NOT_FOUND, and makes no run', async (t) => {
+  const before = runner;
+  t.after(() => { runner = before; });
+  const runs = created.length;
+  const starts = {
+    // The part's staging fails, its directory gone.
+    'before its part came': async (takeFile) => {
+      replaceRunner();
+      await takeFile('spec', Readable.from([ARCHIVE]));
+      return {};
+    },
+    'after its last part': async (takeFile) => {
+      await takeFile('spec', Readable.from([ARCHIVE]));
+      replaceRunner();
+      return {};
+    },
+  };
+  for (const [when, receive] of Object.entries(starts)) {
+    runner = before;
+    const err = await startRunnerRun({ name: 'r', receive }).catch((e) => e);
+    assert.equal(err.code, 'RUNNER_NOT_FOUND', when);
+    assert.match(err.message, /"r"/);
+    assert.equal(existsSync(stagingDir), false, when);
+  }
+  assert.equal(created.length, runs);
 });
 
 test('a start while a job holds the runner is refused before its input is read', async () => {

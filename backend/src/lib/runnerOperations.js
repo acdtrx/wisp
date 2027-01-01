@@ -74,6 +74,19 @@ function checkStartEnv(env = {}) {
 }
 
 /**
+ * The runner `before` names, as it is now: RUNNER_NOT_FOUND once it was deleted,
+ * also when another was made under its name since. Only its record's `createdAt`
+ * tells the two apart.
+ */
+async function sameRunnerNow(before) {
+  const now = await readRunner(before.name);
+  if (now.createdAt !== before.createdAt) {
+    throw createAppError('RUNNER_NOT_FOUND', `The runner "${before.name}" this start was sent to was deleted: the one there now was made since`);
+  }
+  return now;
+}
+
+/**
  * Start a run of the runner `name`: answers the run's name once it is named and
  * its record written; what follows is in its record. Refused RUNNER_BUSY,
  * RUNNER_NOT_FOUND or SHUTTING_DOWN.
@@ -82,8 +95,9 @@ function checkStartEnv(env = {}) {
  * to `takeFile(name, stream)`, which checks it as it arrives
  * (docs/specs/RUNNERS.md, A run). The runner is held only to name the run,
  * once the input is in: an upload in progress never keeps a job off the
- * runner, and a start whose runner was deleted, or taken by a job, meanwhile
- * answers as a start then would.
+ * runner, and a start whose runner was taken by a job meanwhile answers as a
+ * start then would. One whose runner was deleted has lost its input with it, and
+ * answers RUNNER_NOT_FOUND, whatever runner has the name by then.
  * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (takeFile: (name: string, stream: import('node:stream').Readable) => Promise<void>) => Promise<{ label?: string, env?: Record<string, string> }> }} args
  * @returns {Promise<{ name: string }>}
  */
@@ -92,7 +106,7 @@ export async function startRunnerRun({ name, label, env, receive }) {
   try {
     // What refuses the start before its input is read: no upload is taken in for nothing.
     assertTakingRunCommands();
-    await readRunner(name);
+    const sentTo = await readRunner(name);
     acquireRunnerSharedHold(name)();
     assertContainerdConnected();
     let start = { label, env };
@@ -102,14 +116,14 @@ export async function startRunnerRun({ name, label, env, receive }) {
         start = await receive((partName, stream) => received.receive(partName, stream));
       } catch (err) {
         // A runner deleted while its input came in (its staged input with it): RUNNER_NOT_FOUND, not what that did to the upload.
-        await readRunner(name);
+        await sameRunnerNow(sentTo);
         throw err;
       }
     }
     const release = acquireRunnerSharedHold(name);
     try {
       assertTakingRunCommands();
-      const runner = await readRunner(name);
+      const runner = await sameRunnerNow(sentTo);
       assertContainerdConnected();
       const input = received?.checkedFor(runner.folders) ?? null;
       const run = await createRun(runner, { label: start.label, env: checkStartEnv(start.env), input });
