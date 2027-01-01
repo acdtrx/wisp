@@ -11,14 +11,15 @@ import path from 'node:path';
 
 import { run } from '../0016-canonical-mount-forms.js';
 
-let dir = null;
+// A test may build more than one context: each folder is removed.
+const dirs = [];
 afterEach(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true });
-  dir = null;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 function context(data) {
-  dir = mkdtempSync(path.join(tmpdir(), 'wisp-0016-test-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'wisp-0016-test-'));
+  dirs.push(dir);
   const configFile = path.join(dir, 'wisp-config.json');
   if (data !== undefined) writeFileSync(configFile, typeof data === 'string' ? data : JSON.stringify(data), { mode: 0o600 });
   const changes = [];

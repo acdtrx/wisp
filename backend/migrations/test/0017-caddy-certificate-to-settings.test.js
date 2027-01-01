@@ -10,10 +10,10 @@ import path from 'node:path';
 
 import { run } from '../0017-caddy-certificate-to-settings.js';
 
-let dir = null;
+// A test may build more than one context: each folder is removed.
+const dirs = [];
 afterEach(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true });
-  dir = null;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 /** A Caddy container as an earlier release stored it. */
@@ -28,7 +28,8 @@ function oldCaddy(name, appConfig) {
 }
 
 function context(settings, containers) {
-  dir = mkdtempSync(path.join(tmpdir(), 'wisp-0017-test-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'wisp-0017-test-'));
+  dirs.push(dir);
   const configFile = path.join(dir, 'wisp-config.json');
   if (settings !== undefined) writeFileSync(configFile, JSON.stringify(settings), { mode: 0o600 });
   const records = new Map(containers.map((c) => [c.name, structuredClone(c)]));

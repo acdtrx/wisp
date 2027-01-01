@@ -10,14 +10,15 @@ import path from 'node:path';
 
 import { run } from '../0014-retire-helper-path-overrides.js';
 
-let dir = null;
+// A test may build more than one context: each folder is removed.
+const dirs = [];
 afterEach(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true });
-  dir = null;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 function context(text) {
-  dir = mkdtempSync(path.join(tmpdir(), 'wisp-0014-test-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'wisp-0014-test-'));
+  dirs.push(dir);
   const runtimeEnvFile = path.join(dir, 'runtime.env');
   if (text != null) writeFileSync(runtimeEnvFile, text, { mode: 0o600 });
   const changes = [];
