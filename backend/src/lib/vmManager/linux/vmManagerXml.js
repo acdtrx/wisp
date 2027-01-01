@@ -203,18 +203,12 @@ export function parseVMFromXML(xmlString) {
   const arch = typeof osTypeNode === 'object' ? osTypeNode['@_arch'] : null;
   const machine = typeof osTypeNode === 'object' ? osTypeNode['@_machine'] : null;
 
-  let firmware = 'bios';
-  if (dom.os?.['@_firmware'] === 'efi') {
-    firmware = 'uefi';
-  }
+  /* libvirt fills both for the VMs made here: `firmware` and the loader it picked. A
+   * definition from outside may name the loader alone. */
   const loader = dom.os?.loader;
-  if (loader) {
-    const loaderStr = (typeof loader === 'object' ? (loader['#text'] || '') : String(loader || '')).toLowerCase();
-    const secure = typeof loader === 'object' && loader['@_secure'] === 'yes';
-    if (loaderStr.includes('ovmf') || loaderStr.includes('edk2')) {
-      firmware = secure ? 'uefi-secure' : 'uefi';
-    }
-  }
+  const isUefi = dom.os?.['@_firmware'] === 'efi' || /ovmf|edk2/i.test(xmlLeafText(loader));
+  let firmware = 'bios';
+  if (isUefi) firmware = loader?.['@_secure'] === 'yes' ? 'uefi-secure' : 'uefi';
 
   const bootDevs = [];
   const boots = dom.os?.boot;
@@ -318,6 +312,7 @@ export function parseVMFromXML(xmlString) {
     machineType: machine,
     firmware,
     cpuMode: dom.cpu?.['@_mode'] || null,
+    cpuModel: xmlLeafText(dom.cpu?.model) || null,
     cpuTopology,
     bootOrder: bootDevs,
     disks,

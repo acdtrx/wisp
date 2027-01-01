@@ -24,6 +24,16 @@ func vmDetailBody(up time.Duration) string {
 
 const vmOffBody = `{"name":"win","state":"shutoff","stateCode":5,"autostart":false,"vcpus":8,"memoryMiB":16384,"profile":"windows-11","firmware":"uefi-secure","cpuMode":null,"cpuTopology":null,"bootOrder":[],"disks":[],"nics":[],"guestAgent":false,"pendingRestart":null,"startedAt":null,"guestNetwork":{"ip":null,"hostname":null}}`
 
+func TestVMsShowNamesTheCPUModelAVMNames(t *testing.T) {
+	f, r := readWisp(t)
+	body := strings.Replace(vmOffBody, `"cpuMode":null`, `"cpuMode":"custom","cpuModel":"Skylake-Client"`, 1)
+	f.routes["GET /api/vms/win"] = func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }
+	r.do("vms", "show", "win").wantCode(0)
+	if out := r.stdout.String(); line(out, "CPU:", "custom Skylake-Client") == "" {
+		t.Errorf("no CPU model in %q", out)
+	}
+}
+
 func TestVMsListMarksOneThatWaitsForARestart(t *testing.T) {
 	f, r := readWisp(t)
 	f.routes["GET /api/vms"] = func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(vmsBody)) }

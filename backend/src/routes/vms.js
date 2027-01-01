@@ -104,6 +104,7 @@ const vmDetailSchema = {
     machineType: { type: ['string', 'null'] },
     firmware: { type: 'string' },
     cpuMode: { type: ['string', 'null'] },
+    cpuModel: { type: ['string', 'null'] },
     cpuTopology: {
       type: ['object', 'null'],
       properties: {
@@ -209,8 +210,6 @@ export default async function vmsRoutes(fastify) {
           memoryMiB: { type: 'integer', minimum: 128 },
           autostart: { type: 'boolean' },
           firmware: { type: 'string' },
-          machineType: { type: 'string' },
-          cpuMode: { type: 'string' },
           videoDriver: { type: 'string', enum: VIDEO_DRIVERS },
           graphicsType: { type: 'string', enum: GRAPHICS_TYPES },
           bootOrder: { type: 'array', items: { type: 'string' } },
@@ -365,7 +364,6 @@ export default async function vmsRoutes(fastify) {
           name: vmNameSchema,
           memoryMiB: { type: 'integer', minimum: 128 },
           vcpus: { type: 'integer', minimum: 1 },
-          cpuMode: { type: 'string' },
           nestedVirt: { type: 'boolean' },
           bootOrder: { type: 'array', items: { type: 'string' } },
           bootMenu: { type: 'boolean' },

@@ -11,6 +11,7 @@
     ],
     "cpuFeatures": [],
     "cpuMode": "host-passthrough",
+    "cpuModel": null,
     "cpuTopology": {
       "cores": 2,
       "dies": 1,

@@ -17,8 +17,7 @@ import {
   resizeDisk as resizeDiskImage, copyAndConvert, getDiskInfo, imageFormatForFile, inspectDiskImage,
   makeDiskImageGroupWritable,
 } from '../../storage/index.js';
-import { listHostFirmware } from './vmManagerHost.js';
-import { getDefaultBridge } from '../../networking/index.js';
+import { nicsWithBridge } from './vmManagerNics.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { isShutOff } from './libvirtConstants.js';
 import {
@@ -28,58 +27,65 @@ import {
 
 const execFile = promisify(execFileCb);
 
-function pickUEFIFirmware(firmwareList, secureBoot) {
-  const codePath = firmwareList.find(p => {
-    const base = p.split('/').pop().toLowerCase();
-    return base.includes('code') && (secureBoot ? base.includes('sec') : !base.includes('vars'));
-  }) || firmwareList.find(p => p.toLowerCase().includes('code'));
-  const varsPath = firmwareList.find(p => {
-    const base = p.split('/').pop().toLowerCase();
-    return base.includes('var') && !base.includes('code');
-  });
-  return { loader: codePath, nvram: varsPath };
+/** What every VM's `<cpu>` is: the host's own, whole. No setting names another. */
+const HOST_CPU = { '@_mode': 'host-passthrough', '@_check': 'none', '@_migratable': 'on' };
+
+/** The processor's layout for `vcpus` cores: one socket, one thread a core. */
+export function cpuTopology(vcpus) {
+  return { '@_sockets': '1', '@_dies': '1', '@_cores': String(vcpus), '@_threads': '1' };
 }
 
-/** Returns fast-xml-parser-compatible features object for Windows VMs. */
-export function getWindowsFeatures() {
+/** The CPU feature that lets the guest run VMs of its own. */
+export function nestedVirtFeature() {
+  return { '@_policy': 'require', '@_name': 'vmx' };
+}
+
+/**
+ * The `<os>` parts of a firmware, UEFI asked for by what it has to do: libvirt picks the
+ * host's image that does it, and writes the image, its variables' template and, with
+ * Secure Boot, the secure loader and the SMM it needs into the definition. Secure Boot
+ * without enrolled keys would be a firmware that has it and enforces nothing. `{}` for BIOS.
+ */
+function firmwareElements(firmware, nvramPath) {
+  if (firmware !== 'uefi' && firmware !== 'uefi-secure') return {};
+  const secure = firmware === 'uefi-secure';
   return {
-    acpi: {},
-    hyperv: {
-      '@_mode': 'custom',
-      relaxed: { '@_state': 'on' },
-      vapic: { '@_state': 'on' },
-      spinlocks: { '@_state': 'on', '@_retries': '8191' },
-      vpindex: { '@_state': 'on' },
-      synic: { '@_state': 'on' },
-      stimer: { '@_state': 'on' },
-      reset: { '@_state': 'on' },
+    '@_firmware': 'efi',
+    firmware: {
+      feature: [
+        { '@_enabled': secure ? 'yes' : 'no', '@_name': 'secure-boot' },
+        ...(secure ? [{ '@_enabled': 'yes', '@_name': 'enrolled-keys' }] : []),
+      ],
     },
-  };
-}
-
-/** Returns fast-xml-parser-compatible clock object for Windows VMs. */
-export function getWindowsClock() {
-  return {
-    '@_offset': 'localtime',
-    timer: { '@_name': 'hypervclock', '@_present': 'yes' },
+    nvram: { '#text': nvramPath },
   };
 }
 
 /**
- * The `<cpu>` element's own attributes for a mode. `migratable` is host-passthrough's
- * alone: libvirt refuses it on any other mode.
+ * Set what an operating system asks of a definition (mutates dom): Windows gets the
+ * Hyper-V features and its clock, Linux neither. The other features stay: Secure Boot
+ * needs its SMM. Every VM has ACPI: a guest without it neither boots a current Linux to
+ * its network nor hears a shutdown request.
  */
-export function cpuModeAttributes(cpuMode) {
-  return {
-    '@_mode': cpuMode,
-    '@_check': 'none',
-    ...(cpuMode === 'host-passthrough' ? { '@_migratable': 'on' } : {}),
+export function tuneForOs(dom, osType) {
+  const { hyperv: _hyperv, ...features } = dom.features || {};
+  dom.features = { ...features, acpi: features.acpi ?? {} };
+  delete dom.clock;
+  if (osType !== 'Windows') return;
+  dom.features.hyperv = {
+    '@_mode': 'custom',
+    relaxed: { '@_state': 'on' },
+    vapic: { '@_state': 'on' },
+    spinlocks: { '@_state': 'on', '@_retries': '8191' },
+    vpindex: { '@_state': 'on' },
+    synic: { '@_state': 'on' },
+    stimer: { '@_state': 'on' },
+    reset: { '@_state': 'on' },
   };
-}
-
-/** Returns fast-xml-parser-compatible features object for Linux VMs. */
-export function getLinuxFeatures() {
-  return { acpi: {} };
+  dom.clock = {
+    '@_offset': 'localtime',
+    timer: { '@_name': 'hypervclock', '@_present': 'yes' },
+  };
 }
 
 /**
@@ -88,17 +94,13 @@ export function getLinuxFeatures() {
  * @param {string|null} cdrom1Path
  * @param {string|null} cdrom2Path
  * @param {string|null} sdePath
- * @param {{ loaderPath?: string|null, nvramPath?: string|null, defaultBridge?: string|null }} [opts]
+ * @param {{ nics: object[], nvramPath: string }} opts The adapters, each with its source; where a UEFI VM's variables go.
  */
-function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loaderPath = null, nvramPath = null, defaultBridge = null } = {}) {
+function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { nics, nvramPath }) {
   const name = spec.name;
   const uuid = randomUUID();
   const memoryKiB = (spec.memoryMiB || 1024) * 1024;
   const vcpus = Math.max(1, parseInt(spec.vcpus, 10) || 1);
-  const cpuMode = spec.cpuMode || 'host-passthrough';
-  const machine = (spec.machineType || 'q35').toLowerCase();
-  const firmware = spec.firmware || 'bios';
-  const isUEFI = firmware === 'uefi' || firmware === 'uefi-secure';
   const bootOrder = spec.bootOrder || ['hd', 'cdrom', 'network'];
   const bootMenu = spec.bootMenu !== false;
   const memBalloon = spec.memBalloon !== false;
@@ -108,50 +110,26 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loa
   const nestedVirt = !!spec.nestedVirt;
   const videoDriver = spec.videoDriver || 'virtio';
   const graphicsType = spec.graphicsType || 'vnc';
-  const nics = Array.isArray(spec.nics) && spec.nics.length > 0
-    ? spec.nics
-    : [{ type: 'bridge', source: defaultBridge, model: 'virtio', mac: generateMAC() }];
-
-  const sdaEntry = blockDisks[0];
-  const sdbEntry = blockDisks[1];
-  const diskBus = sdaEntry?.bus || sdbEntry?.bus || (spec.disk && spec.disk.bus) || 'virtio';
-  const sdbBus = sdbEntry?.bus || (spec.disk2 && spec.disk2.bus) || diskBus;
 
   const os = {
-    type: { '@_arch': 'x86_64', '@_machine': machine, '#text': 'hvm' },
+    ...firmwareElements(spec.firmware, nvramPath),
+    type: { '@_arch': 'x86_64', '@_machine': 'q35', '#text': 'hvm' },
     boot: bootOrder.map(dev => ({ '@_dev': dev === 'hd' ? 'hd' : dev === 'cdrom' ? 'cdrom' : 'network' })),
   };
   if (bootMenu) os.bootmenu = { '@_enable': 'yes' };
-  if (isUEFI) {
-    os.loader = loaderPath
-      ? { '@_readonly': 'yes', '@_type': 'pflash', '#text': loaderPath }
-      : { '@_readonly': 'yes', '@_type': 'pflash' };
-    os.nvram = nvramPath ? { '#text': nvramPath } : { '@_template': 'yes' };
-  }
 
-  const isWindows = spec.osType === 'Windows';
-  /* Every VM has ACPI, whatever its firmware: a guest without it neither boots a
-   * current Linux to its network nor hears a shutdown request. */
-  const features = isWindows ? getWindowsFeatures() : getLinuxFeatures();
+  const cpu = { ...HOST_CPU, topology: cpuTopology(vcpus) };
+  if (nestedVirt) cpu.feature = [nestedVirtFeature()];
 
-  const cpu = {
-    ...cpuModeAttributes(cpuMode),
-    topology: { '@_sockets': '1', '@_dies': '1', '@_cores': String(vcpus), '@_threads': '1' },
-  };
-  if (nestedVirt) cpu.feature = [{ '@_policy': 'require', '@_name': 'vmx' }];
-
-  const hasScsiController = diskBus === 'scsi' || sdbBus === 'scsi';
-  const controllers = hasScsiController ? [scsiControllerElement()] : [];
-  const disks = [];
-  if (sdaEntry) disks.push(blockDiskElement({ slot: 'sda', bus: diskBus, path: sdaEntry.path, format: 'qcow2' }));
-  if (sdbEntry) disks.push(blockDiskElement({ slot: 'sdb', bus: sdbBus, path: sdbEntry.path, format: 'qcow2' }));
+  const controllers = blockDisks.some((d) => d.bus === 'scsi') ? [scsiControllerElement()] : [];
+  const disks = blockDisks.map(({ path, bus }, i) => blockDiskElement({ slot: ['sda', 'sdb'][i], bus, path, format: 'qcow2' }));
   disks.push(cdromElement({ slot: 'sdc', path: cdrom1Path }));
   disks.push(cdromElement({ slot: 'sdd', path: cdrom2Path }));
   if (sdePath) disks.push(cdromElement({ slot: 'sde', path: sdePath }));
 
   const ifaces = nics.map((nic) => nicElement({
     type: nic.type || 'bridge',
-    source: nic.source || defaultBridge,
+    source: nic.source,
     mac: nic.mac || generateMAC(),
     model: nic.model || 'virtio',
   }));
@@ -178,10 +156,9 @@ function buildDomainXML(spec, blockDisks, cdrom1Path, cdrom2Path, sdePath, { loa
     vcpu: { '@_placement': 'static', '#text': String(vcpus) },
     cpu,
     os,
-    features,
-    ...(isWindows ? { clock: getWindowsClock() } : {}),
     devices,
   };
+  tuneForOs(dom, spec.osType);
   /* What the VM was made as, which the page shows and a later edit leaves alone. */
   if (spec.profile) setWispProfile(dom, spec.profile);
   return buildXml({ domain: dom });
@@ -265,11 +242,8 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
 
   emit('validating');
   await assertNoDomainNamed(name);
-  // Before anything is created: a NIC without a source takes the host's bridge.
-  const nicsNeedBridge = !Array.isArray(s.nics) || s.nics.length === 0 || s.nics.some((n) => !n.source);
-  if (nicsNeedBridge && !(await getDefaultBridge())) {
-    throw vmError('NETWORK_BRIDGE_NONE', 'This host has no bridge for the VM\'s network: run setup (scripts/linux/setup/common-steps.sh), which creates one');
-  }
+  // Before anything is created: it refuses a host with no bridge to join.
+  const nics = await nicsWithBridge(s.nics?.length ? s.nics : [{}]);
 
   const disk = s.disk || {};
   const disk2 = s.disk2 || {};
@@ -283,7 +257,7 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
 
   const vmBasePath = await createOwnVMDir(name);
   try {
-    await provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2 });
+    await provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2, nics });
   } catch (err) {
     // Everything under vmBasePath was written by this call (the dir was created
     // exclusively above), so removing it undoes the whole attempt.
@@ -311,7 +285,7 @@ export async function createVM(spec, { onStep, populateVMDir } = {}) {
  * createVM body after the VM directory exists: caller files, disks, domain XML,
  * define. Any throw leaves cleanup to createVM (it removes the whole directory).
  */
-async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2 }) {
+async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primaryType, disk, disk2, nics }) {
   const name = s.name;
 
   // Caller-supplied files (e.g. a cloud-init seed ISO) are written into the
@@ -372,20 +346,9 @@ async function provisionAndDefineVM(s, vmBasePath, { emit, populateVMDir, primar
   }
 
   emit('defining');
-  let loaderPath = null;
-  let nvramPath = null;
-  if (s.firmware === 'uefi' || s.firmware === 'uefi-secure') {
-    const fwList = await listHostFirmware();
-    if (fwList.length > 0) {
-      const fw = pickUEFIFirmware(fwList, s.firmware === 'uefi-secure');
-      if (fw.loader) {
-        loaderPath = fw.loader;
-        nvramPath = join(vmBasePath, 'VARS.fd');
-      }
-    }
-  }
-  const defaultBridge = await getDefaultBridge();
-  const xml = buildDomainXML(s, blockDisksForXml, cdrom1Path, cdrom2Path, sdePath, { loaderPath, nvramPath, defaultBridge });
+  const xml = buildDomainXML(s, blockDisksForXml, cdrom1Path, cdrom2Path, sdePath, {
+    nics, nvramPath: join(vmBasePath, 'VARS.fd'),
+  });
 
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
   try {

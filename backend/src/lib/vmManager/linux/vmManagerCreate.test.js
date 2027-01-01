@@ -1,9 +1,12 @@
 /*
- * deleteVM's stop before the undefine, with libvirt faked: the connection
- * module is mocked (node --test --experimental-test-module-mocks).
+ * What createVM defines, and deleteVM's stop before the undefine, with libvirt
+ * faked: the connection module is mocked (node --test --experimental-test-module-mocks).
  */
-import { beforeEach, mock, test } from 'node:test';
+import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { vmError } from '../vmManagerShared.js';
 
@@ -20,13 +23,20 @@ const iface = {
   Undefine: async (flags) => { domain.calls.push(['Undefine', flags]); },
 };
 
-const url = (path) => new URL(path, import.meta.url).href;
+/** The XML createVM defined, and the bridge the host gives by default. */
+let defined;
+let defaultBridge;
+
+const url = (file) => new URL(file, import.meta.url).href;
 mock.module(url('./vmManagerConnection.js'), {
   exports: {
-    connectionState: { vmStartTimes: new Map(), prevVMStats: new Map(), logger: null },
+    connectionState: {
+      vmStartTimes: new Map(), prevVMStats: new Map(), logger: null,
+      connectIface: { DomainDefineXML: async (xml) => { defined = xml; } },
+    },
     vmError,
     generateMAC: () => '52:54:00:00:00:01',
-    domainExists: async () => true,
+    domainExists: async () => false,
     getDomainState: async () => {
       const code = domain.states.length > 1 ? domain.states.shift() : domain.states[0];
       return { code };
@@ -43,19 +53,24 @@ mock.module(url('../../storage/index.js'), {
     makeDiskImageGroupWritable: async () => {},
   },
 });
-mock.module(url('../../networking/index.js'), { exports: { getDefaultBridge: async () => 'br0' } });
+mock.module(url('../../networking/index.js'), { exports: { getDefaultBridge: async () => defaultBridge } });
 mock.module(url('./vmManagerList.js'), {
   exports: { refreshVMListCache: () => {}, resolveVM: async () => '/org/libvirt/QEMU/domain/_v' },
 });
 
 const { setVmManagerPaths } = await import('./vmManagerPaths.js');
-const { cpuModeAttributes, deleteVM } = await import('./vmManagerCreate.js');
-setVmManagerPaths({ vmsPath: '/nonexistent/wisp-test-vms' });
+const { createVM, deleteVM } = await import('./vmManagerCreate.js');
+const { parseDomainRaw, parseVMFromXML } = await import('./vmManagerXml.js');
+const vmsPath = mkdtempSync(path.join(tmpdir(), 'wisp-vm-create-test-'));
+setVmManagerPaths({ vmsPath });
+after(() => rmSync(vmsPath, { recursive: true, force: true }));
 
 beforeEach(() => {
   domain.states = [];
   domain.destroyFails = false;
   domain.calls = [];
+  defined = undefined;
+  defaultBridge = 'br0';
 });
 
 test('a VM that finished shutting down as its Destroy ran is deleted', async () => {
@@ -78,8 +93,40 @@ test('a shut off VM is undefined without a Destroy', async () => {
   assert.deepEqual(domain.calls.map((c) => (Array.isArray(c) ? c[0] : c)), ['Undefine']);
 });
 
-test('migratable is written for the host\'s CPU alone: libvirt refuses it on any other mode', () => {
-  assert.deepEqual(cpuModeAttributes('host-passthrough'), { '@_mode': 'host-passthrough', '@_check': 'none', '@_migratable': 'on' });
-  assert.deepEqual(cpuModeAttributes('host-model'), { '@_mode': 'host-model', '@_check': 'none' });
-  assert.deepEqual(cpuModeAttributes('qemu64'), { '@_mode': 'qemu64', '@_check': 'none' });
+/** createVM's definition of `spec`, parsed. */
+async function definitionOf(spec) {
+  await createVM({ vcpus: 2, memoryMiB: 1024, disk: { type: 'none' }, ...spec });
+  return parseDomainRaw(defined).domain;
+}
+
+test('every VM is made on Q35 with the host\'s CPU', async () => {
+  await definitionOf({ name: 'hardware' });
+  const vm = parseVMFromXML(defined);
+  assert.deepEqual([vm.machineType, vm.cpuMode, vm.cpuTopology.cores], ['q35', 'host-passthrough', 2]);
+});
+
+test('a Secure Boot VM asks libvirt for a firmware with Secure Boot and its keys enrolled, a UEFI one for none', async () => {
+  const features = (dom) => Object.fromEntries(dom.os.firmware.feature.map((f) => [f['@_name'], f['@_enabled']]));
+  const secure = await definitionOf({ name: 'secure', firmware: 'uefi-secure' });
+  assert.equal(secure.os['@_firmware'], 'efi');
+  assert.deepEqual(features(secure), { 'secure-boot': 'yes', 'enrolled-keys': 'yes' });
+  assert.equal(secure.os.nvram, path.join(vmsPath, 'secure', 'VARS.fd'));
+  assert.deepEqual(features(await definitionOf({ name: 'plain', firmware: 'uefi' })), { 'secure-boot': 'no' });
+  assert.equal('@_firmware' in (await definitionOf({ name: 'bios', firmware: 'bios' })).os, false);
+});
+
+test('a disk on the scsi bus brings its controller', async () => {
+  const disk = { type: 'existing', sourcePath: '/images/a.qcow2', bus: 'scsi' };
+  const dom = await definitionOf({ name: 'scsi', disk });
+  assert.deepEqual([dom.devices.disk[0].target['@_dev'], dom.devices.disk[0].target['@_bus']], ['sda', 'scsi']);
+  assert.deepEqual(dom.devices.controller.map((c) => c['@_model']), ['virtio-scsi']);
+});
+
+test('a VM joins the default bridge unless it names one, and is refused on a host with none', async () => {
+  const sources = (dom) => dom.devices.interface.map((i) => i.source['@_bridge']);
+  assert.deepEqual(sources(await definitionOf({ name: 'net-none' })), ['br0']);
+  assert.deepEqual(sources(await definitionOf({ name: 'net-two', nics: [{ source: 'br7' }, { type: 'bridge' }] })), ['br7', 'br0']);
+  defaultBridge = null;
+  await assert.rejects(definitionOf({ name: 'net-refused' }), { code: 'NETWORK_BRIDGE_NONE' });
+  assert.equal(existsSync(path.join(vmsPath, 'net-refused')), false);
 });

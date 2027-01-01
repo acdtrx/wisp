@@ -11,8 +11,7 @@ import Card from '../shared/Card.jsx';
 import RadioPills from '../shared/RadioPills.jsx';
 import XMLModal from './XMLModal.jsx';
 import {
-  BOOT_DEVICES, CONSOLE, CPU_MODELS, OPERATING_SYSTEMS, VIDEO, expertForm, madeWith, profileText, systemSummary,
-  toggledBootDevice,
+  BOOT_DEVICES, CONSOLE, OPERATING_SYSTEMS, VIDEO, expertForm, firmwareText, profileText, systemSummary, toggledBootDevice,
 } from './vmForms.js';
 import Button from '../shared/Button.jsx';
 
@@ -87,13 +86,12 @@ function ExpertSettings({ config, update, onClose }) {
         </FormField>
         <FormCheckbox label="Boot menu" hint="Lets you pick a boot device at start." checked={form.bootMenu} onChange={(e) => setField('bootMenu', e.target.checked)} />
       </Section>
-      <Section title="Firmware and machine">
+      <Section title="Firmware and processor">
         {/* Set when the VM was made: shown, never changed. */}
         <p className="rounded-md bg-surface px-3 py-2 text-xs text-text-secondary">
-          Firmware: {madeWith(config).firmware} · Machine type: {madeWith(config).machineType}
+          Firmware: {firmwareText(config)}
           <span className="block text-text-muted">Set when the VM was made.</span>
         </p>
-        <FormField label="CPU model"><RadioPills options={CPU_MODELS} value={form.cpuMode} onChange={(v) => setField('cpuMode', v)} /></FormField>
         <FormCheckbox label="Nested virtualisation" hint="Lets the guest run VMs of its own." checked={form.nestedVirt} onChange={(e) => setField('nestedVirt', e.target.checked)} />
       </Section>
       <Section title="Display">

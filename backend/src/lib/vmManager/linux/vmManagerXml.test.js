@@ -54,3 +54,18 @@ test('a definition made before profiles reads as windows-11 with the Hyper-V fea
   assert.equal(profileFromDefinition(linux.domain), 'linux');
   assert.equal(profileFromDefinition(parseDomainRaw('<domain><name>x</name></domain>').domain), 'linux');
 });
+
+test('the firmware reads from what libvirt writes: the firmware it picked, and a secure loader', () => {
+  const firmware = (os) => parseVMFromXML(`<domain><name>f</name>${os}</domain>`).firmware;
+  assert.equal(firmware('<os firmware="efi"><loader readonly="yes" secure="yes" type="pflash">/usr/share/OVMF/OVMF_CODE_4M.ms.fd</loader></os>'), 'uefi-secure');
+  assert.equal(firmware('<os firmware="efi"><loader readonly="yes" type="pflash">/usr/share/OVMF/OVMF_CODE_4M.fd</loader></os>'), 'uefi');
+  assert.equal(firmware('<os><loader readonly="yes" type="pflash">/usr/share/OVMF/OVMF_CODE_4M.fd</loader></os>'), 'uefi');
+  assert.equal(firmware('<os><type>hvm</type></os>'), 'bios');
+});
+
+test('a VM says which CPU model it has, and by what name when it names one', () => {
+  const cpu = (xml) => { const { cpuMode, cpuModel } = parseVMFromXML(`<domain><name>c</name>${xml}</domain>`); return [cpuMode, cpuModel]; };
+  assert.deepEqual(cpu('<cpu mode="custom"><model fallback="forbid">Skylake-Client</model></cpu>'), ['custom', 'Skylake-Client']);
+  assert.deepEqual(cpu('<cpu mode="host-model"/>'), ['host-model', null]);
+  assert.deepEqual(cpu(''), [null, null]);
+});

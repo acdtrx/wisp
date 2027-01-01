@@ -1,14 +1,19 @@
 /*
- * The writers the state migrations call (setMissingVMProfile, removeVMPref,
- * setGraphicsListen) against a stand-in libvirt (the connection's Connect interface and
+ * An edit (updateVMConfig) and the writers the state migrations call (setMissingVMProfile,
+ * removeVMPref, setGraphicsListen) against a stand-in libvirt (the connection's Connect interface and
  * one domain's proxies, set where the manager looks them up): what they read, and what
  * they define back.
  */
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { connectionState } from './vmManagerConnection.js';
-import { removeVMPref, setGraphicsListen, setMissingVMProfile } from './vmManagerConfig.js';
+/** The bridge the host gives by default. */
+let defaultBridge;
+mock.module(new URL('../../networking/index.js', import.meta.url).href, { exports: { getDefaultBridge: async () => defaultBridge } });
+
+const { connectionState } = await import('./vmManagerConnection.js');
+const { removeVMPref, setGraphicsListen, setMissingVMProfile, updateVMConfig } = await import('./vmManagerConfig.js');
+const { parseDomainRaw, parseVMFromXML } = await import('./vmManagerXml.js');
 
 const PATH = '/org/libvirt/QEMU/domain/_1';
 const XML = `<domain type="kvm"><name>dubi</name><devices><graphics type="vnc" passwd="s3cret"/></devices></domain>`;
@@ -22,16 +27,20 @@ function domain({ xml = XML } = {}) {
   defined = [];
   xmlFlags = [];
   connectionState.connectIface = {
+    ListDomains: async () => [],
     DomainLookupByName: async () => PATH,
     DomainDefineXML: async (text) => { defined.push(text); },
   };
   connectionState.domainProxyCache.set(PATH, {
-    iface: { GetXMLDesc: async (flags) => { xmlFlags.push(flags); return xml; } },
+    iface: { GetState: async () => [5, 0], GetXMLDesc: async (flags) => { xmlFlags.push(flags); return xml; } },
     props: { Get: async (iface, prop) => (iface === 'org.libvirt.Domain' && prop === 'Persistent' ? true : null) },
   });
 }
 
-beforeEach(() => connectionState.domainProxyCache.clear());
+beforeEach(() => {
+  connectionState.domainProxyCache.clear();
+  defaultBridge = 'br0';
+});
 
 test('a domain without a profile is defined back from its secure inactive XML, with the profile added', async () => {
   domain();
@@ -56,4 +65,54 @@ test('a domain each writer would change is changed by each', async () => {
   assert.deepEqual(await setGraphicsListen('mi-o', '127.0.0.1'), { changed: true, previous: ['0.0.0.0'] });
   assert.deepEqual(await setMissingVMProfile('mi-o'), { changed: true, profile: 'linux' });
   assert.equal(defined.length, 3);
+});
+
+/** The parsed definition an edit of a domain with `inner` in it writes. */
+async function edited(inner, patch) {
+  domain({ xml: `<domain type="kvm"><name>dubi</name><vcpu>2</vcpu>${inner}<devices><memballoon model="virtio"/></devices></domain>` });
+  await updateVMConfig('dubi', patch);
+  assert.equal(defined.length, 1);
+  return parseDomainRaw(defined[0]).domain;
+}
+
+test('an edit of the cores or of nested virtualization keeps the machine and the CPU model', async () => {
+  const os = '<os><type arch="x86_64" machine="pc-i440fx-10.2">hvm</type></os>';
+  for (const cpu of [
+    '<cpu mode="host-model" check="partial"><topology sockets="1" dies="1" cores="2" threads="1"/></cpu>',
+    '<cpu mode="custom" match="exact" check="partial"><model fallback="forbid">Skylake-Client</model><cache mode="passthrough"/><feature policy="disable" name="hle"/></cpu>',
+    '<cpu mode="host-passthrough" check="none" migratable="on"/>',
+    '',
+  ]) {
+    const was = parseDomainRaw(`<domain>${cpu}</domain>`).domain.cpu || {};
+    for (const patch of [{ vcpus: 4 }, { nestedVirt: true }, { nestedVirt: false }]) {
+      const dom = await edited(os + cpu, patch);
+      const { topology, feature = [], ...rest } = dom.cpu || {};
+      const { topology: wasTopology, feature: wasFeature = [], ...wasRest } = was;
+      assert.deepEqual(rest, wasRest);
+      assert.equal(dom.os.type['@_machine'], 'pc-i440fx-10.2');
+      assert.deepEqual(feature.filter((f) => f['@_name'] !== 'vmx'), wasFeature);
+      assert.equal(feature.some((f) => f['@_name'] === 'vmx'), patch.nestedVirt === true);
+      if (patch.vcpus) assert.deepEqual([dom.vcpu['#text'], topology['@_cores']], ['4', '4']);
+      else assert.deepEqual(topology, wasTopology);
+    }
+  }
+});
+
+test('the Windows tuning goes on and off and leaves the other features, the SMM of Secure Boot among them', async () => {
+  const features = '<features><acpi/><smm state="on"/></features>';
+  const on = await edited(features, { osType: 'Windows' });
+  assert.deepEqual([on.features.smm['@_state'], on.features.hyperv.vapic['@_state'], on.clock['@_offset']], ['on', 'on', 'localtime']);
+  const off = await edited('<features><acpi/><hyperv mode="custom"><vapic state="on"/></hyperv><smm state="on"/></features><clock offset="localtime"/>', { osType: 'Linux' });
+  assert.deepEqual(Object.keys(off.features).sort(), ['acpi', 'smm']);
+  assert.equal('clock' in off, false);
+});
+
+test('a bridge adapter saved without a source joins the default bridge, and is refused on a host with none', async () => {
+  const nics = [{ type: 'bridge', source: '', mac: '52:54:00:00:00:01', model: 'virtio' }, { type: 'bridge', source: 'br7' }];
+  await edited('', { nics });
+  assert.deepEqual(parseVMFromXML(defined[0]).nics.map((n) => n.source), ['br0', 'br7']);
+  defaultBridge = null;
+  domain();
+  await assert.rejects(updateVMConfig('dubi', { nics }), { code: 'NETWORK_BRIDGE_NONE' });
+  assert.deepEqual(defined, []);
 });

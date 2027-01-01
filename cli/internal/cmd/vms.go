@@ -69,6 +69,7 @@ type vmDetail struct {
 	MachineType *string `json:"machineType"`
 	Firmware    string  `json:"firmware"`
 	CPUMode     *string `json:"cpuMode"`
+	CPUModel    *string `json:"cpuModel"`
 	CPUTopology *struct {
 		Sockets int `json:"sockets"`
 		Cores   int `json:"cores"`
@@ -156,6 +157,9 @@ func printVM(c *call, d *vmDetail, now time.Time) {
 	cpu := fmt.Sprintf("%d vCPUs", d.Vcpus)
 	if d.CPUMode != nil {
 		cpu += ", " + *d.CPUMode
+	}
+	if d.CPUModel != nil {
+		cpu += " " + *d.CPUModel
 	}
 	if t := d.CPUTopology; t != nil {
 		cpu += fmt.Sprintf(" (%d sockets, %d cores, %d threads)", t.Sockets, t.Cores, t.Threads)

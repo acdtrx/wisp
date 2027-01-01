@@ -11,8 +11,6 @@ import { createAppError } from './appErrors.js';
 const COMMON = {
   osType: 'Linux',
   firmware: 'uefi',
-  machineType: 'q35',
-  cpuMode: 'host-passthrough',
   videoDriver: 'virtio',
   graphicsType: 'vnc',
   bootOrder: ['hd', 'cdrom', 'network'],

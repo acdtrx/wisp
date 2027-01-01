@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { changedFields } from '../../hooks/editorValues.js';
 import {
-  expertForm, madeWith, nicsForApi, profileText, sizeForm, sizeProblems, sizeSent, systemSummary, takesFirstBootSetup,
+  expertForm, firmwareText, nicsForApi, profileText, sizeForm, sizeProblems, sizeSent, systemSummary, takesFirstBootSetup,
   toggledBootDevice, withPreset,
 } from './vmForms.js';
 import { PROFILE_NAMES, VM_PROFILES } from '../../../../backend/src/lib/vmProfiles.js';
@@ -37,11 +37,10 @@ test('a size the server refuses is a problem', () => {
   assert.deepEqual(sizeProblems(sizeForm(vm)), {});
 });
 
-test('expert settings: firmware and machine type are shown, never sent; one change sends that alone', () => {
+test('expert settings: firmware, machine and CPU model are never sent; one change sends that alone', () => {
   const form = expertForm(vm);
-  assert.equal('machineType' in form, false);
-  assert.equal('firmware' in form, false);
-  assert.deepEqual(madeWith(vm), { firmware: 'UEFI', machineType: 'Q35' });
+  for (const fixed of ['firmware', 'machineType', 'cpuMode']) assert.equal(fixed in form, false, fixed);
+  assert.equal(firmwareText(vm), 'UEFI');
   assert.equal(form.osType, 'Linux');
   assert.deepEqual(changedFields({ ...form, videoDriver: 'qxl' }, form), { videoDriver: 'qxl' });
   assert.deepEqual(changedFields({ ...form, osType: 'Windows' }, form), { osType: 'Windows' });
@@ -54,11 +53,19 @@ test('the boot order keeps one device and adds at the end', () => {
 });
 
 test('the System line says what the settings are', () => {
-  assert.equal(systemSummary(vm), 'UEFI, Q35, host CPU, VirtIO video, guest agent');
+  assert.equal(systemSummary(vm), 'UEFI, VirtIO video, guest agent');
   assert.equal(
     systemSummary({ ...vm, firmware: 'uefi-secure', vtpm: true, features: { hyperv: true }, guestAgent: false }),
-    'UEFI with Secure Boot, Q35, host CPU, VirtIO video, TPM, Windows tuning',
+    'UEFI with Secure Boot, VirtIO video, TPM, Windows tuning',
   );
+});
+
+test('the System line names a machine and a CPU model other than Wisp makes, and no others', () => {
+  const line = (hardware) => systemSummary({ ...vm, guestAgent: false, ...hardware });
+  assert.equal(line({ machineType: 'pc-i440fx-10.2' }), 'UEFI, pc-i440fx-10.2 machine, VirtIO video');
+  assert.equal(line({ cpuMode: 'host-model' }), 'UEFI, host-model CPU, VirtIO video');
+  assert.equal(line({ cpuMode: 'custom', cpuModel: 'Skylake-Client' }), 'UEFI, Skylake-Client CPU, VirtIO video');
+  assert.equal(line({ cpuMode: null, cpuModel: null }), 'UEFI, default CPU, VirtIO video');
 });
 
 test('an adapter read back with no bridge, model or MAC is sent with strings', () => {

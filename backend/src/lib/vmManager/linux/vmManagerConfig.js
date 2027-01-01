@@ -13,10 +13,11 @@ import {
 } from './vmManagerConnection.js';
 import { wrapVmError } from '../vmManagerShared.js';
 import {
-  parseVMFromXML, parseDomainRaw, setWispIcon, setWispPendingRestart, removeWispPref, domainDefinitionSignature,
+  parseDomainRaw, setWispIcon, setWispPendingRestart, removeWispPref, domainDefinitionSignature,
   getWispProfile, setWispProfile, profileFromDefinition,
 } from './vmManagerXml.js';
-import { getWindowsFeatures, getWindowsClock, getLinuxFeatures, cpuModeAttributes, createOwnVMDir } from './vmManagerCreate.js';
+import { cpuTopology, createOwnVMDir, nestedVirtFeature, tuneForOs } from './vmManagerCreate.js';
+import { nicsWithBridge } from './vmManagerNics.js';
 import { moveVmDirectory, rewriteDomainPaths } from './vmManagerRename.js';
 import { refreshVMListCache, resolveVM } from './vmManagerList.js';
 import { redefineVM } from './vmManagerDefine.js';
@@ -102,8 +103,9 @@ export async function renameVM(name, newName) {
  */
 export async function updateVMConfig(name, changes) {
   if (!connectionState.connectIface) throw vmError('NO_CONNECTION', 'Not connected to libvirt');
-  const patch = changes && typeof changes === 'object' ? changes : {};
   const domPath = await resolveVM(name);
+  const patch = { ...changes };
+  if (patch.nics) patch.nics = await nicsWithBridge(patch.nics);
   const state = await getDomainState(domPath);
   const isOn = !isShutOff(state.code);
   let requiresRestart = false;
@@ -111,10 +113,9 @@ export async function updateVMConfig(name, changes) {
   // The saved (inactive) definition is the baseline: on a VM that is on, the
   // live XML lacks earlier pending-restart edits, and defining from it would
   // revert them.
-  await redefineVM(domPath, (dom, { xml, parsed }) => {
-    const current = parseVMFromXML(xml);
+  await redefineVM(domPath, (dom, { parsed }) => {
     const baselineSignature = domainDefinitionSignature(parsed);
-    applyConfigChanges(dom, current, patch);
+    applyConfigChanges(dom, patch);
     requiresRestart = isOn && domainDefinitionSignature(parsed) !== baselineSignature;
     if (requiresRestart) setWispPendingRestart(dom, new Date().toISOString());
   }, {
@@ -137,8 +138,8 @@ export async function updateVMConfig(name, changes) {
   return { ok: true, requiresRestart, name };
 }
 
-/** Apply `patch` to the parsed `<domain>`; `current` is its parseVMFromXML reading. */
-function applyConfigChanges(dom, current, patch) {
+/** Apply `patch` to the parsed `<domain>`. */
+function applyConfigChanges(dom, patch) {
   if (patch.memoryMiB != null) {
     const kib = patch.memoryMiB * 1024;
     dom.memory = { '@_unit': 'KiB', '#text': String(kib) };
@@ -147,33 +148,17 @@ function applyConfigChanges(dom, current, patch) {
     }
   }
 
-  const newVcpus = patch.vcpus != null ? parseInt(patch.vcpus, 10) : null;
-  const newCpuMode = patch.cpuMode ?? null;
-  const newNestedVirt = patch.nestedVirt ?? null;
+  // The `<cpu>` is edited, never rebuilt: its mode and model stay whatever they are.
+  if (patch.vcpus != null) {
+    dom.vcpu = { '@_placement': 'static', '#text': String(patch.vcpus) };
+    dom.cpu = { ...dom.cpu, topology: cpuTopology(patch.vcpus) };
+  }
 
-  if (newVcpus != null || newCpuMode != null || newNestedVirt != null) {
-    const vcpuCount = newVcpus || current.vcpus;
-    const cpuMode = newCpuMode || current.cpuMode || 'host-passthrough';
-
-    if (newVcpus != null) {
-      dom.vcpu = { '@_placement': 'static', '#text': String(vcpuCount) };
-    }
-
-    const existingFeatures = current.cpuFeatures || [];
-    const features = existingFeatures.filter((f) => f.name !== 'vmx' && f.name !== 'svm');
-    if (newNestedVirt != null) {
-      if (newNestedVirt) features.push({ name: 'vmx', policy: 'require' });
-    } else if (current.nestedVirt) {
-      features.push(...existingFeatures.filter((f) => f.name === 'vmx' || f.name === 'svm'));
-    }
-
-    const topology = { '@_sockets': '1', '@_dies': '1', '@_cores': String(vcpuCount), '@_threads': '1' };
-    const featureObjs = features.map((f) => ({ '@_policy': f.policy, '@_name': f.name }));
-    dom.cpu = {
-      ...cpuModeAttributes(cpuMode),
-      topology,
-      feature: featureObjs.length ? featureObjs : undefined,
-    };
+  if (patch.nestedVirt != null) {
+    const { feature = [], ...cpu } = dom.cpu || {};
+    const features = feature.filter((f) => f['@_name'] !== 'vmx' && f['@_name'] !== 'svm');
+    if (patch.nestedVirt) features.push(nestedVirtFeature());
+    dom.cpu = { ...cpu, ...(features.length ? { feature: features } : {}) };
   }
 
   if (patch.bootOrder != null && dom.os) {
@@ -184,14 +169,7 @@ function applyConfigChanges(dom, current, patch) {
     dom.os.bootmenu = { '@_enable': patch.bootMenu ? 'yes' : 'no' };
   }
 
-  if (patch.osType != null) {
-    dom.features = patch.osType === 'Windows' ? getWindowsFeatures() : getLinuxFeatures();
-    if (patch.osType === 'Windows') {
-      dom.clock = getWindowsClock();
-    } else {
-      delete dom.clock;
-    }
-  }
+  if (patch.osType != null) tuneForOs(dom, patch.osType);
 
   if (patch.nics != null && dom.devices) {
     dom.devices.interface = patch.nics.map((nic) => nicElement(nic));

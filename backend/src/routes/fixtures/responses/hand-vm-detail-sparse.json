@@ -12,6 +12,7 @@
     ],
     "cpuFeatures": [],
     "cpuMode": null,
+    "cpuModel": null,
     "cpuTopology": null,
     "disks": [
       {
