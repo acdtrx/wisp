@@ -14,14 +14,18 @@ are in [API-VMS.md](API-VMS.md), and the form is in [UI-VM.md](UI-VM.md).
   It is set up with `publish-aaaa-on-ipv4=no`, as on the host
   ([CONTAINERS-NETWORK.md](CONTAINERS-NETWORK.md)).
 - **An edit reaches a guest that has booted.** cloud-init runs its work once per instance
-  id, and Wisp derives the id from the VM's name and what the seed says. A seed that says
-  the same keeps its id and runs nothing again; any edit makes a new one, and the whole
-  setup runs at the next boot. So everything the generated setup does must be safe to run
-  again.
+  id, and Wisp derives the id from the VM's name, what the seed says and the first
+  adapter's MAC. A seed that says the same for the same adapter keeps its id and runs
+  nothing again; any edit makes a new one, and the whole setup runs at the next boot. So
+  everything the generated setup does must be safe to run again.
 - The password is set for a user that already exists too. A password that was removed is
   locked in the guest at its next boot.
 - The seed says nothing of the network. The guest takes cloud-init's own default, DHCP on
   its first adapter; a further adapter is set up in the guest.
+- **The guest knows its adapter by the MAC**, and writes its network settings only for a
+  new instance id, which is why the id follows that MAC. A restore, whose adapters get new
+  MACs, makes a new id by itself. After an edit of the first adapter's MAC the setup is
+  saved again, and until then the guest has no address.
 - Everything in the seed is written by a YAML serializer, so a field's text cannot add a
   key.
 

@@ -19,8 +19,14 @@ a `<cpu mode>` libvirt does not have, and a machine type is an unchecked string.
   and its answer and its page say what it has.
 
 **The seed has no network section.** It is a `network:` key in user-data, which
-cloud-init does not read, so it has never had an effect. It goes, and with it whatever
-exists only to feed it. A guest keeps getting its address by DHCP on its first adapter.
+cloud-init does not read. It goes. A guest keeps getting its address by DHCP on its
+first adapter.
+
+The section had one effect, through the instance id, which is hashed from user-data: a
+new MAC for the first adapter gave a new id. That stays, since cloud-init's own default
+matches the adapter by its MAC and writes it only for a new id: the id follows the VM's
+name, the seed's content and the first adapter's MAC. A create knows that MAC when it
+builds the seed, so a save with nothing edited keeps the id from the first one on.
 
 **Secure Boot.** A VM created with `uefi-secure` has Secure Boot enforced in the guest,
 with Microsoft's keys enrolled, and reads back as `uefi-secure`. Today the create never
@@ -53,6 +59,8 @@ tini.local, the Linux test host, with the branch deployed by `scripts/push.sh`:
 - A `linux` VM from the Ubuntu cloud image in tini's library is created and boots, gets an
   address, and its first boot setup runs (user, password, hostname). A save of the setup
   with nothing edited keeps the seed's instance id.
+- That VM, backed up, deleted and restored under its own name, boots with an address. So
+  does one whose first adapter's MAC was changed and whose setup was then saved again.
 - A VM created with `uefi-secure` boots that image with Secure Boot on, as the guest
   itself reports it, and reads back as `uefi-secure`.
 - A `windows-11` VM created without `disk` has a SCSI disk. It need not boot.
