@@ -117,8 +117,8 @@ It may, beyond `read`:
 
 It stays `admin` to:
 
-- Delete anything but a service: a container, a mount or its data, an image, a backup, a
-  runner.
+- Delete anything but a service: a container, a mount or its data (emptying it with
+  `init` too), an image, a backup, a runner.
 - Restore a backup, eject an app, rename a container, create one from an app, or change an
   app's other fields.
 - Give a workload reach into the host: a mount on a storage share or drive, devices,

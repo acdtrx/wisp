@@ -48,7 +48,7 @@ mockModule('./sections.js', ['renameWorkloadAssignment', 'removeWorkloadAssignme
 mockModule('./containerMdnsReconciler.js', ['publishContainer', 'unpublishContainer']);
 
 const {
-  editContainerConfig, editContainerMountRow, initContainerMountContent, killContainerNow, saveAgentAppConfig,
+  editContainerConfig, editContainerMountRow, killContainerNow, saveAgentAppConfig,
   saveContainerAppConfig, startContainerDeleteJob, startContainerDeployJob, startContainerImageUpdateJob, startContainerStopJob,
   startContainerZipExtractJob,
 } = await import('./containerOperations.js');
@@ -351,26 +351,23 @@ test('a kill with no stop running takes the lock and kills', async () => {
 const SHARE_MOUNT = { name: 'media', type: 'directory', containerPath: '/media', sourceId: 'nas', subPath: 'films' };
 const LOCAL_MOUNT = { name: 'site', type: 'directory', containerPath: '/srv' };
 
-test('an agent token cannot edit or init a mount backed by a storage mount; the mount is not touched', async () => {
+test('an agent token cannot edit a mount backed by a storage mount; the mount is not touched', async () => {
   impl.getContainerConfig = async () => ({ metadata: {}, mounts: [SHARE_MOUNT, LOCAL_MOUNT] });
-  for (const run of [
-    () => editContainerMountRow('c', 'media', { readonly: true }, { scope: 'agent' }),
-    () => initContainerMountContent('c', 'media', { scope: 'agent' }),
-  ]) {
-    calls.length = 0;
-    await assert.rejects(run(), (err) => err.code === 'SCOPE_INSUFFICIENT' && /Mount "media" is backed by a storage mount/.test(err.message));
-    assert.deepEqual(names().filter((n) => n !== 'getContainerConfig' && n !== 'assertMountNotAppManaged'), []);
-  }
+  calls.length = 0;
+  await assert.rejects(
+    editContainerMountRow('c', 'media', { readonly: true }, { scope: 'agent' }),
+    (err) => err.code === 'SCOPE_INSUFFICIENT' && /Mount "media" is backed by a storage mount/.test(err.message),
+  );
+  assert.deepEqual(names().filter((n) => n !== 'getContainerConfig' && n !== 'assertMountNotAppManaged'), []);
   assertUnlocked('c');
 });
 
-test('the same mount edit and init pass for a session and an admin token, and a Local mount for an agent token', async () => {
+test('the same mount edit passes for a session and an admin token, and a Local mount for an agent token', async () => {
   impl.getContainerConfig = async () => ({ metadata: {}, mounts: [SHARE_MOUNT, LOCAL_MOUNT] });
   for (const [mount, scope] of [['media', null], ['media', 'admin'], ['site', 'agent']]) {
     calls.length = 0;
     await editContainerMountRow('c', mount, { readonly: true }, { scope });
-    await initContainerMountContent('c', mount, { scope });
-    assert.deepEqual(names().filter((n) => n === 'updateContainerMount' || n === 'initMountContent'), ['updateContainerMount', 'initMountContent'], `${mount} ${scope}`);
+    assert.deepEqual(names().filter((n) => n === 'updateContainerMount'), ['updateContainerMount'], `${mount} ${scope}`);
   }
 });
 

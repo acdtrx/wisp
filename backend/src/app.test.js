@@ -148,6 +148,14 @@ test('/mcp answers both 401s with the bearer challenge', async () => {
   }
 });
 
+test('an agent token cannot empty a mount: its init and its data delete answer 403 SCOPE_INSUFFICIENT', async () => {
+  for (const [method, url] of [['POST', '/api/containers/web/mounts/site/init'], ['DELETE', '/api/containers/web/mounts/site/data']]) {
+    const res = await app.inject({ method, url, headers: bearer(AGENT_TOKEN) });
+    assert.equal(res.statusCode, 403, `${method} ${url}`);
+    assert.equal(res.json().error, 'SCOPE_INSUFFICIENT', `${method} ${url}`);
+  }
+});
+
 test('a read token on an admin route answers 403 SCOPE_INSUFFICIENT', async () => {
   const res = await app.inject({ method: 'PATCH', url: '/api/settings', headers: bearer(READ_TOKEN), payload: {} });
   assert.equal(res.statusCode, 403);

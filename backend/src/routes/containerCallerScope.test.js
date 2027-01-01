@@ -59,11 +59,10 @@ after(async () => {
 
 const ROUTES = [
   ['editContainerMountRow', 'PATCH', '/api/containers/web/mounts/media', { readonly: true }, (args) => args[3]],
-  ['initContainerMountContent', 'POST', '/api/containers/web/mounts/media/init', undefined, (args) => args[2]],
   ['saveContainerAppConfig', 'PATCH', '/api/containers/web', { appConfig: { hosts: [] } }, (args) => args[0]],
 ];
 
-test('the mount edit, the mount init and the appConfig save are given the caller\'s scope', async () => {
+test('the mount edit and the appConfig save are given the caller\'s scope', async () => {
   const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: PASSWORD } });
   const cookies = Object.fromEntries(res.cookies.map((c) => [c.name, c.value]));
   const session = { cookie: `wisp_session=${cookies.wisp_session}; wisp_csrf=${cookies.wisp_csrf}`, 'x-csrf-token': cookies.wisp_csrf };

@@ -877,11 +877,12 @@ export default async function containerRoutes(fastify) {
     },
   });
 
+  // `admin`, as the data's delete below: it empties what the mount holds.
   fastify.post('/containers/:name/mounts/:mountName/init', {
-    config: { auth: 'agent' },
+    config: { auth: 'admin' },
     schema: { params: mountParams, response: { 204: noContentSchema } },
     handler: async (request, reply) => {
-      await initContainerMountContent(request.params.name, request.params.mountName, { scope: callerScope(request) });
+      await initContainerMountContent(request.params.name, request.params.mountName);
       return reply.code(204).send();
     },
   });

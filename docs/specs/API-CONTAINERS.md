@@ -178,7 +178,8 @@ it off does: [the same file](CONTAINERS-CONFIG.md#secrets).
   folder is emptied. The folder itself stays, so a running container sees the new content.
   The result is `{ name, mount }`.
 - **`POST …/init`** empties a Local mount's file or folder, or makes it when it is
-  missing. A save and a start make a missing one by themselves.
+  missing. A save and a start make a missing one by themselves. A Storage mount is
+  `CONTAINER_MOUNT_TYPE_MISMATCH`.
 - **`DELETE …/data`** is a job that deletes a Local mount's data and keeps the mount. A
   Storage mount's data is not touched. The result is `{ name, mount }`.
 - After an `init` of a folder, or a `DELETE …/data`, a running container stays on what was

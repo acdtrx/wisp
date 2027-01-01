@@ -612,12 +612,10 @@ export function putContainerMountContent(name, mountName, content) {
   });
 }
 
-/** Create a mount's empty file or directory. `scope` is the caller's token scope (null for a session). */
-export function initContainerMountContent(name, mountName, { scope = null } = {}) {
+/** Empty a Local mount's file or directory, or make it when it is missing. */
+export function initContainerMountContent(name, mountName) {
   return withContainerOperationLock(name, 'mount init', async () => {
-    const config = await getContainerConfig(name);
-    assertMountNotAppManaged(config, mountName);
-    assertAgentMayTouchMount(config, mountName, scope);
+    assertMountNotAppManaged(await getContainerConfig(name), mountName);
     await initMountContent(name, mountName);
   });
 }

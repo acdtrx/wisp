@@ -245,7 +245,7 @@ export async function extractMountZip({ containerName, mountName, zipPath }) {
   return { ok: true };
 }
 
-/** Empty file (0 bytes) or empty directory. */
+/** A Local mount's file (0 bytes) or directory, emptied, or made when it is missing. */
 export async function initMountContent(containerName, mountName) {
   const config = await readContainerConfig(containerName);
   const m = findMount(config, mountName);
@@ -254,6 +254,9 @@ export async function initMountContent(containerName, mountName) {
   }
   if (m.type === 'tmpfs') {
     throw containerError('CONTAINER_MOUNT_TYPE_MISMATCH', `Mount "${mountName}" is tmpfs and has no host backing store`);
+  }
+  if (m.sourceId) {
+    throw containerError('CONTAINER_MOUNT_TYPE_MISMATCH', `Mount "${mountName}" is on a storage mount: only a Local mount can be emptied`);
   }
   const filesDir = getContainerFilesDir(containerName);
   await mkdir(filesDir, { recursive: true });

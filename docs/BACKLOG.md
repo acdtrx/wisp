@@ -267,10 +267,6 @@ Read from the code while the docs were checked against it, and reproduced by no 
 backup use the name in the request, and the restore uses `name` from the backup's
 manifest, so an edited manifest could replace another container.
 
-**Emptying a mount is an `agent` route.** `POST …/mounts/:mountName/init` empties a
-mount's data for an `agent` token while `DELETE …/data` asks for `admin`, and `init` never
-checks `sourceId`, so on a Storage mount it acts on `files/<name>` on the host.
-
 **A bridge a runner uses can be deleted.** `networkBridgeUsage.js` counts VMs and
 containers and not runners.
 
