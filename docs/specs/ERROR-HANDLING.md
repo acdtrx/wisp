@@ -70,7 +70,7 @@ the code's table in step.
 | `UPLOAD_NO_FILE` | 400 | An upload request carries no file part |
 | `BAD_MULTIPART_TOO_MANY_FILES` | 400 | More than one file part in a container mount upload |
 | `AUTH_REQUIRED` | 401 | No session cookie, or no bearer token on `/mcp` |
-| `AUTH_INVALID` | 401 | The session is invalid or expired, or the bearer token is unknown |
+| `AUTH_INVALID` | 401 | The session is invalid, expired or signed out, or the bearer token is unknown |
 | `LOGIN_FAILED` | 401 | Wrong password at login |
 | `SESSION_REQUIRED` | 403 | An API token on a route only a browser session may call |
 | `SCOPE_INSUFFICIENT` | 403 | The token's scope is below what the route, the MCP tool or the part of the request needs |

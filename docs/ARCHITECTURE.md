@@ -45,8 +45,8 @@
 Persistent state lives in these places. Write runtime state nowhere else.
 
 - **`config/`** in the install folder, kept by every update: the settings and API token
-  hashes (`wisp-config.json`), the password's hash, the host's certificate, the ledger of
-  migrations, the last backup attempts, and the optional `runtime.env`.
+  hashes (`wisp-config.json`), the password's hash, the sessions signed out, the host's
+  certificate, the ledger of migrations, the last backup attempts, and the optional `runtime.env`.
 - **libvirt's domain definitions**: a VM's configuration is its domain XML, with Wisp's own
   settings in its metadata.
 - **`/var/lib/wisp/`**, below. Mounted shares and drives appear under `/mnt/wisp/`.

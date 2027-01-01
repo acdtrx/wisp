@@ -26,7 +26,7 @@ WebSocket.
 - **The request's `Origin` must be Wisp's own host.** CORS does not cover WebSockets, and
   the cookie is sent from a sibling subdomain too. `WISP_ALLOWED_WS_ORIGINS`, a
   comma-separated list, adds origins for a frontend served from elsewhere.
-- A password change closes every console.
+- A password change closes every console, and a sign-out those of its session.
 
 ## Close codes
 
@@ -35,7 +35,7 @@ WebSocket.
 | `1000` `session ended` | container | The shell exited |
 | `1005` | both | Closed with no code: the VM stopped, or Wisp did |
 | `1006` | both | No close was received: a refused upgrade or a dropped network |
-| `1008` | both | The origin is not allowed, or the password was changed |
+| `1008` | both | The origin is not allowed, the session was signed out, or the password was changed |
 | `1011` | both | The connection to QEMU, or the shell's stream, failed |
 | `4000` `vnc unavailable` | VM | No VNC port: a VM that has just started, SPICE, or no libvirt |
 | `4000` `exec failed` | container | The container is not running, or its image has no `/bin/sh` |
