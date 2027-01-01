@@ -1,14 +1,16 @@
 /**
- * A run's input (docs/specs/RUNNERS.md, Folders and A run): the check of a
- * start's parts, made before the run is named, and their unpacking, its launch's
- * first step, both in the order sent. Nothing is written outside the run's
- * folders, whatever a part or an entry is named or links to. An entry named
- * `._<name>`, or under a folder so named, is left out before any check.
+ * A run's input (docs/specs/RUNNERS.md, Folders and A run): a start's parts,
+ * staged and checked as they arrive, before the run is named, and their
+ * unpacking, its launch's first step, both in the order sent. Nothing is
+ * written outside the run's folders, whatever a part or an entry is named or
+ * links to. An entry named `._<name>`, or under a folder so named, is left out
+ * before any check.
  */
-import { constants, createReadStream } from 'node:fs';
-import { chmod, lutimes, mkdir, open, rename, symlink, unlink, utimes } from 'node:fs/promises';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
+import { chmod, lutimes, mkdir, open, rename, rm, symlink, unlink, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
+import { pipeline as pipelineDone } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 
 import { createAppError, wrapAppError } from '../appErrors.js';
@@ -66,17 +68,18 @@ export function pathInFolder(raw, what) {
  * Refused RUNNER_INPUT_FOLDER_UNKNOWN for a name that starts with none of the
  * runner's folders, RUNNER_INPUT_UNSAFE for a path that is absolute, leaves
  * the folder or is too long, VALIDATION_FAILED for one that has an empty
- * segment or names no file.
+ * segment or names no file. Without `folderNames` any folder's name is taken:
+ * all but that rule can be checked before the runner's folders are known.
  * @param {string} name
- * @param {Set<string>} folderNames
+ * @param {Set<string>} [folderNames]
  * @returns {{ name: string, folder: string, rel: string | null }}
  */
-export function partTarget(name, folderNames) {
+export function partTarget(name, folderNames = null) {
   const what = partText(name);
   if (name.startsWith('/')) throw unsafe(what, 'has an absolute path');
   const slash = name.indexOf('/');
   const folder = slash === -1 ? name : name.slice(0, slash);
-  if (!folderNames.has(folder)) {
+  if (folderNames && !folderNames.has(folder)) {
     throw createAppError('RUNNER_INPUT_FOLDER_UNKNOWN', `${what} is named for none of the runner's folders`);
   }
   if (slash === -1) return { name, folder, rel: null };
@@ -93,16 +96,6 @@ export function partTarget(name, folderNames) {
 /** The entry is, or is under, one named `._<name>`: macOS's AppleDouble file, never part of an input. */
 function isAppleDouble(raw) {
   return raw.split('/').some((seg) => seg.startsWith('._'));
-}
-
-/**
- * The archive's tar events. The file's own errors (gone, unreadable) reach
- * the reader, and a reader that stops early closes the file.
- */
-function readEvents(archivePath) {
-  const gunzip = createGunzip();
-  pipeline(createReadStream(archivePath), gunzip, () => {});
-  return readTar(gunzip);
 }
 
 /** What a refusal calls each kind of entry. */
@@ -132,10 +125,10 @@ class InputTree {
   }
 }
 
-/** Check one folder's archive, reading it whole, and take its entries into `tree`. */
-async function checkArchive({ name, folder, file }, tree) {
+/** Check one folder's archive, `gunzip` giving its content, whole, and take its entries into `tree`. */
+async function checkArchive({ name, folder }, gunzip, tree) {
   try {
-    for await (const event of readEvents(file)) {
+    for await (const event of readTar(gunzip)) {
       if (event.type !== 'entry') continue;
       const { path: raw, kind, linkpath } = event.entry;
       if (isAppleDouble(raw)) continue;
@@ -156,24 +149,97 @@ async function checkArchive({ name, folder, file }, tree) {
 }
 
 /**
- * Check a start's parts against the runner's folders, in the order sent,
- * reading each whole. Throws RUNNER_INPUT_INVALID, RUNNER_INPUT_UNSAFE or
- * RUNNER_INPUT_FOLDER_UNKNOWN, its message naming the part, and the entry.
- * Every part's name is checked before any archive is read.
- * @param {{ name: string, file: string, sizeBytes: number }[]} parts - `file`: where the part is staged
- * @param {{ name: string }[]} folders
- * @returns {Promise<{ name: string, folder: string, rel: string | null, file: string, sizeBytes: number }[]>}
- *   the parts as `unpackInput` takes them
+ * The input of one start, staged in `dir`, a directory of its own. Each part is
+ * checked from the bytes that arrive, so nothing staged is read again before
+ * the run is named. What the check finds does not depend on the runner's
+ * folders, which can change while the input comes in: `checkedFor` compares
+ * the parts' names with those the run starts with.
  */
-export async function checkInput(parts, folders) {
-  const names = new Set(folders.map((f) => f.name));
-  const checked = parts.map((part) => ({ ...part, ...partTarget(part.name, names) }));
-  const tree = new InputTree();
-  for (const part of checked) {
-    if (part.rel === null) await checkArchive(part, tree);
-    else tree.put(partText(part.name), `${part.folder}/${part.rel}`, 'file');
+export class RunInput {
+  #dir;
+  #parts = [];
+  #tree = new InputTree();
+  /** What the check refused first: no later part's content is checked, only staged. */
+  #refusal = null;
+
+  /** @param {string} dir - empty, and the input's from here on: `discard` removes it */
+  constructor(dir) {
+    this.#dir = dir;
   }
-  return checked;
+
+  /**
+   * Stage the next part, in the order sent, checking it as it comes. Throws
+   * only when it cannot be received: a part the check refuses is read to its
+   * end, and `checkedFor` throws the refusal.
+   * @param {string} name
+   * @param {import('node:stream').Readable} source
+   */
+  async receive(name, source) {
+    const file = path.join(this.#dir, String(this.#parts.length));
+    const staged = createWriteStream(file, { mode: 0o600, flags: 'wx' });
+    const folder = this.#checkName(name);
+    let archive = null;
+    let checked = null;
+    if (folder !== null) {
+      // The source waits for the slower of the disk and the check. Piped, not a
+      // pipeline: a check that stops part way lets the rest flow to the disk.
+      archive = source.pipe(createGunzip());
+      checked = checkArchive({ name, folder }, archive, this.#tree)
+        .catch((err) => { this.#refusal ??= err; })
+        .finally(() => archive.destroy());
+    }
+    try {
+      await pipelineDone(source, staged);
+    } catch (err) {
+      archive?.destroy(); // a source that broke off never ends it
+      throw err;
+    } finally {
+      await checked;
+    }
+    this.#parts.push({ name, file, sizeBytes: staged.bytesWritten });
+  }
+
+  /**
+   * Check a part's name, and for one file what it meets at its path. Answers
+   * the folder whose archive the part is, or null when its content needs no
+   * check: it is one file, or the input is refused already.
+   */
+  #checkName(name) {
+    if (this.#refusal) return null;
+    try {
+      const { folder, rel } = partTarget(name);
+      if (rel === null) return folder;
+      this.#tree.put(partText(name), `${folder}/${rel}`, 'file');
+    } catch (err) {
+      this.#refusal = err;
+    }
+    return null;
+  }
+
+  /**
+   * The input, as a run of a runner with these folders takes it, or null when
+   * it has no part. Throws RUNNER_INPUT_INVALID, RUNNER_INPUT_UNSAFE,
+   * RUNNER_INPUT_FOLDER_UNKNOWN or VALIDATION_FAILED, its message naming the
+   * part, and the entry: for a part's name first, then for what one holds.
+   * @param {{ name: string }[]} folders
+   * @returns {{ parts: { name: string, sizeBytes: number }[], unpack: (folderDir: (folder: string) => string) => Promise<void>, discard: () => Promise<void> } | null}
+   */
+  checkedFor(folders) {
+    const names = new Set(folders.map((f) => f.name));
+    const parts = this.#parts.map((part) => ({ ...part, ...partTarget(part.name, names) }));
+    if (this.#refusal) throw this.#refusal;
+    if (parts.length === 0) return null;
+    return {
+      parts: parts.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
+      unpack: (folderDir) => unpackInput(parts, folderDir),
+      discard: () => this.discard(),
+    };
+  }
+
+  /** Remove what is staged; done twice, it changes nothing. */
+  async discard() {
+    await rm(this.#dir, { recursive: true, force: true });
+  }
 }
 
 /** Make `target`'s place: the folders on the way made, and a file or a link that is there removed, never followed. */
@@ -184,6 +250,16 @@ async function clearPlace(target) {
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
+}
+
+/**
+ * A staged archive's tar events. The file's own errors (gone, unreadable) reach
+ * the reader, and a reader that stops early closes the file.
+ */
+function readEvents(archivePath) {
+  const gunzip = createGunzip();
+  pipeline(createReadStream(archivePath), gunzip, () => {});
+  return readTar(gunzip);
 }
 
 /**
@@ -245,7 +321,7 @@ async function putFile(staged, target) {
  * before). Modes, symbolic links, empty folders and times are kept; a
  * folder's mode and time are set after the last part, so that a read-only
  * one takes what a later part puts in it.
- * @param {{ name: string, folder: string, rel: string | null, file: string }[]} parts - as `checkInput` answered them
+ * @param {{ name: string, folder: string, rel: string | null, file: string }[]} parts - checked, each with its place (`partTarget`)
  * @param {(folder: string) => string} folderDir
  */
 export async function unpackInput(parts, folderDir) {

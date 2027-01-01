@@ -8,7 +8,7 @@ export { isRunnerName, isRunName } from './runnerNames.js';
 export {
   readRunner, readRun, writeRunner, updateRunner, makeRunnerDir, runnerDirExists, makeInputStagingDir, runnerDir, removeTree,
 } from './runnerStore.js';
-export { INPUT_MAX_PARTS, checkInput, unpackInput } from './runInput.js';
+export { INPUT_MAX_PARTS, RunInput } from './runInput.js';
 export { openRunFile, openRunFolder } from './runOutput.js';
 export { newRunnerRecord, changedRunnerRecord, normalizeFolders, normalizeEnv } from './runnerRecord.js';
 export {

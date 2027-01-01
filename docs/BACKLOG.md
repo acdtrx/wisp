@@ -105,11 +105,6 @@ stop's job fails at its 5 min limit though the guest did shut down.
 
 ## Containers and apps
 
-**A start with a large input can time out in the Run dialog and still start.** The
-server reads each staged archive a second time to check it, which for several GB
-outlasts the browser's 45 s wait, so a retry makes a second run; checking the archive as
-it arrives removes it.
-
 **A run cannot write where it starts when the image reaches a folder by a link of its
 own.** A `WORKDIR` that enters a runner's folder through a symbolic link in the image is
 made as root inside it; the user does not want a check of the image's links, so a fix

@@ -12,7 +12,7 @@ import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import {
-  chmodSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+  chmodSync, createReadStream, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,7 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
 
-import { checkInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
+import { RunInput, partTarget, pathInFolder, unpackInput } from './runInput.js';
 import { openRunFile, openRunFolder } from './runOutput.js';
 import {
   makeInputStagingDir, makeRunDir, makeRunnerDir, readRun, openForReading, removeInputLeftovers, removeTree, runDir, runFolderPath, runnerDir, setRunnersRoot, writeRun, writeRunner,
@@ -70,12 +70,20 @@ function archive(entries) {
   return file;
 }
 
-/** A start's parts, each [name, file]. */
-const parts = (...list) => list.map(([name, file]) => ({ name, file, sizeBytes: 1 }));
+/** A start's parts, each [name, file]: what it sends as that part. */
+const parts = (...list) => list.map(([name, file]) => ({ name, file }));
+
+/** The parts received as a start's are, one after the other. */
+async function received(list) {
+  const input = new RunInput(scratch());
+  for (const { name, file } of list) await input.receive(name, createReadStream(file));
+  return input;
+}
 
 async function refusal(list, folders = FOLDERS) {
+  const input = await received(list);
   try {
-    await checkInput(list, folders);
+    input.checkedFor(folders);
   } catch (err) {
     return err;
   }
@@ -86,7 +94,7 @@ async function refusal(list, folders = FOLDERS) {
 async function unpacked(list, folders = FOLDERS) {
   const root = scratch();
   for (const f of folders) mkdirSync(path.join(root, f.name));
-  await unpackInput(await checkInput(list, folders), (name) => path.join(root, name));
+  await (await received(list)).checkedFor(folders).unpack((name) => path.join(root, name));
   return (...rel) => path.join(root, ...rel);
 }
 
@@ -190,8 +198,8 @@ test('a refusal shows a long path cut short', async () => {
   assert.ok(err.message.includes('…"'));
 });
 
-test('a part named for no folder of the runner is refused before any archive is read', async () => {
-  const err = await refusal(parts(['spec', path.join(dir, 'never-read')], ['other', archive([])]));
+test('a part named for no folder of the runner is refused, before what any part holds', async () => {
+  const err = await refusal(parts(['spec', plain('not an archive')], ['other', archive([])]));
   assert.equal(err?.code, 'RUNNER_INPUT_FOLDER_UNKNOWN');
   assert.match(err.message, /"other"/);
   assert.equal((await refusal(parts(['spec', archive([])]), []))?.code, 'RUNNER_INPUT_FOLDER_UNKNOWN', 'a runner with no folders');
@@ -296,22 +304,63 @@ async function eventually(holds, message) {
   assert.ok(await holds(), message);
 }
 
-test('an archive the check refuses, and one whose unpack fails, are not left open', async () => {
+test('an archive whose unpack fails is not left open', async () => {
   // Random, so that it stays large gzipped: most of it is unread when the reader stops.
-  const big = { path: 'big', content: randomBytes(4_000_000) };
-  const refused = archive([{ path: '../x' }, big]);
-  assert.equal((await refusal(parts(['spec', refused])))?.code, 'RUNNER_INPUT_UNSAFE');
-  await eventually(() => !isOpen(refused), 'the refused archive is still open');
-  const failing = archive([{ path: 'a/x', content: 'x' }, big]);
+  const failing = archive([{ path: 'a/x', content: 'x' }, { path: 'big', content: randomBytes(4_000_000) }]);
   const root = scratch();
   writeFileSync(path.join(root, 'a'), 'in the way');
   await assert.rejects(unpackInput([{ name: 'spec', folder: 'spec', rel: null, file: failing }], () => root), /The part "spec" could not be unpacked/);
   await eventually(() => !isOpen(failing), 'the archive whose unpack failed is still open');
 });
 
-test('an input that is gone when it is read is an error to its caller, never an uncaught one', async () => {
-  const err = await refusal(parts(['spec', path.join(dir, 'no-such-input.tar.gz')]));
-  assert.equal(err?.code, 'ENOENT');
+test('a part refused part way is still read to its end, and so are the parts after it', { timeout: 30_000 }, async () => {
+  const random = { path: 'big', content: randomBytes(4_000_000) };
+  // Zeros inflate to far more than they arrive as: the check stops with the reader waiting on it.
+  const zeros = { path: 'zeros', content: Buffer.alloc(64_000_000) };
+  const gzipThenMore = plain(Buffer.concat([readFileSync(archive([{ path: 'a', content: 'x' }])), Buffer.alloc(4_000_000)]));
+  const notGzip = plain(randomBytes(4_000_000));
+  for (const [file, code] of [
+    [archive([{ path: '../x' }, random]), 'RUNNER_INPUT_UNSAFE'], [archive([{ path: '../x' }, zeros]), 'RUNNER_INPUT_UNSAFE'],
+    [notGzip, 'RUNNER_INPUT_INVALID'], [gzipThenMore, null],
+  ]) {
+    const sent = [file, plain(randomBytes(1_000_000))].map((f) => createReadStream(f));
+    const input = new RunInput(scratch());
+    await input.receive('spec', sent[0]);
+    await input.receive('spec/after', sent[1]);
+    for (const source of sent) assert.equal(source.bytesRead, lstatSync(source.path).size);
+    if (code) assert.throws(() => input.checkedFor(FOLDERS), { code });
+    else assert.deepEqual(input.checkedFor(FOLDERS).parts, [{ name: 'spec', sizeBytes: lstatSync(file).size }, { name: 'spec/after', sizeBytes: 1_000_000 }]);
+  }
+});
+
+test('a part whose upload breaks off is an error to its caller, never an uncaught one', { timeout: 30_000 }, async () => {
+  const whole = readFileSync(archive([{ path: 'big', content: randomBytes(1_000_000) }]));
+  const source = Readable.from((async function* breaksOff() {
+    yield whole.subarray(0, 300_000);
+    throw new Error('the client went away');
+  })(), { objectMode: false });
+  await assert.rejects(new RunInput(scratch()).receive('spec', source), /the client went away/);
+});
+
+test('a slow check slows the upload down: what is sent ahead of it stays small', { timeout: 60_000 }, async () => {
+  // 200 MB of zeros arrive as some 200 kB: the disk takes them at once, the check has to inflate them.
+  const file = archive([{ path: 'zeros', content: Buffer.alloc(200_000_000) }]);
+  const bytes = readFileSync(file);
+  let given = 0;
+  const source = new Readable({
+    highWaterMark: 1024,
+    read() {
+      const chunk = bytes.subarray(given, given + 1024);
+      given += chunk.length;
+      this.push(chunk.length ? chunk : null);
+    },
+  });
+  const input = new RunInput(scratch());
+  const done = input.receive('spec', source);
+  await eventually(() => given > 0);
+  assert.ok(given < bytes.length / 2, `${given} of ${bytes.length} bytes taken before the check had read them`);
+  await done;
+  assert.deepEqual(input.checkedFor(FOLDERS).parts, [{ name: 'spec', sizeBytes: bytes.length }]);
 });
 
 test('what is not a .tar.gz answers RUNNER_INPUT_INVALID, naming the part', async () => {

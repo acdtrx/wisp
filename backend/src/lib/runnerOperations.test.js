@@ -1,18 +1,23 @@
 /*
- * A start's hold on its runner (lib/runnerOperations.js), with the runner
- * modules mocked (node --test --experimental-test-module-mocks): an upload
- * in progress never keeps a job off the runner, and a start whose runner was
- * deleted, or taken by a job, while its input came in answers as a start
- * then would, its staged input removed. A delete removes the runner's section
- * assignment.
+ * A start and its hold on its runner (lib/runnerOperations.js), with the
+ * runner modules mocked but for the input's (node --test
+ * --experimental-test-module-mocks): an upload in progress never keeps a job
+ * off the runner, and a start whose runner was deleted, or taken by a job,
+ * while its input came in answers as a start then would, its staged input
+ * removed. Once the last byte is in, the start answers with nothing staged read
+ * again, by the folders the runner has then. A delete removes the runner's
+ * section assignment.
  */
 import { after, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
 import { createAppError } from './appErrors.js';
+import { RunInput } from './runners/index.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'wisp-runner-ops-test-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -20,8 +25,11 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 let runnerGone = false;
 const created = [];
 let staged = 0;
+/** Where the last start staged its input. */
+let stagingDir = null;
 
-const runner = { name: 'r', folders: [{ name: 'spec', containerPath: '/spec', keep: false }] };
+const folder = (name) => ({ name, containerPath: `/${name}`, keep: false });
+let runner = { name: 'r', folders: [folder('spec')] };
 const noop = () => {};
 mock.module(new URL('./runners/index.js', import.meta.url).href, {
   exports: {
@@ -30,22 +38,17 @@ mock.module(new URL('./runners/index.js', import.meta.url).href, {
       return runner;
     },
     makeInputStagingDir: async () => {
-      const made = path.join(dir, `.input-${(staged += 1)}`);
-      mkdirSync(made);
-      return made;
+      stagingDir = path.join(dir, `.input-${(staged += 1)}`);
+      mkdirSync(stagingDir);
+      return stagingDir;
     },
-    checkInput: async (parts) => {
-      // The delete takes the staged input with the runner's directory.
-      if (runnerGone) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${parts[0].file}'`), { code: 'ENOENT' });
-      return parts.map((p) => ({ ...p, folder: p.name }));
-    },
+    RunInput,
     createRun: async (_runner, start) => { created.push(start); return 'brave-otter'; },
     removeRunsPastRetention: async () => {},
     assertTakingRunCommands: noop,
     announceRunner: noop,
     changedRunnerRecord: (r) => r,
     endRunsOf: async () => {},
-    unpackInput: async () => {},
     killRun: async () => {},
     makeRunnerDir: async () => {},
     newRunnerRecord: (b) => b,
@@ -92,22 +95,24 @@ const { startRunnerDeleteJob, startRunnerRun } = await import('./runnerOperation
 const { whenJobEnds } = await import('./jobs/index.js');
 const { acquireRunnerJobLock } = await import('./runnerOperationLock.js');
 
-/** A start whose input comes in once `arrive()` is called; resolves to its answer or its error. */
+/** An archive holding the file `a`. */
+mkdirSync(path.join(dir, 'sent'));
+writeFileSync(path.join(dir, 'sent', 'a'), 'hello');
+const ARCHIVE = execFileSync('tar', ['-czf', '-', '-C', path.join(dir, 'sent'), 'a']);
+
+/** A start whose input, the archive of `spec`, comes in once `arrive()` is called; resolves to its answer or its error. */
 function startWithSlowUpload() {
   let arrive;
   const arrived = new Promise((r) => { arrive = r; });
-  let stagingDir = null;
   const answer = startRunnerRun({
     name: 'r',
-    receive: async (d) => {
-      stagingDir = d;
-      const file = path.join(d, '0');
-      writeFileSync(file, 'archive');
+    receive: async (takeFile) => {
       await arrived;
-      return { label: null, env: {}, parts: [{ name: 'spec', file, sizeBytes: 7 }] };
+      await takeFile('spec', Readable.from([ARCHIVE]));
+      return { label: null, env: {} };
     },
   }).then((v) => v, (err) => err);
-  return { arrive, answer, stagingDir: () => stagingDir };
+  return { arrive, answer };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -120,7 +125,7 @@ test('a job takes the runner while an input comes in; the start then answers RUN
   const err = await start.answer;
   assert.equal(err.code, 'RUNNER_BUSY');
   assert.match(err.message, /delete/);
-  assert.equal(existsSync(start.stagingDir()), false);
+  assert.equal(existsSync(stagingDir), false);
   assert.equal(created.length, 0);
   releaseJob();
 });
@@ -129,18 +134,19 @@ test('a start whose runner was deleted while its input came in answers RUNNER_NO
   const start = startWithSlowUpload();
   await tick();
   runnerGone = true;
+  rmSync(stagingDir, { recursive: true }); // the delete takes the staged input with the runner's directory
   start.arrive();
   const err = await start.answer;
   runnerGone = false;
   assert.equal(err.code, 'RUNNER_NOT_FOUND');
-  assert.equal(existsSync(start.stagingDir()), false);
+  assert.equal(existsSync(stagingDir), false);
   assert.equal(created.length, 0);
 });
 
 test('a start while a job holds the runner is refused before its input is read', async () => {
   const releaseJob = acquireRunnerJobLock('r', 'image update');
   let read = false;
-  const err = await startRunnerRun({ name: 'r', receive: async () => { read = true; return { parts: [] }; } }).catch((e) => e);
+  const err = await startRunnerRun({ name: 'r', receive: async () => { read = true; return {}; } }).catch((e) => e);
   releaseJob();
   assert.equal(err.code, 'RUNNER_BUSY');
   assert.equal(read, false);
@@ -151,15 +157,61 @@ test('a start with its input in names the run, which has its parts by name and s
   start.arrive();
   assert.deepEqual(await start.answer, { name: 'brave-otter' });
   const { input } = created.at(-1);
-  assert.deepEqual(input.parts, [{ name: 'spec', sizeBytes: 7 }]);
-  assert.equal(existsSync(start.stagingDir()), true, 'the launch has the staged parts');
+  assert.deepEqual(input.parts, [{ name: 'spec', sizeBytes: ARCHIVE.length }]);
+  assert.equal(existsSync(stagingDir), true, 'the launch has the staged parts');
   await input.discard();
-  assert.equal(existsSync(start.stagingDir()), false);
+  assert.equal(existsSync(stagingDir), false);
+});
+
+/**
+ * A start whose staged parts are out of reach from the last byte in to its
+ * answer: reading one then would fail. `meanwhile()` runs while they upload.
+ */
+async function startWithStagedOutOfReach(parts, meanwhile = noop) {
+  const aside = path.join(dir, 'aside');
+  try {
+    return await startRunnerRun({
+      name: 'r',
+      receive: async (takeFile) => {
+        for (const [name, bytes] of parts) await takeFile(name, Readable.from([bytes]));
+        meanwhile();
+        renameSync(stagingDir, aside);
+        return {};
+      },
+    }).catch((err) => err);
+  } finally {
+    renameSync(aside, stagingDir);
+  }
+}
+
+test('the start answers with nothing staged read again, and its run unpacks what was sent', async () => {
+  assert.deepEqual(await startWithStagedOutOfReach([['spec', ARCHIVE], ['spec/b', Buffer.from('b')]]), { name: 'brave-otter' });
+  const { input } = created.at(-1);
+  const folders = path.join(dir, 'folders');
+  mkdirSync(path.join(folders, 'spec'), { recursive: true });
+  await input.unpack((name) => path.join(folders, name));
+  assert.equal(readFileSync(path.join(folders, 'spec', 'a'), 'utf8'), 'hello');
+  assert.equal(readFileSync(path.join(folders, 'spec', 'b'), 'utf8'), 'b');
+  await input.discard();
+  const refused = await startWithStagedOutOfReach([['spec', Buffer.from('no archive')]]);
+  assert.equal(refused.code, 'RUNNER_INPUT_INVALID');
+});
+
+test('a runner whose folders are edited while the input comes in takes it by the folders it has then, nothing read again', async (t) => {
+  const before = runner;
+  t.after(() => { runner = before; });
+  const edit = (...names) => () => { runner = { ...runner, folders: names.map(folder) }; };
+  const runs = created.length;
+  const gone = await startWithStagedOutOfReach([['spec', ARCHIVE]], edit('other'));
+  assert.equal(gone.code, 'RUNNER_INPUT_FOLDER_UNKNOWN');
+  assert.match(gone.message, /The part "spec"/);
+  assert.equal(created.length, runs);
+  assert.deepEqual(await startWithStagedOutOfReach([['spec', ARCHIVE]], edit('other', 'spec')), { name: 'brave-otter' });
+  await created.at(-1).input.discard();
 });
 
 test('a multipart start with no file part has no input, and leaves no staging directory', async () => {
-  let stagingDir;
-  await startRunnerRun({ name: 'r', receive: async (d) => { stagingDir = d; return { label: 'x', parts: [] }; } });
+  await startRunnerRun({ name: 'r', receive: async () => ({ label: 'x' }) });
   assert.equal(created.at(-1).input, null);
   assert.equal(existsSync(stagingDir), false);
 });

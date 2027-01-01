@@ -10,10 +10,11 @@
 import { after, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 
 import Fastify from 'fastify';
 
@@ -36,16 +37,14 @@ process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
 
 const calls = [];
 const received = [];
-let staging = 0;
 const record = (name) => async (...args) => {
   calls.push([name, ...args]);
   if (name !== 'startRunnerRun') return { jobId: 'j', kind: JOB_KIND.RUNNER_CREATE, title: 't', subject: { type: 'runner', name: 'hello' } };
   const { receive } = args[0];
   if (receive) {
-    const stagingDir = path.join(dir, `staged-${(staging += 1)}`);
-    mkdirSync(stagingDir);
-    const start = await receive(stagingDir);
-    received.push({ ...start, parts: start.parts.map((p) => ({ name: p.name, sizeBytes: p.sizeBytes, content: readFileSync(p.file, 'utf8') })) });
+    const parts = [];
+    const start = await receive(async (name, stream) => { parts.push({ name, content: await text(stream) }); });
+    received.push({ ...start, parts });
   }
   return { name: 'brave-otter' };
 };
@@ -206,12 +205,12 @@ const start = (parts) => {
   return app.inject({ method: 'POST', url: '/api/runners/hello/runs', headers: { ...as(AGENT_TOKEN), ...headers }, payload });
 };
 
-test('a multipart start gives the operation its label, its env and each file part, staged, in the order sent', async () => {
+test('a multipart start gives the operation its label, its env and each file part, in the order sent', async () => {
   const res = await start([['label', 'nightly'], ['env', '{"A":"b"}'], ['spec', 'ARCHIVE', 'in.tar.gz'], ['spec/a b/é.json', 'ANOTHER', 'x'], ['spec', '', 'x']]);
   assert.equal(res.statusCode, 201, res.body);
   assert.deepEqual(received, [{
     label: 'nightly', env: { A: 'b' }, parts: [
-      { name: 'spec', sizeBytes: 7, content: 'ARCHIVE' }, { name: 'spec/a b/é.json', sizeBytes: 7, content: 'ANOTHER' }, { name: 'spec', sizeBytes: 0, content: '' },
+      { name: 'spec', content: 'ARCHIVE' }, { name: 'spec/a b/é.json', content: 'ANOTHER' }, { name: 'spec', content: '' },
     ],
   }]);
   const bare = await start([['label', 'no input']]);

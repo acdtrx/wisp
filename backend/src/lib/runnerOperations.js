@@ -7,8 +7,6 @@
  * every one of them is refused RUNNER_BUSY while a job runs. No route takes
  * a lock itself.
  */
-import { rm } from 'node:fs/promises';
-
 import { createAppError } from './appErrors.js';
 import {
   assertContainerdConnected, ensureImage, getImageDigest, isLocalImageRef, pullImage, resolveContainerImageRef, validateEnvPatch,
@@ -19,9 +17,9 @@ import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold, runnerCommandsSettled } from './runnerOperationLock.js';
 import { followRunnerDelete } from './workloadFollowUps.js';
 import {
-  announceRunner, assertTakingRunCommands, changedRunnerRecord, checkInput, createRun, endRunsOf, killRun,
+  announceRunner, assertTakingRunCommands, changedRunnerRecord, createRun, endRunsOf, killRun,
   makeInputStagingDir, makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
-  removeTree, runnerDir, runnerDirExists, stopRun, unpackInput, updateRunner, writeRunner,
+  removeTree, RunInput, runnerDir, runnerDirExists, stopRun, updateRunner, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -76,75 +74,46 @@ function checkStartEnv(env = {}) {
 }
 
 /**
- * A start's checked parts, handed to the run: unpacked into its folders by
- * its launch, then their staging directory removed (`discard`, once, however
- * the launch ends).
- */
-function stagedInput(stagingDir, parts) {
-  let discarded = false;
-  return {
-    parts: parts.map(({ name, sizeBytes }) => ({ name, sizeBytes })),
-    unpack: (folderDir) => unpackInput(parts, folderDir),
-    discard: async () => {
-      if (discarded) return;
-      discarded = true;
-      await rm(stagingDir, { recursive: true, force: true });
-    },
-  };
-}
-
-/** Whether two folder lists name the same folders: an input checked against one holds for the other. */
-function sameFolderNames(a = [], b = []) {
-  const names = (list) => list.map((f) => f.name).sort().join('\0');
-  return names(a) === names(b);
-}
-
-/**
  * Start a run of the runner `name`: answers the run's name once it is named and
  * its record written; what follows is in its record. Refused RUNNER_BUSY,
  * RUNNER_NOT_FOUND or SHUTTING_DOWN.
  *
- * With an input, `receive(stagingDir)` reads the request and stages its file
- * parts, each checked before the run is named (docs/specs/RUNNERS.md, A run).
- * The runner is held only to name the run, once the input is in: an upload in
- * progress never keeps a job off the runner, and a start whose runner was
- * deleted, or taken by a job, meanwhile answers as a start then would.
- * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (stagingDir: string) => Promise<{ label?: string, env?: Record<string, string>, parts: { name: string, file: string, sizeBytes: number }[] }> }} args
+ * With an input, `receive(takeFile)` reads the request and gives each file part
+ * to `takeFile(name, stream)`, which checks it as it arrives
+ * (docs/specs/RUNNERS.md, A run). The runner is held only to name the run,
+ * once the input is in: an upload in progress never keeps a job off the
+ * runner, and a start whose runner was deleted, or taken by a job, meanwhile
+ * answers as a start then would.
+ * @param {{ name: string, label?: string, env?: Record<string, string>, receive?: (takeFile: (name: string, stream: import('node:stream').Readable) => Promise<void>) => Promise<{ label?: string, env?: Record<string, string> }> }} args
  * @returns {Promise<{ name: string }>}
  */
 export async function startRunnerRun({ name, label, env, receive }) {
-  let stagingDir = null;
+  let received = null;
   try {
     // What refuses the start before its input is read: no upload is taken in for nothing.
     assertTakingRunCommands();
-    const checkedAgainst = await readRunner(name);
+    await readRunner(name);
     acquireRunnerSharedHold(name)();
     assertContainerdConnected();
-    let start = { label, env, parts: [] };
-    let parts = [];
-    try {
-      if (receive) {
-        stagingDir = await makeInputStagingDir(name);
-        start = await receive(stagingDir);
-        parts = await checkInput(start.parts, checkedAgainst.folders);
+    let start = { label, env };
+    if (receive) {
+      try {
+        received = new RunInput(await makeInputStagingDir(name));
+        start = await receive((partName, stream) => received.receive(partName, stream));
+      } catch (err) {
+        // A runner deleted while its input came in (its staged input with it): RUNNER_NOT_FOUND, not what that did to the upload.
+        await readRunner(name);
+        throw err;
       }
-    } catch (err) {
-      // A runner deleted while its input came in (its staged input with it): RUNNER_NOT_FOUND, not what that did to the upload.
-      await readRunner(name);
-      throw err;
     }
-    const startEnv = checkStartEnv(start.env);
     const release = acquireRunnerSharedHold(name);
     try {
       assertTakingRunCommands();
       const runner = await readRunner(name);
       assertContainerdConnected();
-      if (parts.length > 0 && !sameFolderNames(runner.folders, checkedAgainst.folders)) {
-        parts = await checkInput(start.parts, runner.folders);
-      }
-      const input = parts.length > 0 ? stagedInput(stagingDir, parts) : null;
-      const run = await createRun(runner, { label: start.label, env: startEnv, input });
-      if (input) stagingDir = null; // the run's launch has it now
+      const input = received?.checkedFor(runner.folders) ?? null;
+      const run = await createRun(runner, { label: start.label, env: checkStartEnv(start.env), input });
+      if (input) received = null; // the run's launch has it now
       removeRunsPastRetention(runner).catch((err) => {
         processLog().warn({ err: err?.message || err, runner: name }, '[runners] applying the runner\'s keepRuns failed');
       });
@@ -153,7 +122,7 @@ export async function startRunnerRun({ name, label, env, receive }) {
       release();
     }
   } finally {
-    if (stagingDir) await rm(stagingDir, { recursive: true, force: true });
+    await received?.discard();
   }
 }
 

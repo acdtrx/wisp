@@ -1,11 +1,10 @@
 /**
  * Reading a multipart upload as it arrives (app glue for the routes): its one
- * file part, or its several, streamed to staging files the caller owns, with
- * the answers every upload gives: more file parts than it takes, a file over
+ * file part, streamed to a staging file the caller owns, or its several, each
+ * handed to the caller as it comes, with the answers every upload gives: more file parts than it takes, a file over
  * the multipart size limit (UPLOAD_TOO_LARGE), no file (UPLOAD_NO_FILE).
  */
 import { createWriteStream } from 'node:fs';
-import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { createAppError } from './appErrors.js';
@@ -56,31 +55,29 @@ export function uploadTooLargeError() {
 
 /**
  * Read an upload of text parts first, then any number of file parts up to
- * `maxFiles`, each streamed to a file of its own in `stagingDir` as it comes.
- * A text part not in `fieldNames`, or one that comes after a file part,
- * answers VALIDATION_FAILED once the body is read; a file part past
- * `maxFiles`, PAYLOAD_TOO_LARGE.
+ * `maxFiles`, each given to `takeFile(name, stream)` in the order sent: it
+ * reads the stream to its end, and the next part waits for it. A text part not
+ * in `fieldNames`, or one that comes after a file part, answers
+ * VALIDATION_FAILED once the body is read; a file part past `maxFiles`,
+ * PAYLOAD_TOO_LARGE.
  * @param {import('fastify').FastifyRequest} request
- * @param {string} stagingDir - an empty directory, the caller's
- * @param {{ fieldNames: string[], maxFiles: number }} takes
- * @returns {Promise<{ fields: Record<string, string>, files: { name: string, file: string, sizeBytes: number }[] }>}
- *   `files` in the order sent, each with its part's name and where it is staged
+ * @param {{ fieldNames: string[], maxFiles: number, takeFile: (name: string, stream: import('node:stream').Readable) => Promise<void> }} takes
+ * @returns {Promise<Record<string, string>>} the text parts
  */
-export async function stageFieldsThenFiles(request, stagingDir, { fieldNames, maxFiles }) {
+export async function readFieldsThenFiles(request, { fieldNames, maxFiles, takeFile }) {
   const fields = {};
-  const files = [];
+  let filesBegun = false;
   let misplaced = null;
   try {
     for await (const part of request.parts({ limits: { files: maxFiles } })) {
       if (part.type === 'file') {
-        const file = join(stagingDir, String(files.length));
-        await pipeline(part.file, createWriteStream(file, { mode: 0o600, flags: 'wx' }));
+        filesBegun = true;
+        await takeFile(part.fieldname ?? '', part.file);
         if (part.file.truncated) throw uploadTooLargeError();
-        files.push({ name: part.fieldname ?? '', file, sizeBytes: part.file.bytesRead });
         continue;
       }
       if (!fieldNames.includes(part.fieldname)) misplaced ??= `The text part "${part.fieldname}" is not one this upload takes (${fieldNames.join(', ')}): send a file as a file part, with a file name`;
-      else if (files.length > 0) misplaced ??= `The part "${part.fieldname}" comes after a file: the text parts come first`;
+      else if (filesBegun) misplaced ??= `The part "${part.fieldname}" comes after a file: the text parts come first`;
       else fields[part.fieldname] = String(part.value);
     }
   } catch (err) {
@@ -89,5 +86,5 @@ export async function stageFieldsThenFiles(request, stagingDir, { fieldNames, ma
     throw err;
   }
   if (misplaced) throw createAppError('VALIDATION_FAILED', misplaced);
-  return { fields, files };
+  return fields;
 }

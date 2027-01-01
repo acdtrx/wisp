@@ -9,7 +9,7 @@ import {
   readRunLogHistory, followRunLog, runLogReadStream, openRunFile, openRunFolder, sampleRunStats,
 } from '../lib/runners/index.js';
 import { createAppError } from '../lib/appErrors.js';
-import { stageFieldsThenFiles } from '../lib/multipartUpload.js';
+import { readFieldsThenFiles } from '../lib/multipartUpload.js';
 import { watchRequestBody } from '../lib/requestBodyWatch.js';
 import {
   editRunner, startRunnerCreateJob, startRunnerDeleteJob, startRunnerImageUpdateJob, startRunnerRun, stopRunnerRun,
@@ -320,8 +320,7 @@ export default async function runnerRoutes(fastify) {
   // 201 once the run is named and its record written; what follows is in
   // the record, never an error of this request. JSON for a start with no
   // input; multipart (label, env, then the file parts, each named for where
-  // it goes) for one with an input, every part staged and checked before the
-  // run is named.
+  // it goes) for one with an input, every part checked as it arrives.
   fastify.post('/runners/:name/runs', {
     config: { auth: 'agent' },
     schema: { params: nameParams, body: startBodySchema, response: { 201: runNameAnswerSchema } },
@@ -335,10 +334,10 @@ export default async function runnerRoutes(fastify) {
       try {
         const answer = await startRunnerRun({
           name,
-          receive: async (stagingDir) => {
-            const { fields, files } = await stageFieldsThenFiles(request, stagingDir, { fieldNames: ['label', 'env'], maxFiles: INPUT_MAX_PARTS });
+          receive: async (takeFile) => {
+            const fields = await readFieldsThenFiles(request, { fieldNames: ['label', 'env'], maxFiles: INPUT_MAX_PARTS, takeFile });
             bodyWatch.stop();
-            return { ...startFromParts(fields), parts: files };
+            return startFromParts(fields);
           },
         });
         return reply.code(201).send(answer);
