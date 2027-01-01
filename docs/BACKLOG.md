@@ -279,9 +279,6 @@ request should answer 409.
 **A `windows-11` VM created without `disk` gets a VirtIO disk.** Its profile asks for
 SCSI.
 
-**The container network panel says the DHCP lease follows the MAC.** It follows the
-container's name (`ContainerNetworkGroup.jsx`).
-
 **An unknown app's page offers saves the server refuses.** The page shows the Environment
 group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metadata.app`.
 

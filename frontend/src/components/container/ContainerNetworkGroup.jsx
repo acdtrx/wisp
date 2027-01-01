@@ -132,7 +132,7 @@ function NetworkEditor({ config, update, onClose }) {
           {form.interface && !bridgeList.includes(form.interface) && <option value={form.interface}>{form.interface}</option>}
         </select>
       </FormField>
-      <FormField label="MAC address" htmlFor="container-mac" hint={problems.mac && form.mac.trim() !== '' ? problems.mac : 'Its DHCP lease follows the MAC address.'}>
+      <FormField label="MAC address" htmlFor="container-mac" hint={problems.mac && form.mac.trim() !== '' ? problems.mac : 'The DHCP lease follows the container\'s name, not its MAC address.'}>
         <div className="flex items-stretch gap-2">
           <input
             id="container-mac"
