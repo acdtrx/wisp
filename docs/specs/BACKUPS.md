@@ -166,13 +166,15 @@ the old one. Deleting a VM removes its TPM state for good, so when the guest rel
   old name.
 
 **A container, in place**, over the container the backup belongs to, which must exist and
-be stopped. The request names the backup, and the backup says which container that is.
+be stopped. The request names the backup and, as `container`, the container to go over: a
+manifest edited after the operator confirmed cannot send the restore to another.
 
 - By default it first takes a backup of the current state to the same destination. When
   that fails, the container is untouched.
-- A backup that belongs to no container here is `BACKUP_INVALID`. So is one with no id
-  whose manifest and archive do not both name the container. Both are answered before the
-  container is touched.
+- A backup that does not belong to that container is `BACKUP_INVALID`, and so is one with
+  no id whose manifest does not name it: both refuse the request. An archive whose
+  top-level folder is not the name in its manifest is the job's error, before the
+  container's directory is touched.
 - The archive is extracted and checked before the live directory is swapped for it; a swap
   that fails puts the old one back.
 - The archived `container.json` replaces the live one whole, the MAC included, so later
@@ -202,8 +204,10 @@ What the backup routes promise beyond their schemas. What every route shares:
 | `POST /api/container-backups/restore` | `container-restore-new` | `{ name, sourceName, image }`: `sourceName` is the name in the manifest |
 | `POST /api/container-backups/restore-in-place` | `container-restore` | `{ name, image }` |
 
-- Each backup in a list says which workload it belongs to, by that workload's name now,
-  or that none does.
+- Each backup in a list says which workload it belongs to: `workload` is that workload's
+  name now, or `null` when none does. `vmName` and `name` are the folder's name. A list
+  takes no filter, and answers its manager's error while libvirt or containerd is not
+  connected, since it cannot then say whose a backup is.
 - A backup without `destinationIds` goes to `local`. With several, `timestamp` is the last
   one's.
 - With several destinations each has an equal slice of the job's percentage, its label
