@@ -45,6 +45,8 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
   repairs it. With no file at all Wisp starts and nobody can sign in: a login is refused
   as a wrong password (`LOGIN_FAILED`), and only a request that still carries a session
   cookie is told `NO_PASSWORD_CONFIGURED` (503).
+- The password is kept as it was typed, in the page and in `wispctl password`: a space at
+  either end is part of it.
 - **Changing the password ends every session**, because the hash is what sessions are
   signed with. The change also closes every open stream and WebSocket. The browser that
   made it gets a new session, so all its tabs stay signed in and only the others are out.

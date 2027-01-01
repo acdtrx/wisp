@@ -45,13 +45,14 @@ if (( FROM_STDIN )); then
 fi
 
 while (( ! FROM_STDIN )); do
-  read -r -s -p "Enter password: " PASSWORD
+  # IFS= here and below: read would drop a space at either end of the password.
+  IFS= read -r -s -p "Enter password: " PASSWORD
   echo ""
   if ! password_ok "$PASSWORD"; then
     echo "  The password needs $PASSWORD_RULE. Try again."
     continue
   fi
-  read -r -s -p "Confirm password: " PASSWORD2
+  IFS= read -r -s -p "Confirm password: " PASSWORD2
   echo ""
   if [[ "$PASSWORD" != "$PASSWORD2" ]]; then
     echo "  Passwords do not match. Try again."

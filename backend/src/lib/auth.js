@@ -141,10 +141,11 @@ export function verifyPassword(input) {
 
 /**
  * Write new password to wisp-password (mode 0o600, atomically). Used by change-password route.
- * Stores a scrypt hash so the password is not stored in plain text.
+ * Stores a scrypt hash so the password is not stored in plain text. The password is hashed
+ * as it was typed, as `verifyPassword` hashes what a sign-in sends.
  */
 export async function setPassword(newPassword) {
-  const str = String(newPassword).trim();
+  const str = String(newPassword);
   if (!str) throw createAppError('PASSWORD_EMPTY', 'Password cannot be empty');
   const salt = randomBytes(SCRYPT_SALT_LEN);
   const key = scryptSync(str, salt, SCRYPT_KEYLEN);

@@ -269,9 +269,6 @@ containers and not runners.
 **A backup to an adopted drive that is not mounted is not refused up front.** Where the
 mount point is writable the backup could land on the host's own disk.
 
-**A password with a space at an end is refused at sign-in.** `setPassword` trims and
-`verifyPassword` does not.
-
 **A restore in place can leave two containers with one MAC.** The archived record brings
 its MAC back, which another container may have taken since.
 
