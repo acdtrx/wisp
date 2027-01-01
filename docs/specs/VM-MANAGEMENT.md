@@ -113,7 +113,8 @@ any path.
   Wisp.
 - The sidebar section and the last backup attempt follow the VM to its new name. A failure
   there is logged.
-- A backup taken before the rename keeps the old name.
+- A backup taken before the rename stays in the old name's folder, and is still the VM's
+  ([BACKUPS.md](BACKUPS.md#what-a-backup-is)).
 
 ## Deletion
 

@@ -118,7 +118,8 @@ the actions do: [IMAGE-LIBRARY.md](IMAGE-LIBRARY.md).
 One card per workload that has a backup, whose last attempt failed, or whose backup or
 restore runs now; the first backup starts on the workload's own page. Existing workloads
 come first. A deleted workload keeps its card while it has backups. A renamed workload's
-card holds the backups taken under its earlier names too.
+card holds the backups taken under its earlier names too. A deleted workload and a later
+one of the same name have a card each.
 
 - The closed card says it all: the automatic backup of a container, the state, how many
   backups and their size. The state is the running job, else a dot: red when the last

@@ -15,6 +15,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
   earlier name has an id of its own, and none of them.
 - A backup whose manifest records no id belongs to the workload that has its folder's
   name.
+- A container whose `container.json` cannot be read owns no backup until it is repaired:
+  its backups are listed as nobody's, and can be restored as new.
 - **The manifest makes it complete.** `manifest.json` is written last; a folder without
   one is an interrupted backup, neither listed nor restorable.
 - **A listed VM backup is not always restorable**: a restore takes only one whose
@@ -206,8 +208,9 @@ What the backup routes promise beyond their schemas. What every route shares:
 
 - Each backup in a list says which workload it belongs to: `workload` is that workload's
   name now, or `null` when none does. `vmName` and `name` are the folder's name. A list
-  takes no filter, and answers its manager's error while libvirt or containerd is not
-  connected, since it cannot then say whose a backup is.
+  takes no filter. The VM list answers its manager's error while libvirt is not connected,
+  since it cannot then say whose a backup is; the container list reads the containers'
+  records, and needs no containerd.
 - A backup without `destinationIds` goes to `local`. With several, `timestamp` is the last
   one's.
 - With several destinations each has an equal slice of the job's percentage, its label
