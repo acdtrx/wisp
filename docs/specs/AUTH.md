@@ -52,20 +52,20 @@ and answers of `/api/auth/*` are in the schemas of `backend/src/routes/auth.js`.
 ## The password
 
 - `config/wisp-password` holds a scrypt hash
-  ([CONFIGURATION.md](CONFIGURATION.md#password-storage)). It is read at each use, so
-  `wispctl password` applies without a restart. A file that is broken or unreadable stops
-  the start, and one that breaks while Wisp runs answers 503 until `wispctl password`
-  repairs it. With no file at all Wisp starts and nobody can sign in: a login is refused
-  as a wrong password (`LOGIN_FAILED`), and only a request that still carries a session
-  cookie is told `NO_PASSWORD_CONFIGURED` (503).
+  ([CONFIGURATION.md](CONFIGURATION.md#password-storage)). Wisp reads it when it starts,
+  and no request reads it. A file that is broken or unreadable stops the start. With no
+  file at all Wisp starts and nobody can sign in: a login is refused as a wrong password
+  (`LOGIN_FAILED`).
+- **`wispctl password` writes the file and restarts Wisp**, which is when the new password
+  holds. The restart ends what Wisp was doing, a backup under way among it. With Wisp
+  stopped, it writes the file alone.
 - The password is kept as it was typed, in the page and in `wispctl password`: a space at
   either end is part of it.
 - **Changing the password ends every session**, from the page and from `wispctl password`
-  alike, with no restart: a session belongs to the password it was started under. The
-  change from the page also closes every open stream and WebSocket, and the browser that
-  made it gets a new session, so all its tabs stay signed in and only the others are out.
-  After `wispctl password` a stream or console already open goes on until it closes. API
-  tokens stay valid.
+  alike: a session belongs to the password it was started under, and a start drops those
+  of another. The change from the page also closes every open stream and WebSocket, and
+  the browser that made it gets a new session, so all its tabs stay signed in and only the
+  others are out. API tokens stay valid.
 - **Failed attempts are limited to 5 per address in 60 s**, then `RATE_LIMITED`. Logins,
   wrong current passwords and unknown bearer tokens share the one count, so alternating
   between them buys no more guesses. The address is the peer's own; forwarded headers
