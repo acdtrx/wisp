@@ -1,5 +1,16 @@
 # Changelog
 
+## 2027-01-01
+
+### Bug Fixes
+- **Emptying a mount takes an admin token** — `POST …/mounts/:mountName/init` emptied a Local mount's folder for an `agent` token, which is refused the data's delete. It is `admin` now, and a Storage mount is refused (`CONTAINER_MOUNT_TYPE_MISMATCH`) where it made an empty folder on the host.
+- **A container's restore in place acts on the container it was asked for** — the restore took the container's name from the backup's manifest, so an edited backup could replace another container. A backup whose manifest names another container is now `BACKUP_INVALID`.
+- **A password keeps a space at its ends** — a password changed in the page, or set at `wispctl password`'s prompt, lost the spaces at its ends and was then refused as typed.
+- **A bridge a runner is on cannot be deleted** — the delete was refused for VMs and containers only, and the runner's next run failed at its network.
+- **A VM backup with a damaged manifest says so** — it was called a backup made by an older Wisp, with the advice to back the VM up again.
+- **The container MAC field's hint is right** — it said the DHCP lease follows the MAC address; the lease follows the container's name.
+- **MCP `deploy_container`'s example image** names `registry.example.com` in place of a private registry.
+
 ## 2026-12-25
 
 ### New Features
