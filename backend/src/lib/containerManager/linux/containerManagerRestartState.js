@@ -16,6 +16,9 @@ export const pendingRestarts = new Map();
 /** name → { nextDelayMs, attempt, lastStartAt } — kept while a crash loop is in progress. */
 export const backoffState = new Map();
 
+/** Names of the containers started or stopped through Wisp since it started. */
+const startedOrStopped = new Set();
+
 function log() {
   return containerState.logger;
 }
@@ -59,6 +62,7 @@ export function cancelPendingRestart(name) {
  * @returns {boolean} true when a scheduled restart was cancelled
  */
 export function noteIntentionalStop(name, pid = null) {
+  startedOrStopped.add(name);
   const cancelled = cancelPendingRestart(name);
   if (cancelled) {
     log()?.info?.({ container: name }, 'Pending restart-policy restart cancelled by a Wisp stop');
@@ -80,7 +84,13 @@ export function noteIntentionalStop(name, pid = null) {
  * pending policy restart and stamps the run start used for the backoff reset.
  */
 export function noteContainerStart(name) {
+  startedOrStopped.add(name);
   cancelPendingRestart(name);
   const state = backoffState.get(name);
   if (state) state.lastStartAt = Date.now();
+}
+
+/** Whether the container was started or stopped through Wisp since Wisp started: autostart, which can run late, leaves it so. */
+export function wasStartedOrStopped(name) {
+  return startedOrStopped.has(name);
 }

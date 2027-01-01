@@ -105,11 +105,6 @@ stop's job fails at its 5 min limit though the guest did shut down.
 
 ## Containers and apps
 
-**A run is not followed again when containerd is down at Wisp's start.** Runs are
-matched with their tasks once, at the start, so with containerd down then a run that was
-on stays recorded as on, cannot be stopped and is never removed, until Wisp restarts;
-matching them when containerd connects would close it.
-
 **A start with a large input can time out in the Run dialog and still start.** The
 server reads each staged archive a second time to check it, which for several GB
 outlasts the browser's 45 s wait, so a retry makes a second run; checking the archive as
@@ -139,10 +134,6 @@ and the idea put off is that an upload removes the unused older versions under
 **Image updates do not show what they changed.** The user's direction is to think the
 image update over as a whole: an image updated within about the last hour carries an
 "Updated" badge, from what the server stores.
-
-**Container autostart does not run when containerd connects after Wisp started.** The
-autostart pass runs once, at Wisp's start, so with containerd down then its containers
-stay stopped.
 
 **Optional SSO on Caddy hosts (Pocket ID).** A switch on each host of the Caddy app puts
 it behind a forward-auth gateway run as a Wisp app; the gateway is the open choice,

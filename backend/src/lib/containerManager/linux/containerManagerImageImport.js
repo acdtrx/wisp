@@ -64,6 +64,9 @@ export async function newImageImportStagingPath() {
   return join(getContainersPath(), `${STAGING_PREFIX}${randomBytes(8).toString('hex')}${STAGING_SUFFIX}`);
 }
 
+/** The name prefixes of the imports that are running: Wisp's start removes the names of none of them. */
+const runningImports = new Set();
+
 /** A gRPC error's own text, without the status prefix grpc-js adds (`2 UNKNOWN: `). */
 function containerdText(err) {
   return String(err?.raw ?? err?.message ?? '').replace(/^\d+ [A-Z_]+: /, '');
@@ -127,11 +130,11 @@ async function imagePlatforms(desc) {
   return { platforms: [formatPlatform(platform)], forHost: hostLinuxManifests([{ platform }]).length > 0 };
 }
 
-/** Delete every image under `prefix`: an import's own names. */
-async function removeImagesUnder(prefix) {
+/** Delete every image under `prefix`, an import's own names, but those `keep(name)` holds for. */
+async function removeImagesUnder(prefix, keep = () => false) {
   const { images = [] } = await callUnary(getClient('images'), 'list', { filters: [] });
   for (const { name } of images) {
-    if (!name?.startsWith(prefix)) continue;
+    if (!name?.startsWith(prefix) || keep(name)) continue;
     try {
       await callUnary(getClient('images'), 'delete', { name, sync: false });
     } catch (err) {
@@ -245,6 +248,7 @@ function archiveRefusal(err, signal) {
  */
 export async function storeImagesFromArchive(archivePath) {
   const workPrefix = `${IMAGE_IMPORT_NAME_PREFIX}${randomBytes(8).toString('hex')}`;
+  runningImports.add(workPrefix);
   try {
     const named = namedImages(await transferArchive(archivePath, workPrefix));
 
@@ -280,6 +284,7 @@ export async function storeImagesFromArchive(archivePath) {
     await removeImagesUnder(workPrefix).catch((err) => {
       containerState.logger?.warn?.({ err: err?.message || String(err), prefix: workPrefix }, 'Could not remove an image import\'s own names: the next start removes them');
     });
+    runningImports.delete(workPrefix);
     await unlink(archivePath).catch((err) => {
       if (err.code !== 'ENOENT') containerState.logger?.warn?.({ err: err.message, file: archivePath }, 'Could not remove an image upload\'s staging file');
     });
@@ -287,11 +292,11 @@ export async function storeImagesFromArchive(archivePath) {
 }
 
 /**
- * What an import that a crash cut short left: its staging files in the
- * containers path, and images under the import's own names. Logs and goes on:
- * a leftover that stays is removed at the next start.
+ * The staging files an import that a crash cut short left in the containers
+ * path. Before the port opens: an upload's file looks the same. Logs and goes
+ * on: one that stays is removed at the next start.
  */
-export async function removeImageImportLeftoversAtBackendBoot(log) {
+export async function removeImageImportFilesAtBackendBoot(log) {
   const dir = getContainersPath();
   let entries = [];
   try {
@@ -308,9 +313,16 @@ export async function removeImageImportLeftoversAtBackendBoot(log) {
       if (err.code !== 'ENOENT') log.warn({ err, file: join(dir, entry) }, 'Could not remove an image upload\'s staging file');
     }
   }
-  if (!containerState.connected) return;
+}
+
+/**
+ * The images under an import's own names that a crash cut short left in
+ * containerd; those of an import that is running stay. Logs and goes on, as above.
+ * @param {{ log: object }} opts
+ */
+export async function removeImageImportNamesAtBackendBoot({ log }) {
   try {
-    await removeImagesUnder(IMAGE_IMPORT_NAME_PREFIX);
+    await removeImagesUnder(IMAGE_IMPORT_NAME_PREFIX, (name) => [...runningImports].some((prefix) => name.startsWith(prefix)));
   } catch (err) {
     log.warn({ err }, 'Could not remove the images an interrupted image import left');
   }

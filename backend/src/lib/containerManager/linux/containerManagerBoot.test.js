@@ -1,0 +1,125 @@
+/*
+ * The start's container passes beside commands, as when containerd answers
+ * after the port opened: what a command holds or has done is left as it is.
+ * The modules around them are faked (node --test
+ * --experimental-test-module-mocks), and the embedder's lock is a set of names.
+ */
+import { beforeEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { containerError } from '../containerManagerShared.js';
+import { setOperationLockAcquirer } from './containerOperationGuard.js';
+import { noteContainerStart, noteIntentionalStop } from './containerManagerRestartState.js';
+
+/** The containers an operation holds. */
+const held = new Set();
+function tryLock(name) {
+  if (held.has(name)) return null;
+  held.add(name);
+  return () => { held.delete(name); };
+}
+
+/** name → { status, autostart } */
+const containers = new Map();
+const started = [];
+const resumed = [];
+/** Runs once the list is read: what happens between that and a container's turn. */
+let afterList = () => {};
+/** Runs at each start, before it ends. */
+let onStart = () => {};
+
+const url = (path) => new URL(path, import.meta.url).href;
+mock.module(url('./containerManagerConfigIo.js'), {
+  exports: {
+    readContainerConfig: async (name) => {
+      if (!containers.has(name)) throw containerError('CONTAINER_NOT_FOUND', `Container "${name}" not found`);
+      return { name, autostart: containers.get(name).autostart };
+    },
+  },
+});
+mock.module(url('./containerManagerList.js'), {
+  exports: {
+    listContainers: async () => {
+      const list = [...containers].map(([name, { status }]) => ({ name, state: status ? status.toLowerCase() : 'stopped' }));
+      afterList();
+      return list;
+    },
+  },
+});
+mock.module(url('./containerManagerLifecycle.js'), {
+  exports: {
+    getTaskState: async (name) => (containers.get(name)?.status ? { status: containers.get(name).status } : null),
+    resumeContainer: async (name) => { resumed.push(name); },
+  },
+});
+mock.module(url('./containerManagerStart.js'), {
+  exports: {
+    startContainer: async (name) => {
+      started.push(name);
+      onStart(name);
+    },
+  },
+});
+
+const {
+  startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
+} = await import('./containerManagerBoot.js');
+
+setOperationLockAcquirer(tryLock);
+
+const warnings = [];
+const log = { info() {}, warn: (_fields, message) => warnings.push(message) };
+const running = () => ({ log, signal: new AbortController().signal });
+
+beforeEach(() => {
+  containers.clear();
+  started.length = 0;
+  resumed.length = 0;
+  warnings.length = 0;
+  afterList = () => {};
+  onStart = () => {};
+});
+
+test('autostart starts the stopped containers that have it, and frees each once started', async () => {
+  containers.set('on', { status: 'RUNNING', autostart: true });
+  containers.set('off', { status: null, autostart: false });
+  containers.set('auto', { status: null, autostart: true });
+  await startAutostartContainersAtBackendBoot(running());
+  assert.deepEqual(started, ['auto']);
+  assert.equal(held.size, 0);
+});
+
+test('autostart passes over a container a command holds, and one started or stopped since Wisp started', async () => {
+  for (const name of ['held', 'stopped-since', 'started-since', 'untouched']) containers.set(name, { status: null, autostart: true });
+  let release;
+  afterList = () => {
+    release = tryLock('held');
+    noteIntentionalStop('stopped-since', 12);
+    noteContainerStart('started-since');
+  };
+  await startAutostartContainersAtBackendBoot(running());
+  release();
+  assert.deepEqual(started, ['untouched']);
+  assert.deepEqual(warnings, []);
+});
+
+test('a container left paused is resumed; one a running backup paused is not, nor one whose backup ended since', async () => {
+  for (const name of ['left', 'in-backup', 'backed-up']) containers.set(name, { status: 'PAUSED', autostart: false });
+  const release = tryLock('in-backup');
+  afterList = () => { containers.get('backed-up').status = 'RUNNING'; };
+  await resumeStalePausedContainersAtBackendBoot(running());
+  release();
+  assert.deepEqual(resumed, ['left']);
+});
+
+test('Wisp stopping ends the autostart at the container it is at, with one line for the start that was cut', async () => {
+  for (const name of ['a', 'b', 'c']) containers.set(name, { status: null, autostart: true });
+  const stopping = new AbortController();
+  onStart = () => {
+    stopping.abort();
+    throw containerError('NO_CONTAINERD', 'Not connected to containerd');
+  };
+  await startAutostartContainersAtBackendBoot({ log, signal: stopping.signal });
+  assert.deepEqual(started, ['a']);
+  assert.equal(warnings.length, 1);
+});

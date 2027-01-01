@@ -26,6 +26,8 @@ export {
   disconnect,
   containerError,
   assertContainerdConnected,
+  isContainerdConnected,
+  subscribeContainerdConnect,
 } from './containerManagerConnection.js';
 
 export {
@@ -93,7 +95,8 @@ export { assertContainerImageDeletable, deleteContainerImage } from './container
 export {
   newImageImportStagingPath,
   storeImagesFromArchive,
-  removeImageImportLeftoversAtBackendBoot,
+  removeImageImportFilesAtBackendBoot,
+  removeImageImportNamesAtBackendBoot,
 } from './containerManagerImageImport.js';
 
 export {

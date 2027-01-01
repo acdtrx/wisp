@@ -26,6 +26,10 @@ let startGate = null;
 let usageGate = null;
 /** When set, publishing a run's name waits for it: the launch is held after its task runs. */
 let publishGate = null;
+/** When set, containerd answers no call about a task. */
+let containerdDown = false;
+/** When set, a removal waits for it once begun (`reached`): what it removes is still there. */
+let removeGate = null;
 const usageReads = [];
 const strayNetns = new Set();
 
@@ -54,6 +58,10 @@ function exitTask(id, code) {
   tellExit(id);
 }
 
+function assertContainerdUp() {
+  if (containerdDown) throw Object.assign(new Error('containerd is not reachable'), { code: 'NO_CONTAINERD' });
+}
+
 const containerManager = {
   validateEnvPatch: () => {},
   applyEnvPatch: () => false,
@@ -75,8 +83,12 @@ const containerManager = {
     tasks.set(opts.id, { status: 'RUNNING', pid: 4000 + tasks.size, exitStatus: null, waiters: [], opts, signals: [] });
     return { pid: tasks.get(opts.id).pid, ip: '10.0.0.5/24' };
   },
-  getOneOffTaskLabels: async (id) => tasks.get(id)?.opts.labels ?? null,
+  getOneOffTaskLabels: async (id) => {
+    assertContainerdUp();
+    return tasks.get(id)?.opts.labels ?? null;
+  },
   getOneOffTask: async (id) => {
+    assertContainerdUp();
     const t = tasks.get(id);
     return t ? { status: t.status, pid: t.pid, exitStatus: t.exitStatus, exitedAt: t.status === 'STOPPED' ? (t.exitedAt ?? null) : null } : null;
   },
@@ -99,11 +111,18 @@ const containerManager = {
     return { cpuSeconds: 5.1, memoryPeakBytes: 210_000_000, oomKills: 0 };
   },
   removeOneOffTask: async (id) => {
+    if (removeGate) {
+      removeGate.reached.resolve(id);
+      await removeGate.open.promise;
+    }
     removed.push(id);
     tasks.delete(id);
     strayNetns.delete(id);
   },
-  listOneOffTasks: async () => [...tasks.entries()].map(([id, t]) => ({ id, labels: t.opts.labels ?? {} })),
+  listOneOffTasks: async () => {
+    assertContainerdUp();
+    return [...tasks.entries()].map(([id, t]) => ({ id, labels: t.opts.labels ?? {} }));
+  },
   listStrayOneOffNetns: async (prefix) => [...strayNetns].filter((n) => n.startsWith(prefix) && !tasks.has(n)),
 };
 
@@ -164,6 +183,8 @@ beforeEach(async () => {
   startGate = null;
   usageGate = null;
   publishGate = null;
+  containerdDown = false;
+  removeGate = null;
   runnerCount += 1;
   runner = {
     name: `r${runnerCount}`,
@@ -201,6 +222,33 @@ const stateIs = (run, state) => async () => {
 };
 const taskOf = (record) => tasks.get(`run-${record.network.mac.replaceAll(':', '')}`);
 const labelsOf = (run, of = runner.name) => ({ 'wisp.runner': of, 'wisp.run': run, 'wisp.run.bridge': 'br0' });
+/** A run's record as a stop of Wisp left it. */
+async function leaveRun(name, state, mac, fields = {}) {
+  mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output'), { recursive: true });
+  await store.writeRun(runner.name, name, {
+    name, state, label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
+    stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
+    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: [], mdnsHostname: null, usage: null,
+    network: { interface: 'br0', mac, ip: null, ip6: null }, ...fields,
+  });
+}
+/** A task as a stop of Wisp left it in containerd, of the run `name` of `runner`. */
+function leaveTask(id, name, status, fields = {}) {
+  tasks.set(id, { status, pid: 20, exitStatus: null, waiters: [], opts: { labels: labelsOf(name) }, signals: [], ...fields });
+}
+/** Wisp's start before its port opens, then what it does once containerd answers. */
+async function takeUpRuns() {
+  const { takeUpRunsAtBoot } = await import('./runnerBoot.js');
+  await takeUpRunsAtBoot();
+}
+async function settleRuns() {
+  const { settleRunsAtBoot } = await import('./runnerBoot.js');
+  await settleRunsAtBoot({ signal: new AbortController().signal });
+}
+async function startWisp() {
+  await takeUpRuns();
+  await settleRuns();
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('a run starts with the runner\'s settings, its name as hostname, and ends exited with its code', async () => {
@@ -442,8 +490,7 @@ test('at Wisp\'s start: a run whose task ended is exited with its code, one whos
   await make('still-on', 'running', '0a:00:00:00:00:04');
   tasks.set('run-0a0000000004', { status: 'RUNNING', pid: 10, exitStatus: null, waiters: [], opts: { labels: labelsOf('still-on') }, signals: [] });
 
-  const { reconcileRunsAtBoot } = await import('./runnerBoot.js');
-  await reconcileRunsAtBoot();
+  await startWisp();
 
   const exited = await until('exited', stateIs('ended-alone', 'ended'));
   assert.equal(exited.outcome, 'exited');
@@ -568,36 +615,26 @@ test('an address held by a run\'s container whose task runs is passed over, neve
 });
 
 test('at Wisp\'s start: a starting run whose own task runs is followed as running, one whose task exited ends exited; one whose address holds another\'s container leaves it; an unreadable record skips only its run; leftovers are swept', async () => {
-  const base = {
-    label: null, outcome: null, exitCode: null, error: null, startedAt: new Date().toISOString(), endedAt: null,
-    stopRequestedAt: null, image: runner.image, imageDigest: 'sha256:abc', command: null, cpuLimit: null, memoryLimitMiB: null,
-    stopGraceSeconds: 1, folders: runner.folders, env: {}, input: [], mdnsHostname: null, usage: null,
-  };
-  const make = async (name, state, mac) => {
-    mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output'), { recursive: true });
-    await store.writeRun(runner.name, name, { ...base, name, state, network: { interface: 'br0', mac, ip: null, ip6: null } });
-  };
-  await make('started-on', 'starting', '0b:00:00:00:00:01');
+  await leaveRun('started-on', 'starting', '0b:00:00:00:00:01');
   tasks.set('run-0b0000000001', { status: 'RUNNING', pid: 11, exitStatus: null, waiters: [], opts: { labels: labelsOf('started-on') }, signals: [] });
-  await make('cut-made', 'starting', '0b:00:00:00:00:02');
+  await leaveRun('cut-made', 'starting', '0b:00:00:00:00:02');
   tasks.set('run-0b0000000002', { status: 'CREATED', pid: 0, exitStatus: null, waiters: [], opts: { labels: labelsOf('cut-made') }, signals: [] });
-  await make('started-ended', 'starting', '0b:00:00:00:00:08');
+  await leaveRun('started-ended', 'starting', '0b:00:00:00:00:08');
   tasks.set('run-0b0000000008', { status: 'STOPPED', pid: 0, exitStatus: 6, exitedAt: new Date(), waiters: [], opts: { labels: labelsOf('started-ended') }, signals: [] });
-  await make('cut-other', 'starting', '0b:00:00:00:00:03');
+  await leaveRun('cut-other', 'starting', '0b:00:00:00:00:03');
   tasks.set('run-0b0000000003', { status: 'RUNNING', pid: 12, exitStatus: null, waiters: [], opts: { labels: labelsOf('someone', 'elsewhere') }, signals: [] });
   mkdirSync(path.join(dir, 'runners', runner.name, 'runs', 'broken-one'), { recursive: true });
   writeFileSync(path.join(dir, 'runners', runner.name, 'runs', 'broken-one', 'run.json'), '{ not json');
-  await make('after-broken', 'running', '0b:00:00:00:00:04');
+  await leaveRun('after-broken', 'running', '0b:00:00:00:00:04');
   tasks.set('run-0b0000000004', { status: 'RUNNING', pid: 13, exitStatus: null, waiters: [], opts: { labels: labelsOf('after-broken') }, signals: [] });
   // What ended runs left: a container whose run is recorded ended, one whose task still runs, and a netns alone.
-  await make('long-ended', 'starting', '0b:00:00:00:00:05');
+  await leaveRun('long-ended', 'starting', '0b:00:00:00:00:05');
   await store.writeRun(runner.name, 'long-ended', { ...(await recordOf('long-ended')), state: 'ended', outcome: 'exited' });
   tasks.set('run-0b0000000005', { status: 'STOPPED', pid: 0, exitStatus: 0, waiters: [], opts: { labels: labelsOf('long-ended') }, signals: [] });
   tasks.set('run-0b0000000006', { status: 'RUNNING', pid: 14, exitStatus: null, waiters: [], opts: { labels: labelsOf('gone-run', 'gone-runner') }, signals: [] });
   strayNetns.add('run-0b0000000007');
 
-  const { reconcileRunsAtBoot } = await import('./runnerBoot.js');
-  await reconcileRunsAtBoot();
+  await startWisp();
 
   const on = await recordOf('started-on');
   assert.equal(on.state, 'running');
@@ -622,6 +659,120 @@ test('at Wisp\'s start: a starting run whose own task runs is followed as runnin
   await until('both ended', async () => (await recordOf('started-on')).state === 'ended' && (await recordOf('after-broken')).state === 'ended');
   tasks.delete('run-0b0000000003');
   tasks.delete('run-0b0000000006');
+});
+
+test('with containerd down at Wisp\'s start: a running run is followed all the same, its name published, and ends with its code once containerd answers', async () => {
+  await leaveRun('still-on', 'running', '0c:00:00:00:00:01', { network: { interface: 'br0', mac: '0c:00:00:00:00:01', ip: '10.0.0.9', ip6: null } });
+  leaveTask('run-0c0000000001', 'still-on', 'RUNNING');
+  containerdDown = true;
+  await takeUpRuns();
+  assert.ok(lifecycle.isRunOn(runner.name, 'still-on'));
+  assert.ok(published.has(`runner/${runner.name}/still-on`));
+  await sleep(20);
+  assert.equal((await recordOf('still-on')).state, 'running');
+  containerdDown = false; // and nothing else is done for it: no settle
+  exitTask('run-0c0000000001', 5);
+  const ended = await until('ended', stateIs('still-on', 'ended'));
+  assert.deepEqual([ended.outcome, ended.exitCode], ['exited', 5]);
+});
+
+test('with containerd down at Wisp\'s start: a running run takes a stop once containerd answers', async () => {
+  await leaveRun('still-on', 'running', '0c:00:00:00:00:02');
+  leaveTask('run-0c0000000002', 'still-on', 'RUNNING');
+  containerdDown = true;
+  await takeUpRuns();
+  containerdDown = false;
+  await lifecycle.stopRun(runner, 'still-on');
+  assert.equal((await until('ended', stateIs('still-on', 'ended'))).outcome, 'stopped');
+});
+
+test('with containerd down at Wisp\'s start: a cut start is on until containerd answers, then followed when its process runs, interrupted when it never did', async () => {
+  await leaveRun('got-far', 'starting', '0c:00:00:00:00:03');
+  leaveTask('run-0c0000000003', 'got-far', 'RUNNING');
+  await leaveRun('cut-made', 'starting', '0c:00:00:00:00:04');
+  leaveTask('run-0c0000000004', 'cut-made', 'CREATED');
+  containerdDown = true;
+  await takeUpRuns();
+  assert.deepEqual(['got-far', 'cut-made'].map((run) => lifecycle.isRunOn(runner.name, run)), [true, true]);
+  containerdDown = false;
+  await settleRuns();
+  assert.equal((await recordOf('got-far')).state, 'running');
+  assert.equal((await recordOf('cut-made')).outcome, 'interrupted');
+  assert.equal(tasks.has('run-0c0000000004'), false);
+  exitTask('run-0c0000000003', 0);
+  assert.equal((await until('ended', stateIs('got-far', 'ended'))).outcome, 'exited');
+});
+
+test('a cut start asked to end before containerd said how far it got ends as asked: signalled when its process runs', async () => {
+  for (const [run, mac] of [['stop-on', '0c:00:00:00:00:05'], ['kill-on', '0c:00:00:00:00:06'], ['stop-off', '0c:00:00:00:00:07']]) {
+    await leaveRun(run, 'starting', mac);
+  }
+  leaveTask('run-0c0000000005', 'stop-on', 'RUNNING');
+  leaveTask('run-0c0000000006', 'kill-on', 'RUNNING');
+  const signals = ['run-0c0000000005', 'run-0c0000000006'].map((id) => tasks.get(id).signals);
+  await takeUpRuns();
+  await lifecycle.stopRun(runner, 'stop-on');
+  await lifecycle.killRun(runner, 'kill-on');
+  await lifecycle.stopRun(runner, 'stop-off');
+  await settleRuns();
+  const outcomes = [];
+  for (const run of ['stop-on', 'kill-on', 'stop-off']) outcomes.push((await until(run, stateIs(run, 'ended'))).outcome);
+  assert.deepEqual(outcomes, ['stopped', 'killed', 'stopped']);
+  assert.deepEqual(signals, [['SIGTERM'], ['SIGKILL']]);
+});
+
+test('a cut start that containerd does not tell about is asked about again, and keeps neither the start nor the next run waiting', async () => {
+  await leaveRun('cut-made', 'starting', '0c:00:00:00:00:08');
+  await takeUpRuns();
+  containerdDown = true; // it answered, and went away again
+  await settleRuns();
+  assert.equal((await recordOf('cut-made')).state, 'starting');
+  containerdDown = false;
+  assert.equal((await until('asked again', stateIs('cut-made', 'ended'))).outcome, 'interrupted');
+});
+
+test('what the start does late leaves a run started since alone: one running, one still starting', async () => {
+  await takeUpRuns();
+  const on = await lifecycle.createRun(runner, {});
+  const running = await until('running', stateIs(on, 'running'));
+  publishGate = { reached: deferred(), open: deferred() };
+  const starting = await lifecycle.createRun(runner, {});
+  await publishGate.reached.promise; // its task runs, its record still says starting
+  removed.length = 0;
+  await settleRuns();
+  assert.deepEqual(removed, []);
+  assert.equal((await recordOf(on)).state, 'running');
+  assert.equal((await recordOf(starting)).state, 'starting');
+  assert.ok(taskOf(running));
+  assert.ok(published.has(`runner/${runner.name}/${on}`));
+  publishGate.open.resolve();
+  const second = await until('running', stateIs(starting, 'running'));
+  for (const record of [running, second]) exitTask(taskOf(record).opts.id, 0);
+  await until('both ended', async () => await stateIs(on, 'ended')() && await stateIs(starting, 'ended')());
+});
+
+test('a run started beside the late sweep gets neither an address the sweep is at nor its own swept, though a leftover was listed there', async () => {
+  const { poolMac, taskIdForMac } = await import('./macPool.js');
+  const [first, second] = [0, 1].map((i) => poolMac('0123456789abcdef0123456789abcdef', i));
+  await leaveRun('ended-long', 'ended', first);
+  for (const mac of [first, second]) leaveTask(taskIdForMac(mac), 'ended-long', 'STOPPED');
+  const gate = { reached: deferred(), open: deferred() };
+  removeGate = gate;
+  removed.length = 0;
+  const settled = settleRuns();
+  assert.equal(await gate.reached.promise, taskIdForMac(first));
+  removeGate = null;
+  startGate = deferred();
+  const since = await lifecycle.createRun(runner, {});
+  // It has removed the leftover at the second address, and its own task is not made yet.
+  await until('its address', async () => (await recordOf(since)).network.mac === second && !tasks.has(taskIdForMac(second)));
+  gate.open.resolve();
+  await settled;
+  assert.deepEqual(removed, [taskIdForMac(second), taskIdForMac(first)]);
+  startGate.resolve();
+  const running = await until('running', stateIs(since, 'running'));
+  exitTask(taskOf(running).opts.id, 0);
+  await until('ended', stateIs(since, 'ended'));
 });
 
 // Last: Wisp's stop is for good in this process.

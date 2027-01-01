@@ -4,8 +4,9 @@
  *
  * Every run that is on has a handle here, which holds its pool address and
  * follows its end by a wait on its task (retried with a backoff when containerd
- * goes away). A restart of Wisp drops the handles and leaves the runs on; the
- * boot's reconcile (runnerBoot.js) makes them again.
+ * goes away). A restart of Wisp drops the handles and leaves the runs on; its
+ * start makes them again before the port opens (runnerBoot.js), so a run
+ * started since is never taken for one a restart left.
  *
  * Once a run's task is seen ended, its handle is `ending`: no stop, kill or
  * signal is taken for it, and its task is removed and its address given back
@@ -61,7 +62,8 @@ const ADDRESS_PROBE_MS = 60_000;
  * @property {number | null} stopAt - when Wisp asked it to stop (ms)
  * @property {number | null} killAt - when Wisp killed it, or its runner's delete did (ms)
  * @property {boolean} stopSent - its stop is carried out, once: the launch and a stop can both come to it
- * @property {AbortController} abort - cuts the launch, and the end wait
+ * @property {AbortController} abort - cuts the launch; once the task is on, another, which cuts the end wait
+ * @property {boolean} cutStart - its start was cut by a stop of Wisp, and containerd has not yet said how far it got
  * @property {ReturnType<typeof setTimeout> | null} graceTimer
  * @property {boolean} ending - its task is seen ended: no stop, kill or signal is taken for it
  * @property {Set<Promise<void>>} signals - signals sent and not yet answered
@@ -72,6 +74,9 @@ const ADDRESS_PROBE_MS = 60_000;
 
 /** "runner/run" → its handle */
 const handles = new Map();
+
+/** The task ids Wisp's start is removing what an ended run left at: no run takes their address meanwhile. */
+const sweeping = new Set();
 
 let probeTimer = null;
 
@@ -86,11 +91,33 @@ function newHandle(runner, run, fields = {}) {
   const ended = new Promise((resolve) => { markEnded = resolve; });
   const handle = {
     runner, run, phase: 'starting', mac: null, bridge: null, pid: 0, stopGraceSeconds: 0, stopAt: null, killAt: null, stopSent: false,
-    abort: new AbortController(), graceTimer: null, ending: false, signals: new Set(), detached: false,
+    abort: new AbortController(), cutStart: false, graceTimer: null, ending: false, signals: new Set(), detached: false,
     ended, markEnded, ...fields,
   };
   handles.set(keyOf(runner, run), handle);
   return handle;
+}
+
+/**
+ * The run's process runs: a stop or a kill signals it from now on. One that came
+ * while it started aborted the launch, and must not cut the end wait too.
+ */
+function noteTaskOn(handle, pid) {
+  handle.pid = pid;
+  handle.phase = 'running';
+  handle.abort = new AbortController();
+}
+
+/** Carry out a stop or a kill that came before the run's process was known to run. */
+async function carryOutAsked(handle) {
+  if (handle.killAt !== null) await signalRun(handle, 'SIGKILL');
+  else if (handle.stopAt !== null) await sendStop(handle);
+}
+
+/** How a run whose process never ran ends, when a stop or a kill was asked for; null when neither was. */
+function askedOutcome(handle) {
+  if (handle.killAt !== null) return 'killed';
+  return handle.stopAt !== null ? 'stopped' : null;
 }
 
 /** The MACs the runs that are on hold. */
@@ -241,7 +268,7 @@ async function leftoverOfEndedRun(id, labels) {
  * Start the run's task under the pool's first free address. An id containerd
  * holds for what an ended run left is removed, and the address taken; any
  * other (a run that is on, which Wisp does not follow, or a container not of
- * a run) is passed over for the next address.
+ * a run) is passed over for the next address, as is one the start's sweep is at.
  */
 async function startUnderPoolMac(handle, opts) {
   const machineId = await readMachineId();
@@ -250,8 +277,12 @@ async function startUnderPoolMac(handle, opts) {
     handle.mac = null; // the address it tried last is not taken by it: a leftover removed there is free
     const taken = new Set([...heldMacs(), ...passedOver]);
     const mac = firstFreeMac(machineId, taken);
-    handle.mac = mac;
     const id = taskIdForMac(mac);
+    if (sweeping.has(id)) {
+      passedOver.add(mac);
+      continue;
+    }
+    handle.mac = mac;
     await updateRun(handle.runner, handle.run, (r) => ({ ...r, network: { ...r.network, mac } }));
     try {
       return await startOneOffTask({ ...opts, id, mac });
@@ -358,8 +389,7 @@ async function launchTask(handle, runner, record, input) {
     labels: { [RUNNER_LABEL]: handle.runner, [RUN_LABEL]: handle.run, [BRIDGE_LABEL]: bridge },
     signal,
   });
-  handle.pid = pid;
-  handle.phase = 'running';
+  noteTaskOn(handle, pid);
   const ip4 = stripCidr(ip) || null;
   const { ip6 } = await readAddresses(pid);
   const mdnsHostname = await publishRunName(handle.runner, handle.run, ip4, ip6);
@@ -368,9 +398,7 @@ async function launchTask(handle, runner, record, input) {
   }));
   announceRunner(handle.runner);
   ensureAddressProbe();
-  // A stop or a kill that came while the task was being made: carried out now.
-  if (handle.killAt !== null) await signalRun(handle, 'SIGKILL');
-  else if (handle.stopAt !== null) await sendStop(handle);
+  await carryOutAsked(handle);
 }
 
 /**
@@ -380,7 +408,7 @@ async function launchTask(handle, runner, record, input) {
  */
 async function endUnstarted(handle, err) {
   await beginEnd(handle);
-  const outcome = handle.killAt !== null ? 'killed' : handle.stopAt !== null ? 'stopped' : 'failed';
+  const outcome = askedOutcome(handle) ?? 'failed';
   if (outcome === 'failed') {
     log().warn({ err: err?.message || err, code: err?.code, runner: handle.runner, run: handle.run }, '[runners] a run failed to start');
   }
@@ -660,10 +688,11 @@ export async function endRunsOf(runner) {
  * Follow a run recorded as `running` that Wisp did not start in this
  * process: its address held again, its name published again, a stop's grace
  * armed again for what is left of it, and its end waited for — or recorded at
- * once, when its task ended while Wisp was down or is gone.
+ * once, when its task ended while Wisp was down or is gone. Needs no
+ * containerd: with it down, the wait for the end asks again until it answers.
  */
-export async function adoptRun(runnerRecord, record) {
-  const handle = newHandle(runnerRecord.name, record.name, {
+export async function adoptRun(runner, record) {
+  const handle = newHandle(runner, record.name, {
     phase: 'running', mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
   });
   if (record.stopRequestedAt) {
@@ -671,6 +700,11 @@ export async function adoptRun(runnerRecord, record) {
     const remainingMs = handle.stopAt + record.stopGraceSeconds * 1000 - Date.now();
     sendStop(handle, { remainingMs }).catch(() => { /* the timer only arms: nothing is sent now */ });
   }
+  await followAgain(handle, record);
+}
+
+/** Publish the name of a run that Wisp did not start in this process, and follow it to its end in the background. */
+async function followAgain(handle, record) {
   if (record.network.ip || record.network.ip6) {
     await publishRunName(handle.runner, handle.run, record.network.ip, record.network.ip6);
   }
@@ -681,64 +715,128 @@ export async function adoptRun(runnerRecord, record) {
 }
 
 /**
- * A run recorded as `starting` that Wisp did not start in this process: Wisp
- * stopped while it started. A task of its own that was started (it runs, or
+ * Hold a run recorded as `starting` that Wisp did not start in this process
+ * (Wisp stopped while it started): it is on, and keeps its address, until
+ * containerd says how far its start got (settleCutStarts). A stop or a kill
+ * meanwhile is carried out then.
+ */
+export function holdCutStart(runner, record) {
+  newHandle(runner, record.name, {
+    cutStart: true, mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
+    stopAt: record.stopRequestedAt ? Date.parse(record.stopRequestedAt) : null,
+  });
+}
+
+/**
+ * Settle a held cut start. A task of its own that was started (it runs, or
  * it has exited since) means the start got that far: the run is recorded
  * `running` and followed, as any run on at a restart (docs/specs/RUNNERS.md, A
  * run). Otherwise (no task, or one made and never started) what its launch made
  * is removed (a container at its address that is not its own is left), and it
- * ends `interrupted`.
+ * ends `interrupted`, or as it was asked to.
  */
-export async function reconcileStartingRun(runnerRecord, record) {
-  const id = record.network.mac ? taskIdForMac(record.network.mac) : null;
+async function settleCutStart(handle) {
+  const { runner, run } = handle;
+  const id = handle.mac ? taskIdForMac(handle.mac) : null;
   const labels = id ? await getOneOffTaskLabels(id) : null;
-  const own = labels?.[RUNNER_LABEL] === runnerRecord.name && labels?.[RUN_LABEL] === record.name;
+  const own = labels?.[RUNNER_LABEL] === runner && labels?.[RUN_LABEL] === run;
   const task = own ? await getOneOffTask(id) : null;
+  if (handle.detached) return;
   if (task?.status === 'RUNNING' || task?.status === 'STOPPED') {
+    noteTaskOn(handle, task.pid);
+    handle.bridge = labels[BRIDGE_LABEL] ?? handle.bridge;
     const { ip, ip6 } = task.status === 'RUNNING' ? await readAddresses(task.pid) : { ip: null, ip6: null };
-    const mdnsHostname = ip || ip6 ? `${sanitizeHostname(`${runnerRecord.name}-${record.name}`)}.local` : null;
-    const running = await updateRun(runnerRecord.name, record.name, (r) => ({
-      ...r, state: 'running', network: { ...r.network, interface: labels[BRIDGE_LABEL] ?? r.network.interface, ip, ip6 }, mdnsHostname,
+    const mdnsHostname = ip || ip6 ? `${sanitizeHostname(`${runner}-${run}`)}.local` : null;
+    const running = await updateRun(runner, run, (r) => ({
+      ...r, state: 'running', network: { ...r.network, interface: handle.bridge, ip, ip6 }, mdnsHostname,
     }));
-    log().info({ runner: runnerRecord.name, run: record.name, task: task.status }, '[runners] a run Wisp stopped while it started had started: followed as running');
-    await adoptRun(runnerRecord, running);
+    handle.cutStart = false;
+    log().info({ runner, run, task: task.status }, '[runners] a run Wisp stopped while it started had started: followed as running');
+    announceRunner(runner);
+    await followAgain(handle, running);
+    if (task.status === 'STOPPED') return;
+    await carryOutAsked(handle).catch((err) => {
+      log().warn({ err: err?.message || err, runner, run }, '[runners] signalling a run asked to end before it was followed failed');
+    });
     return;
   }
-  const handle = newHandle(runnerRecord.name, record.name, {
-    mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
-  });
+  handle.cutStart = false;
   await removeOwnTask(handle, 'removing what a cut start made');
-  await recordEnd(handle, { outcome: 'interrupted', exitCode: null, usage: null, error: null });
+  await recordEnd(handle, { outcome: askedOutcome(handle) ?? 'interrupted', exitCode: null, usage: null, error: null });
 }
 
 /**
- * At Wisp's start, once the runs are followed again: remove what ended runs
- * left in containerd and the netns, when an end could not remove it. A run's
- * container is removed only as leftoverOfEndedRun says; a netns `run-…` only
- * when no containerd container and no Wisp container holds its name.
+ * Settle every cut start held, one after the other. One whose state containerd
+ * does not tell is asked about again with a backoff, in the background: the
+ * others, and the caller, do not wait for it.
+ * @param {{ signal: AbortSignal }} opts - Wisp is stopping: the rest is left for its next start
  */
-export async function sweepRunLeftovers() {
-  const held = new Set([...heldMacs()].map(taskIdForMac));
+export async function settleCutStarts({ signal }) {
+  for (const handle of [...handles.values()]) {
+    if (signal.aborted) return;
+    if (handle.cutStart) await settleOrAskAgain(handle, WAIT_RETRY_MIN_MS);
+  }
+}
+
+async function settleOrAskAgain(handle, retryMs) {
+  if (handle.detached) return;
+  try {
+    await settleCutStart(handle);
+  } catch (err) {
+    if (handle.detached) return;
+    log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] telling how far a cut start got failed: asking again');
+    sleep(retryMs, handle.abort.signal).then(() => settleOrAskAgain(handle, Math.min(retryMs * 2, WAIT_RETRY_MAX_MS)));
+  }
+}
+
+/**
+ * Remove what ended runs left in containerd and the netns, when an end could
+ * not remove it. A run's container is removed only as leftoverOfEndedRun says;
+ * a netns `run-…` only when no containerd container and no Wisp container holds
+ * its name. Runs can start meanwhile: see sweepAddress.
+ * @param {{ signal: AbortSignal }} opts - Wisp is stopping: the rest is left for its next start
+ */
+export async function sweepRunLeftovers({ signal }) {
   for (const { id, labels } of await listOneOffTasks()) {
-    if (!labels[RUNNER_LABEL] || held.has(id)) continue;
-    const leftover = await leftoverOfEndedRun(id, labels);
-    if (!leftover) {
-      log().warn({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] a run\'s container that Wisp does not follow is left: its task runs, or its run is not known to have ended');
-      continue;
-    }
-    log().info({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] removing what an ended run left');
-    await removeOneOffTask(id, { bridge: leftover.bridge }).catch((err) => {
-      log().warn({ err: err?.message || err, task: id }, '[runners] removing what an ended run left failed');
+    if (signal.aborted) return;
+    if (!labels[RUNNER_LABEL]) continue;
+    await sweepAddress(id, async () => {
+      const leftover = await leftoverOfEndedRun(id, labels);
+      if (!leftover) {
+        log().warn({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] a run\'s container that Wisp does not follow is left: its task runs, or its run is not known to have ended');
+        return;
+      }
+      log().info({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] removing what an ended run left');
+      await removeOneOffTask(id, { bridge: leftover.bridge }).catch((err) => {
+        log().warn({ err: err?.message || err, task: id }, '[runners] removing what an ended run left failed');
+      });
     });
   }
   for (const id of await listStrayOneOffNetns(TASK_ID_PREFIX)) {
-    if (held.has(id)) continue;
-    log().info({ netns: id }, '[runners] removing the netns an ended run left');
-    // Its container, which named its bridge, is gone: its lease is released on the default bridge, where most runs are.
-    const bridge = await getDefaultBridge().catch(() => null /* no default bridge: the netns still goes */);
-    await removeOneOffTask(id, { bridge }).catch((err) => {
-      log().warn({ err: err?.message || err, netns: id }, '[runners] removing the netns an ended run left failed');
+    if (signal.aborted) return;
+    await sweepAddress(id, async () => {
+      log().info({ netns: id }, '[runners] removing the netns an ended run left');
+      // Its container, which named its bridge, is gone: its lease is released on the default bridge, where most runs are.
+      const bridge = await getDefaultBridge().catch(() => null /* no default bridge: the netns still goes */);
+      await removeOneOffTask(id, { bridge }).catch((err) => {
+        log().warn({ err: err?.message || err, netns: id }, '[runners] removing the netns an ended run left failed');
+      });
     });
+  }
+}
+
+/**
+ * Look at, and remove, what is at the address of task `id`, unless a run that
+ * is on holds it: what was listed there may have made room for that run's since.
+ * No run takes the address until this is done.
+ */
+async function sweepAddress(id, sweep) {
+  if ([...heldMacs()].some((mac) => taskIdForMac(mac) === id)) return;
+  sweeping.add(id);
+  try {
+    await sweep();
+  } finally {
+    sweeping.delete(id);
   }
 }
 

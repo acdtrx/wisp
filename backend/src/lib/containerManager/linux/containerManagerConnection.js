@@ -36,7 +36,7 @@ const containerdConnected = createEmitter('[containerManager] connect', () => co
 const containerdDisconnected = createEmitter('[containerManager] disconnect', () => containerState.logger);
 const containerdConnectFailed = createEmitter('[containerManager] connect-failed', () => containerState.logger);
 
-/** Subscribe to containerd-ready events; handler fires after each successful connect. */
+/** Subscribe to containerd-ready events; handler fires after each successful connect. No replay: see isContainerdConnected. */
 export const subscribeContainerdConnect = containerdConnected.subscribe;
 
 /** Subscribe to containerd-disconnect events; handler fires when the client is torn down. */
@@ -399,6 +399,11 @@ export function disconnect() {
   containerState.containerStartTimes.clear();
   containerState.logger = null;
   containerdDisconnected.emit();
+}
+
+/** Whether Wisp has reached containerd since `connect()`: it stays so while containerd restarts. */
+export function isContainerdConnected() {
+  return containerState.connected;
 }
 
 /** Throws NO_CONTAINERD unless Wisp is connected to containerd: a command answers it before it starts anything. */

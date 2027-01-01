@@ -18,11 +18,8 @@ import { checkRuntimeEnvFile } from './lib/loadRuntimeEnv.js';
 import { migrateState } from './lib/stateMigrations.js';
 import { notifySystemdReady, takeNotifySocket } from './lib/systemdReady.js';
 import { DEV_LOG_TRANSPORT } from './lib/logFormat.js';
-import {
-  startAutostartContainersAtBackendBoot,
-  resumeStalePausedContainersAtBackendBoot,
-  removeImageImportLeftoversAtBackendBoot,
-} from './lib/containerManager/index.js';
+import { removeImageImportFilesAtBackendBoot } from './lib/containerManager/index.js';
+import { runContainerBootSteps } from './lib/containerBootSteps.js';
 import {
   startContainerBackupScheduler,
   stopContainerBackupScheduler,
@@ -40,7 +37,7 @@ import { start as startDiskMonitor, stop as stopDiskMonitor } from './lib/storag
 import { connect as connectMdns, disconnect as disconnectMdns } from './lib/mdns/index.js';
 import { checkDefaultBridgeOverride, getDefaultBridge } from './lib/networking/index.js';
 import { startContainerMdnsReconciler, stopContainerMdnsReconciler } from './lib/containerMdnsReconciler.js';
-import { reconcileRunsAtBoot, detachRuns } from './lib/runners/index.js';
+import { takeUpRunsAtBoot, detachRuns } from './lib/runners/index.js';
 import { startMdnsProbeRecovery, stopMdnsProbeRecovery } from './lib/mdnsProbeRecovery.js';
 import { startWispDiscovery, stopWispDiscovery } from './lib/wispDiscovery.js';
 
@@ -204,16 +201,14 @@ async function main() {
   unsubscribeMountHotplug = installMountHotplugHandlers(app.log);
   stopMountRetry = startAutoMountRetry(app.log);
 
-  // An image upload a crash cut short: its staging file, its own image names.
-  await removeImageImportLeftoversAtBackendBoot(app.log);
-  // A paused task at boot can only be a backup interrupted by a crash —
-  // resume before autostart so the pass sees accurate states.
-  await resumeStalePausedContainersAtBackendBoot(app.log);
-  await startAutostartContainersAtBackendBoot(app.log);
-  // Runs a restart of Wisp or of the host left recorded as on: followed
-  // again, or ended (docs/specs/RUNNERS.md, A run). After mDNS connects:
-  // a run that is on gets its .local name again.
-  await reconcileRunsAtBoot();
+  // What a crash or a restart left that must be told apart from what commands
+  // begin once the port opens: an image upload's staging file, and the runs
+  // recorded as on. After mDNS connects: a run that is on gets its .local name again.
+  await removeImageImportFilesAtBackendBoot(app.log);
+  await takeUpRunsAtBoot();
+  // After the mounts, which containers started here may bind. With containerd
+  // down this waits for nothing: the steps run when it first answers.
+  await runContainerBootSteps({ log: app.log, signal: containerBootSteps.signal });
 
   // The container mDNS reconciler subscribes to
   // containerManager.subscribeContainerNetworkChange, which replays current
@@ -244,6 +239,8 @@ async function main() {
 const SHUTDOWN_DEADLINE_MS = 10_000;
 
 let shuttingDown = false;
+/** Aborted at shutdown: the container boot steps, which can run late, stop. */
+const containerBootSteps = new AbortController();
 let unsubscribeMountHotplug = null;
 let stopMountRetry = null;
 
@@ -265,6 +262,7 @@ async function shutdown(signal) {
   // No job starts from here on: the listener and `/mcp` take requests until
   // app.close(), so the starter refuses them; then what starts jobs on its own stops.
   refuseNewJobs();
+  containerBootSteps.abort();
   stopHourlyUpdateChecks();
   stopCertificateChecks();
   stopWispUpdateChecker();

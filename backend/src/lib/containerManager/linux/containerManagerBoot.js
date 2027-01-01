@@ -1,22 +1,24 @@
 /**
- * The container passes at backend boot: autostart, and resuming a task an
- * interrupted backup left paused.
+ * The container passes of Wisp's start: resuming a task an interrupted backup
+ * left paused, and autostart. They run once, when containerd first answers,
+ * which can be after the port opened (lib/containerBootSteps.js): each container is
+ * acted on under the embedder's operation lock, and one a command holds is
+ * passed over. `signal` ends a pass between two containers.
  */
-import { containerState } from './containerManagerConnection.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
 import { tryAcquireOperationLock } from './containerOperationGuard.js';
 import { listContainers } from './containerManagerList.js';
-import { resumeContainer } from './containerManagerLifecycle.js';
+import { getTaskState, resumeContainer } from './containerManagerLifecycle.js';
+import { wasStartedOrStopped } from './containerManagerRestartState.js';
 import { startContainer } from './containerManagerStart.js';
 
 /**
  * Start every container with autostart enabled that is not already running.
- * Best-effort: logs and continues on per-container failure (host boot / backend restart).
- * Each start holds the embedder's operation lock; a busy container is skipped.
+ * Best-effort: logs and continues on per-container failure. One started or
+ * stopped through Wisp since it started is left as that command left it.
+ * @param {{ log: object, signal: AbortSignal }} opts
  */
-export async function startAutostartContainersAtBackendBoot(log) {
-  if (!containerState.connected) return;
-
+export async function startAutostartContainersAtBackendBoot({ log, signal }) {
   let list;
   try {
     list = await listContainers();
@@ -26,6 +28,7 @@ export async function startAutostartContainersAtBackendBoot(log) {
   }
 
   for (const c of list) {
+    if (signal.aborted) return;
     if (c.state === 'running') continue;
 
     let autostart = false;
@@ -44,6 +47,10 @@ export async function startAutostartContainersAtBackendBoot(log) {
       continue;
     }
     try {
+      if (wasStartedOrStopped(c.name)) {
+        log.info({ container: c.name }, 'Container autostart skipped: it was started or stopped since Wisp started');
+        continue;
+      }
       await startContainer(c.name);
     } catch (err) {
       log.warn({ err, container: c.name }, 'Container autostart failed');
@@ -54,14 +61,13 @@ export async function startAutostartContainersAtBackendBoot(log) {
 }
 
 /**
- * Resume any container whose task is still paused at backend boot.
- * Wisp exposes no user-facing pause — tasks are only ever paused around a
- * backup archive, so a paused task at boot means a backup was interrupted
- * by a crash. Best-effort: logs and continues per container.
+ * Resume any container whose task a backup left paused when a crash cut it.
+ * Wisp exposes no user-facing pause: a task is only ever paused around a
+ * backup's archive, under the container's lock, so one paused with the lock
+ * free has nobody left to resume it. Best-effort: logs and continues per container.
+ * @param {{ log: object, signal: AbortSignal }} opts
  */
-export async function resumeStalePausedContainersAtBackendBoot(log) {
-  if (!containerState.connected) return;
-
+export async function resumeStalePausedContainersAtBackendBoot({ log, signal }) {
   let list;
   try {
     list = await listContainers();
@@ -71,12 +77,22 @@ export async function resumeStalePausedContainersAtBackendBoot(log) {
   }
 
   for (const c of list) {
+    if (signal.aborted) return;
     if (c.state !== 'paused') continue;
+    const release = tryAcquireOperationLock(c.name, 'resume');
+    if (!release) {
+      log.info({ container: c.name }, 'Paused container left as it is: another operation on it is in progress');
+      continue;
+    }
     try {
+      // The backup that had it paused when the list was read may have ended since.
+      if ((await getTaskState(c.name))?.status !== 'PAUSED') continue;
       await resumeContainer(c.name);
       log.info({ container: c.name }, 'Resumed container left paused by an interrupted backup');
     } catch (err) {
       log.warn({ err, container: c.name }, 'Failed to resume stale paused container');
+    } finally {
+      release();
     }
   }
 }

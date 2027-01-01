@@ -44,6 +44,14 @@ export function disconnect() {
   containerState.containerStartTimes.clear();
 }
 
+export function isContainerdConnected() {
+  return false;
+}
+
+export function subscribeContainerdConnect() {
+  return () => {};
+}
+
 function noContainerd() {
   return containerError('NO_CONTAINERD', 'Not connected to containerd');
 }
@@ -268,7 +276,9 @@ export async function storeImagesFromArchive() {
 }
 
 /** No import runs here (no containerd): nothing to leave behind. */
-export async function removeImageImportLeftoversAtBackendBoot() {}
+export async function removeImageImportFilesAtBackendBoot() {}
+
+export async function removeImageImportNamesAtBackendBoot() {}
 
 export async function getImageDigest() {
   return null;
