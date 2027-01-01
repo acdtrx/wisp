@@ -118,6 +118,8 @@ async function backupAutoBackupContainers(trigger, log) {
   let backedUp = 0;
   let failed = 0;
   let skipped = 0;
+  /** The manifests the run has read: each retention lists its destination again, and reads only the new ones. */
+  const manifests = new Map();
 
   for (const name of names) {
     let ack;
@@ -126,7 +128,7 @@ async function backupAutoBackupContainers(trigger, log) {
         name,
         origin: 'scheduled',
         destinationIds: schedule.destinationIds,
-        afterEach: (dest) => pruneScheduledBackups(name, dest, allowedRoots, log),
+        afterEach: (dest) => pruneScheduledBackups(name, dest, { allowedRoots, manifests, log }),
         log,
       });
     } catch (err) {
@@ -149,10 +151,10 @@ async function backupAutoBackupContainers(trigger, log) {
 }
 
 /** Retention over the backups at `dest` that are the container's, its earlier names' folders included. */
-async function pruneScheduledBackups(name, dest, allowedRoots, log) {
+async function pruneScheduledBackups(name, dest, { allowedRoots, manifests, log }) {
   let rows;
   try {
-    rows = (await listOwnedContainerBackups([dest])).filter((row) => row.workload === name);
+    rows = (await listOwnedContainerBackups([dest], manifests)).filter((row) => row.workload === name);
   } catch (err) {
     log.warn({ err, container: name, destination: dest.id }, 'Backup scheduler: retention listing failed');
     return;

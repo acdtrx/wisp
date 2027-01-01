@@ -358,9 +358,10 @@ export async function createContainerBackup(name, destinationPath, { onProgress,
  * List container backups under each destination's `containers/` subdirectory.
  *
  * @param {Array<{ id: string, path: string, label: string }>} destinations - Caller-supplied roots; `id` is opaque (the route layer maps it to/from the API's `destinationId`).
+ * @param {Map<string, object>} [manifests] - the manifests read so far, by backup path: for a caller that lists again and again, which then reads only the new ones. A manifest is written once, and last.
  * @returns {Promise<Array<{ name: string, workloadId: unknown, timestamp: string, destinationId: string, destinationLabel: string, path: string, sizeBytes?: number, image?: string | null }>>} - `name` is the folder's; `workloadId` what the manifest holds as the container's `uuid`, unchecked; `path` is internal, routes drop it before serializing.
  */
-export async function listContainerBackups(destinations) {
+export async function listContainerBackups(destinations, manifests = new Map()) {
   const results = [];
   for (const dest of (Array.isArray(destinations) ? destinations : [])) {
     const basePath = dest && typeof dest.path === 'string' ? dest.path : null;
@@ -392,14 +393,15 @@ export async function listContainerBackups(destinations) {
       for (const ts of timestamps) {
         if (!ts.isDirectory()) continue;
         const backupPath = join(cPath, ts.name);
-        const manifestPath = join(backupPath, 'manifest.json');
-        let manifest = null;
-        try {
-          const raw = await readFile(manifestPath, 'utf8');
-          manifest = JSON.parse(raw);
-        } catch {
-          /* Not a valid container backup dir — skip silently. */
-          continue;
+        let manifest = manifests.get(backupPath);
+        if (!manifest) {
+          try {
+            manifest = JSON.parse(await readFile(join(backupPath, 'manifest.json'), 'utf8'));
+          } catch {
+            /* Not a valid container backup dir — skip silently. */
+            continue;
+          }
+          manifests.set(backupPath, manifest);
         }
         if (manifest?.type !== 'container') continue;
 

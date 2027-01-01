@@ -47,9 +47,11 @@ export async function listOwnedVmBackups(destinations) {
  * The same for containers, from their records, so with containerd away too. A container
  * whose record cannot be read owns none until it is repaired: its backups are still
  * listed, to restore as new.
+ * @param {Array<{ id: string, path: string, label: string }>} destinations
+ * @param {Map<string, object>} [manifests] - those a caller that lists again has read (`listContainerBackups`)
  */
-export async function listOwnedContainerBackups(destinations) {
-  const [rows, containers] = await Promise.all([listContainerBackups(destinations), listReadableContainers()]);
+export async function listOwnedContainerBackups(destinations, manifests) {
+  const [rows, containers] = await Promise.all([listContainerBackups(destinations, manifests), listReadableContainers()]);
   return withWorkload(rows, containers, (row) => row.name);
 }
 

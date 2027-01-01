@@ -3,8 +3,7 @@
  * stores mocked (node --test --experimental-test-module-mocks): the container
  * backup operation, its lock and the job starter are the real ones. Every
  * mocked call is recorded in `calls`, in order; a test sets what a mocked
- * function does in `impl`.
- */
+ * function does in `impl`. */
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -54,6 +53,16 @@ function fakeLog() {
 
 const LOCAL = { id: 'local', path: '/backups', label: 'Local' };
 
+/** One backup to each destination, as lib/backupDestinations.js runs them. */
+async function backupToEach(destinations, { push, backupOne, afterEach }) {
+  let last;
+  for (const dest of destinations) {
+    last = await backupOne(dest, push);
+    await afterEach?.(dest);
+  }
+  return last;
+}
+
 test('a container busy with another operation is skipped; the run goes on to the next', async () => {
   impl.getSettings = async () => ({ backupSchedule: { destinationIds: ['local'], retainDays: 7, retainWeeks: 4 } });
   impl.listConfiguredBackupRoots = () => ['/backups'];
@@ -61,14 +70,7 @@ test('a container busy with another operation is skipped; the run goes on to the
   impl.getContainerConfig = async (name) => ({ autoBackup: name !== 'off' });
   impl.assertContainerState = async () => {};
   impl.resolveBackupDestinations = async () => [LOCAL];
-  impl.backupToEachDestination = async (destinations, { push, backupOne, afterEach }) => {
-    let last;
-    for (const dest of destinations) {
-      last = await backupOne(dest, push);
-      await afterEach?.(dest);
-    }
-    return last;
-  };
+  impl.backupToEachDestination = backupToEach;
   impl.createContainerBackup = async () => ({ timestamp: '2026-11-20T03-00-00' });
   impl.listContainerBackups = async () => [];
   impl.listReadableContainers = async () => [];
@@ -86,4 +88,65 @@ test('a container busy with another operation is skipped; the run goes on to the
   assert.ok(log.lines.some(([level, fields, message]) => level === 'warn' && fields.container === 'busy'
     && fields.code === 'CONTAINER_BUSY' && message === 'Backup scheduler: container busy or gone, skipping container'));
   assert.deepEqual(log.lines.at(-1), ['info', { trigger: 'test', backedUp: 1, failed: 0, skipped: 1 }, 'Backup scheduler: run finished']);
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The folder name of a backup taken `days` days ago, at `time` UTC. */
+const stamp = (days, time = '03-00-00') => `${new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10)}T${time}`;
+
+test('a run reads each manifest at a destination once, and prunes each container after its own backup there by all that is its', async () => {
+  const destinations = ['local', 'nas'].map((id) => ({ id, path: `/${id}`, label: id }));
+  const names = ['one', 'two', 'three', 'four'];
+  const workloadId = (name) => `id-of-${name}`;
+  /** What is on the destinations: each backup's path → its manifest. */
+  const stored = new Map();
+  const write = (dest, folder, timestamp, manifest) => stored.set(`${dest.path}/containers/${folder}/${timestamp}`, { origin: 'scheduled', ...manifest });
+  for (const dest of destinations) {
+    for (const name of names) {
+      // Today's earlier one gives way to the run's own; of the three days kept, the oldest has two.
+      for (const at of [stamp(0, '00-00-00'), stamp(1), stamp(2), stamp(2, '01-00-00'), stamp(3)]) write(dest, name, at, { workloadId: workloadId(name) });
+      write(dest, name, stamp(9), { workloadId: workloadId(name), origin: 'manual' });
+    }
+    write(dest, 'two-before', stamp(4), { workloadId: workloadId('two') }); // from before its rename
+    write(dest, 'one', stamp(5), { workloadId: 'of-one-gone' }); // another container's, which had the name
+  }
+
+  impl.getSettings = async () => ({ backupSchedule: { destinationIds: ['local', 'nas'], retainDays: 3, retainWeeks: 0 } });
+  impl.listContainers = async () => names.map((name) => ({ name }));
+  impl.getContainerConfig = async () => ({ autoBackup: true });
+  impl.assertContainerState = async () => {};
+  impl.resolveBackupDestinations = async () => destinations;
+  impl.backupToEachDestination = backupToEach;
+  impl.listReadableContainers = async () => names.map((name) => ({ name, uuid: workloadId(name) }));
+  // The manager's contract: what is there now, a manifest read unless the caller has it.
+  const manifestReads = [];
+  impl.listContainerBackups = async ([dest], manifests = new Map()) => [...stored].filter(([path]) => path.startsWith(`${dest.path}/`)).map(([path, onDisk]) => {
+    if (!manifests.has(path)) {
+      manifestReads.push(path);
+      manifests.set(path, onDisk);
+    }
+    const [name, timestamp] = path.split('/').slice(-2);
+    return { name, timestamp, path, ...manifests.get(path) };
+  });
+  const made = stamp(0, '23-59-59');
+  const steps = [];
+  impl.createContainerBackup = async (name, path) => {
+    write({ path }, name, made, { workloadId: workloadId(name) });
+    steps.push(`backup ${name}`);
+    return { timestamp: made };
+  };
+  impl.deleteContainerBackup = async (path) => {
+    stored.delete(path);
+    steps.push(`prune ${path}`);
+  };
+
+  await runScheduledBackups({ trigger: 'test', log: fakeLog() });
+
+  const pruned = (dest, name) => [
+    `${name}/${stamp(0, '00-00-00')}`, `${name}/${stamp(2, '01-00-00')}`, `${name}/${stamp(3)}`, ...(name === 'two' ? [`two-before/${stamp(4)}`] : []),
+  ].map((backup) => `prune /${dest}/containers/${backup}`);
+  assert.deepEqual(steps, names.flatMap((name) => ['local', 'nas'].flatMap((dest) => [`backup ${name}`, ...pruned(dest, name)])));
+  // At each destination: six of each container, two more, and the one the run made of each.
+  assert.equal(manifestReads.length, 2 * (4 * 6 + 2 + 4));
+  assert.equal(new Set(manifestReads).size, manifestReads.length);
 });
