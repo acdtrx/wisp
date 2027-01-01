@@ -286,7 +286,18 @@ group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metada
 `surface-sidebar` is under the 4.5:1 that `FRONTEND-RULES.md` asks for, and the comment in
 `index.css` that calls muted text the floor is wrong with it.
 
-**Three VM values libvirt or QEMU may refuse.** `cpuMode: "qemu64"` is written in a form
-libvirt refuses, `machineType: "i440fx"` is not a QEMU machine name, and the cloud-init
-network section is written into user-data.
+**The "Generic x86-64" CPU model is written as a mode libvirt does not have.** Expert
+settings sends `cpuMode: "qemu64"`, written as `<cpu mode='qemu64'>`; libvirt's schema
+takes `custom`, `host-model`, `host-passthrough` and `maximum`, and a named model is a
+`<model>` under `custom`. Checked against libvirt's documentation, on no host.
+
+**A VM's `machineType` is not checked by Wisp.** The API takes any string and writes it
+as given, so a name QEMU does not have is refused by libvirt in the create's job; no
+control in the UI sends one.
+
+**The seed's network section is where cloud-init does not read it.** It is a `network:`
+key in user-data; cloud-init takes a NoCloud seed's network from a `network-config` file
+and lets user-data change none, so the match on the first adapter's MAC does nothing and
+the guest gets cloud-init's own default, DHCP on its first interface. Checked against
+cloud-init's documentation, on no host.
 
