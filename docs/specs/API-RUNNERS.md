@@ -40,6 +40,9 @@ jobs and the events stream are [API.md](API.md)'s. This file holds what those do
 - **The start answers once every part is checked and the run is named, before anything is
   unpacked.** What follows is in the run's record: a start that fails from there is a run
   that ended `failed`, never an error of the request.
+- **A part is checked as it arrives**, so the answer follows the upload's last byte by no
+  more than a short request takes, whatever the input's size. A refusal is answered once
+  the whole upload is in.
 - **A stop and a kill** answer once the signal is sent; the end is in the record. A second
   stop changes nothing. A kill ends a stop's wait, and the outcome is `killed`.
 - **`logs`** streams as a container's does: a `history` event with the last lines, then a
