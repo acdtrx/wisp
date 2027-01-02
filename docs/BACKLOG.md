@@ -42,10 +42,6 @@ client identity comes from the container's name, not its MAC, so on one LAN both
 given one address; a part of the host's own in the CNI container ID would keep them
 apart, at the cost of one new lease for each container.
 
-**A container's DHCP lease is never released to the LAN's server.** At a container's
-delete `cni-dhcp` fails to send the release because the interface is already gone, so
-the server keeps the lease until it expires.
-
 **Stuck-probe recovery misses removals outside Wisp.** When avahi and systemd-networkd
 restart together, as after an unattended upgrade, every `.local` name Wisp publishes can
 stay dead until Wisp next removes an interface; committing again a group that is still
