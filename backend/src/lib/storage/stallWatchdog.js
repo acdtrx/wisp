@@ -17,37 +17,44 @@ function combineProbes(probe) {
 
 export function createStallWatchdog({ stallMs, onStall, probe: probes }) {
   const probe = combineProbes(probes);
+  /* The least time between two reads of the probe. */
+  const intervalMs = Math.min(15_000, Math.max(1_000, stallMs / 4));
   let last = Date.now();
   let lastProbe;
   let fired = false;
-  let checking = false;
-  const timer = setInterval(async () => {
-    if (fired || checking) return;
-    checking = true;
-    try {
-      if (probe) {
-        const value = await probe().catch(() => undefined /* a probe that fails reads as no progress */);
-        if (value !== undefined && value !== lastProbe) {
-          lastProbe = value;
-          last = Date.now();
-        }
+  let stopped = false;
+  let timer;
+
+  async function check() {
+    if (probe) {
+      const value = await probe().catch(() => undefined /* a probe that fails reads as no progress */);
+      if (value !== undefined && value !== lastProbe) {
+        lastProbe = value;
+        last = Date.now();
       }
-      if (!fired && Date.now() - last >= stallMs) {
-        fired = true;
-        clearInterval(timer);
-        onStall();
-      }
-    } finally {
-      checking = false;
     }
-  }, Math.min(15_000, Math.max(1_000, stallMs / 4)));
-  timer.unref?.();
+    if (stopped) return;
+    const left = last + stallMs - Date.now();
+    if (left <= 0) {
+      fired = true;
+      onStall();
+      return;
+    }
+    // The last wait stretches to end at the limit itself: a check there keeps the
+    // interval from the one before, and nothing is stopped later than its limit.
+    timer = setTimeout(check, left < 2 * intervalMs ? left : intervalMs);
+    timer.unref?.();
+  }
+  // At once, so that what a probe reads at the start is not taken for progress later.
+  check();
+
   return {
     poke() {
       last = Date.now();
     },
     stop() {
-      clearInterval(timer);
+      stopped = true;
+      clearTimeout(timer);
     },
     get fired() {
       return fired;
