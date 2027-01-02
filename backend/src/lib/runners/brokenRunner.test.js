@@ -299,6 +299,20 @@ test('a runner whose runs cannot be listed is broken the same way, and the other
   assert.equal(await deleteRunner('b'), 'done');
 });
 
+test('a delete that could not remove all of it leaves the runner listed, broken or not, to delete again', async () => {
+  for (const broken of [false, true]) {
+    await create('b');
+    await addRun('b', 'brave-otter');
+    if (broken) breakRunner('b');
+    unremovable = path.join(runners, 'b', 'runs', 'brave-otter', 'folders');
+    assert.equal(await deleteRunner('b'), 'error');
+    assert.deepEqual((await listRunners()).map((r) => [r.name, r.state]), [['b', broken ? 'broken' : undefined]]);
+    unremovable = null;
+    assert.equal(await deleteRunner('b'), 'done');
+    assert.equal(existsSync(path.join(runners, 'b')), false);
+  }
+});
+
 test('a create under a broken runner\'s name is refused, and says to delete it first', async () => {
   await create('b');
   const body = { name: 'b', image: 'localhost/app:1' };

@@ -19,7 +19,7 @@ import { followRunnerDelete } from './workloadFollowUps.js';
 import {
   announceRunner, assertRunnerExists, assertRunnerNameFree, assertTakingRunCommands, changedRunnerRecord, createRun, endRunsOf, killRun,
   makeInputStagingDir, makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
-  removeTree, RunInput, runnerDir, stopRun, updateRunner, writeRunner,
+  removeRunnerDir, RunInput, stopRun, updateRunner, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -184,8 +184,11 @@ export function startRunnerDeleteJob({ name, log }) {
       report({ step: 'ending-runs', detail: 'Killing the runs that are on' });
       await endRunsOf(name);
       report({ step: 'removing', detail: 'Removing its runs, logs and output' });
-      await removeTree(runnerDir(name));
-      announceRunner(name, { image: true });
+      try {
+        await removeRunnerDir(name);
+      } finally {
+        announceRunner(name, { image: true }); // also when a part of it is gone
+      }
       await followRunnerDelete({ name, log });
       return { name };
     },

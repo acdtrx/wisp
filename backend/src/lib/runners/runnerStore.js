@@ -301,6 +301,19 @@ export async function removeTree(path) {
 }
 
 /**
+ * Remove a runner's directory and all it holds, its runner.json last: a removal that
+ * fails leaves the runner listed, and its delete can be run again.
+ */
+export async function removeRunnerDir(name) {
+  const dir = runnerDir(name);
+  await openFolders(dir);
+  for (const entry of await readdir(dir)) {
+    if (entry !== 'runner.json') await rm(join(dir, entry), { recursive: true, force: true });
+  }
+  await rm(dir, { recursive: true, force: true });
+}
+
+/**
  * Give the owner rwx on `dir` and every folder under it that lacks it, never
  * through a symbolic link; what is gone meanwhile is passed over. A folder
  * that has it is left alone: it can be root's, whose mode Wisp cannot change.

@@ -6,7 +6,7 @@
 export { subscribeRunnersChange, subscribeRunnerChange, subscribeRunnerImageChange, announceRunner } from './runnerEvents.js';
 export { isRunnerName, isRunName } from './runnerNames.js';
 export {
-  readRunner, readRun, writeRunner, updateRunner, makeRunnerDir, assertRunnerExists, assertRunnerNameFree, makeInputStagingDir, runnerDir, removeTree,
+  readRunner, readRun, writeRunner, updateRunner, makeRunnerDir, assertRunnerExists, assertRunnerNameFree, makeInputStagingDir, removeRunnerDir,
 } from './runnerStore.js';
 export { INPUT_MAX_PARTS, RunInput } from './runInput.js';
 export { openRunFile, openRunFolder } from './runOutput.js';
