@@ -122,7 +122,7 @@ the code's table in step.
 | `CONTAINER_IMAGE_IN_USE` | 409 | A container or a runner uses the image |
 | `CONTAINER_SERVICE_DUPLICATE` | 409 | The container already has that mDNS service |
 | `CONTAINER_LOCAL_DNS_DISABLED` | 409 | mDNS services need the container's Local DNS on |
-| `RUNNER_EXISTS` | 409 | A runner by that name exists |
+| `RUNNER_EXISTS` | 409 | A runner by that name exists, a broken one included |
 | `RUNNER_BUSY` | 409 | A job runs on the runner (its create, its image update, its delete); the detail names it |
 | `RUNNER_RUN_NOT_ON` | 409 | A stop or a kill of a run that has ended |
 | `RUNNER_RUN_STILL_ON` | 409 | A folder or a file of the output of a run that has not ended was asked for |

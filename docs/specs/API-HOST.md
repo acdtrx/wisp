@@ -32,7 +32,7 @@ events stream are [API.md](API.md)'s. This file holds what those do not show.
 address. It is what MCP's `get_deployment_overview` returns and what `wisp overview`
 prints. It is complete or it is the error of the read that failed, and no secret is in it.
 
-- A broken container has its `name`, the state `broken` and `error` alone.
+- A broken container or runner has its `name`, the state `broken` and `error` alone.
 - A container's `ip` is its address while it runs, else `null`. One that is off carries
   `lastKnownIp` instead: its last lease, an address another machine may hold by now.
 - A VM's `ip` and `guestHostname` come from the guest agent: `null` without it, or while

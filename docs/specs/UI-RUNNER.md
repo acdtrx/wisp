@@ -23,6 +23,9 @@ in [FRONTEND-RULES.md](../FRONTEND-RULES.md), Data.
   kept folders.
 - While a job holds the runner, its commands are off, on this page, its row and its runs'
   pages, and name the job.
+- **A broken runner's page** has its name, that Wisp cannot read its record, the reason,
+  what can be done (repair `runner.json` on the server, or delete the runner and make it
+  again), and Delete. It has no groups and no other action.
 
 ## The Run dialog
 

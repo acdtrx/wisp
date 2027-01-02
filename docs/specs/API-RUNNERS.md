@@ -28,6 +28,11 @@ jobs and the events stream are [API.md](API.md)'s. This file holds what those do
 - **Create** pulls the image when the library does not hold it.
 - **A runner's detail** carries `imageDigest`, the digest the library holds for its image
   now, which a run's record can differ from, and every run Wisp holds, newest first.
+- **A broken runner's row in the list** has its name, the state `broken` and `error`, the
+  reason its record cannot be read; a runner that can be read has no `state`. Its detail,
+  a `PATCH`, an `image-update` and a start are that error, `PARSE_ERROR` for a damaged
+  record and `INTERNAL_ERROR` for one that cannot be opened. `DELETE` works, and so does
+  every route of its runs ([RUNNERS.md](RUNNERS.md#the-runner)).
 - **`PATCH`** replaces `folders` whole; `envPatch` works as a container's. The image is
   not among its keys: it changes through `image-update`, which pulls it.
 - **`image-update`** pulls the current image again, or moves the runner to the one given.

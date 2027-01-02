@@ -43,9 +43,9 @@ places, one tile per URL:
 - A greeting, a line of counts, then the groups. **Ungrouped** is last, without a label
   when it is the only group. An empty group shows only in edit mode.
 - State is light: a running workload's icon glows and breathes, a stopped one is dimmed
-  and says "asleep", a broken container says "broken" in red, an external one says
-  "elsewhere". An amber dot says an image update is available. All motion stops under
-  `prefers-reduced-motion`; a lit tile keeps a still glow.
+  and says "asleep", a broken container or runner says "broken" in red, an external one
+  says "elsewhere". An amber dot says an image update is available. All motion stops
+  under `prefers-reduced-motion`; a lit tile keeps a still glow.
 - A tile opens its URL in a new tab; its cogwheel opens the workload's page, and an
   external tile has none.
 - One design in both themes: light lifts each mix toward white, dark sinks it toward the
