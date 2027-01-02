@@ -154,7 +154,7 @@ export function refreshVMListCache() {
 }
 
 subscribeDomainChange(refreshVMListCache);
-/* A disconnect drops the guest-agent listeners with the connection: whatever the
+/* A disconnect drops the listeners on the domains with the connection: whatever the
  * next read finds is announced, so they are attached again. */
 subscribeDisconnect(() => { markVMListStale(); lastAnnounced = null; });
 /* A libvirt call that failed may mean libvirt is gone, which libvirt-dbus

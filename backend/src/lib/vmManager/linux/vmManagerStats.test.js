@@ -40,7 +40,7 @@ function agentOf(name) {
 const url = (path) => new URL(path, import.meta.url).href;
 mock.module(url('./vmManagerConnection.js'), {
   exports: {
-    connectionState: { prevVMStats: new Map(), vmStartTimes: new Map(), agentSubscriptions: new Map(), logger: null },
+    connectionState: { prevVMStats: new Map(), vmStartTimes: new Map(), domainSubscriptions: new Map(), logger: null },
     vmError,
     unwrapVariant: (v) => v,
     unwrapDict: (v) => v,
@@ -50,8 +50,8 @@ mock.module(url('./vmManagerConnection.js'), {
       return { iface: { GetStats: async () => vms.get(name).stats ?? {}, GetState: async () => [vms.get(name).config.stateCode] }, agentIface: agentOf(name) };
     },
     subscribeAgentEvent: () => () => {},
-    attachAgentSubscription: async () => {},
-    detachAgentSubscription: () => {},
+    attachDomainSubscription: async () => {},
+    detachDomainSubscription: () => {},
   },
 });
 mock.module(url('./vmManagerList.js'), {

@@ -9,8 +9,8 @@ import {
   unwrapDict,
   vmError,
   subscribeAgentEvent,
-  attachAgentSubscription,
-  detachAgentSubscription,
+  attachDomainSubscription,
+  detachDomainSubscription,
 } from './vmManagerConnection.js';
 import { parseVMFromXML } from './vmManagerXml.js';
 import {
@@ -135,43 +135,43 @@ function readGuestInfo(name, agentIface) {
 subscribeAgentEvent((name) => { invalidateGuestInfo(name); });
 
 /**
- * libvirt-dbus emits AgentEvent on each domain's own object, so every VM that is
- * on has a listener, attached and detached with the VM list. One pass at a time:
- * an attach awaits the domain's proxy before it records its listener, so two
- * passes at once could attach one VM twice, or land an attach after the pass
- * that detached it. Of the lists that arrive meanwhile, the newest is applied
- * after the pass. On a disconnect (list null) the connection layer has already
- * dropped every listener.
+ * libvirt-dbus emits AgentEvent and DeviceRemoved on each domain's own object, so
+ * every VM that is on has listeners, attached and detached with the VM list. One
+ * pass at a time: an attach awaits the domain's proxy before it records its
+ * listeners, so two passes at once could attach one VM twice, or land an attach
+ * after the pass that detached it. Of the lists that arrive meanwhile, the newest
+ * is applied after the pass. On a disconnect (list null) the connection layer has
+ * already dropped every listener.
  */
-let pendingAgentList = null;
-let agentPassRunning = false;
+let pendingList = null;
+let listenPassRunning = false;
 
-async function applyAgentListeners(list) {
+async function applyDomainListeners(list) {
   const running = new Map(list.filter((vm) => !isShutOff(vm.stateCode)).map((vm) => [vm.domainPath, vm.name]));
-  for (const path of [...connectionState.agentSubscriptions.keys()]) {
-    if (!running.has(path)) detachAgentSubscription(path);
+  for (const path of [...connectionState.domainSubscriptions.keys()]) {
+    if (!running.has(path)) detachDomainSubscription(path);
   }
-  for (const [path, name] of running) await attachAgentSubscription(path, name);
+  for (const [path, name] of running) await attachDomainSubscription(path, name);
 }
 
-async function listenToRunningAgents(list) {
-  pendingAgentList = list;
-  if (!list || agentPassRunning) return;
-  agentPassRunning = true;
+async function listenToRunningVMs(list) {
+  pendingList = list;
+  if (!list || listenPassRunning) return;
+  listenPassRunning = true;
   try {
-    while (pendingAgentList) {
-      const next = pendingAgentList;
-      pendingAgentList = null;
-      await applyAgentListeners(next);
+    while (pendingList) {
+      const next = pendingList;
+      pendingList = null;
+      await applyDomainListeners(next);
     }
   } catch (err) {
-    connectionState.logger?.warn?.({ err: err?.message || err }, '[vmManager] guest-agent listener pass failed');
+    connectionState.logger?.warn?.({ err: err?.message || err }, '[vmManager] domain listener pass failed');
   } finally {
-    agentPassRunning = false;
+    listenPassRunning = false;
   }
 }
 
-subscribeVMListChange((list) => { listenToRunningAgents(list); });
+subscribeVMListChange((list) => { listenToRunningVMs(list); });
 
 /**
  * A running VM's guest-agent IP + hostname, through the cache: `{ ip, hostname }`,

@@ -2,10 +2,11 @@
  * "A VM's saved state changed": fired after every successful write vmManager
  * makes to a VM's definition or devices — config edits, disk, CD-ROM and USB
  * changes (hot-plug included, which libvirt announces with no DomainEvent),
- * resizes and restart-flag writes. Handlers get the VM's name (its new name
+ * resizes and restart-flag writes — and when a guest gives a detached device up,
+ * which can be after the write. Handlers get the VM's name (its new name
  * after a rename). No replay: it is a cue to read the VM again.
  */
-import { connectionState } from './vmManagerConnection.js';
+import { connectionState, subscribeDeviceRemoved } from './vmManagerConnection.js';
 import { createEmitter } from '../../base/index.js';
 
 const vmChange = createEmitter('[vmManager] vm-change', () => connectionState.logger);
@@ -15,6 +16,8 @@ export const subscribeVMChange = vmChange.subscribe;
 export function announceVMChange(name) {
   vmChange.emit(name);
 }
+
+subscribeDeviceRemoved(announceVMChange);
 
 /**
  * Wrap a mutation so it announces the change once it succeeded. `changedName`
