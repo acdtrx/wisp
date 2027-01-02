@@ -32,6 +32,7 @@ import { useBackupsStore } from '../../store/backupsStore.js';
 import PageBody from '../shared/PageBody.jsx';
 import Button from '../shared/Button.jsx';
 import IconButton from '../shared/IconButton.jsx';
+import { containerBackupOff } from '../../utils/workloadLocks.js';
 import { groupBackups } from './backupGroups.js';
 
 /* Same stopped set as the VM Overview. `shutdown` is a guest shutdown still in
@@ -264,15 +265,15 @@ export default function BackupsPanel() {
     const busyJob = workloadBusyJob(jobs, subjectOf(group));
     const stopped = isWorkloadStopped(group);
     const { dotClass, text: statusText } = groupStatusLine(group, !!schedule?.enabled);
-    const backupDisabled = !group.live || !!busyJob
-      || (group.kind === 'vm' ? !stopped : (group.state === 'pausing' || group.state === 'unknown'));
+    const containerOff = group.kind === 'container' ? containerBackupOff(group.state) : null;
+    const backupDisabled = !group.live || !!busyJob || (group.kind === 'vm' ? !stopped : containerOff != null);
     const backupDisabledTitle = !group.live
       ? 'Workload no longer exists'
       : busyJob
         ? workloadBusyReason(busyJob)
         : group.kind === 'vm' && !stopped
           ? 'VM must be stopped to back up'
-          : 'Back up now';
+          : containerOff ? `Back up now: ${containerOff}` : 'Back up now';
 
     return (
       <div key={group.key} className={`rounded-card border border-surface-border bg-surface-card ${group.live ? '' : 'opacity-75'}`}>
@@ -287,7 +288,7 @@ export default function BackupsPanel() {
           <span className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-[10px] font-medium ${group.kind === 'container' ? 'bg-accent-soft text-accent-text' : 'bg-surface-border text-text-secondary'}`}>
             {group.kind === 'container' ? 'container' : 'vm'}
           </span>
-          {group.kind === 'container' && group.live && (
+          {group.kind === 'container' && group.live && group.state !== 'broken' && (
             group.autoBackup ? (
               <span
                 className="inline-flex items-center rounded-sm bg-status-running-soft px-1.5 py-0.5 text-[10px] font-medium text-status-running"

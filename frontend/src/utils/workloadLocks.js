@@ -12,3 +12,9 @@ export const vmLocked = (state) => state !== 'shutoff';
 /** A container: its name and its network (MAC, interface) are editable only when it is
  *  stopped. */
 export const containerLocked = (state) => state !== 'stopped';
+
+/** Why a container in `state` cannot be backed up, as the end of "Unavailable: …"; null when it can. */
+export function containerBackupOff(state) {
+  if (state === 'broken') return 'its record cannot be read';
+  return state === 'pausing' || state === 'unknown' ? 'not while it changes state' : null;
+}

@@ -14,7 +14,7 @@ import { useContainer, useContainerStore } from '../../store/containerStore.js';
 import { RECORD } from '../../store/records.js';
 import { CONTAINER_STATE_ICON_COLOR } from '../../utils/containerConstants.js';
 import { renamedPath } from '../../utils/renamedPath.js';
-import { containerLocked } from '../../utils/workloadLocks.js';
+import { containerBackupOff, containerLocked } from '../../utils/workloadLocks.js';
 import { JOB_KIND } from '../../../../shared/wireNames.js';
 import BackupModal from '../shared/BackupModal.jsx';
 import CommandErrors from '../shared/CommandErrors.jsx';
@@ -36,6 +36,7 @@ import ContainerLimitsGroup from './ContainerLimitsGroup.jsx';
 import ContainerNetworkGroup from './ContainerNetworkGroup.jsx';
 import ContainerStartupGroup from './ContainerStartupGroup.jsx';
 import ContainerStorageGroup from './ContainerStorageGroup.jsx';
+import DeleteContainerDialog from './DeleteContainerDialog.jsx';
 import ScheduledRestartBadge from './ScheduledRestartBadge.jsx';
 import TabSpinner from '../shared/TabSpinner.jsx';
 import WorkloadBody from '../shared/WorkloadBody.jsx';
@@ -77,7 +78,6 @@ export default function ContainerOverviewPanel({ name }) {
   const act = useCommand();
   /* The open dialog: 'delete', 'rename', 'icon', 'backup' or 'eject'. */
   const [dialog, setDialog] = useState(null);
-  const [deleteFiles, setDeleteFiles] = useState(true);
 
   /* A job on the container holds its operation lock: what the server would refuse is
    * off, naming the job. A kill during a stop makes the stop immediate. */
@@ -112,7 +112,7 @@ export default function ContainerOverviewPanel({ name }) {
   const IconComp = getVmIcon(config.iconId || getDefaultContainerIconId()).component;
   const iconColor = CONTAINER_STATE_ICON_COLOR[state] || CONTAINER_STATE_ICON_COLOR.unknown;
   const killReason = busyJob?.kind === JOB_KIND.CONTAINER_STOP ? null : busy;
-  const backupReason = busy ?? (state === 'pausing' || state === 'unknown' ? 'not while it changes state' : null);
+  const backupReason = busy ?? containerBackupOff(state);
 
   const patchContainer = (changes) => updateContainer(name, changes);
 
@@ -122,11 +122,6 @@ export default function ContainerOverviewPanel({ name }) {
     store().followRename(name, target);
     const path = renamedPath(window.location.pathname, 'container', name, target);
     if (path) navigate(path, { replace: true });
-  };
-
-  const handleDelete = async () => {
-    setDialog(null);
-    if (await store().deleteContainer(name, deleteFiles)) navigate('/host/overview');
   };
 
   const handleEject = () => {
@@ -247,25 +242,7 @@ export default function ContainerOverviewPanel({ name }) {
             </WorkloadBody>
         )}
 
-        <ConfirmDialog
-          open={dialog === 'delete'}
-          title={`Delete ${name}?`}
-          confirmLabel="Delete"
-          onConfirm={handleDelete}
-          onCancel={() => { setDialog(null); setDeleteFiles(true); }}
-        >
-          <p>The container, its settings and its logs are deleted. This cannot be undone.</p>
-          <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
-            <input type="checkbox" checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} className="rounded-sm border-surface-border" />
-            Also delete the files it keeps on this host
-          </label>
-          {!deleteFiles && (
-            <p className="mt-2 text-xs text-text-muted">
-              Its <span className="font-mono">files/</span> folder stays on the host, and a new container named &ldquo;{name}&rdquo;
-              can&rsquo;t be created until that folder is moved or removed.
-            </p>
-          )}
-        </ConfirmDialog>
+        {dialog === 'delete' && <DeleteContainerDialog name={name} onClose={() => setDialog(null)} />}
 
         <ConfirmDialog
           open={dialog === 'eject'}

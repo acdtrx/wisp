@@ -32,3 +32,10 @@ test('a container\'s runs are read again when its change is announced, as the en
   const state = (value) => list.key([{ name: 'c', state: value }], 'c');
   assert.notEqual(state('running'), state('stopped'));
 });
+
+test('a container\'s record is read again when the list says it broke or was repaired, which nothing else announces', () => {
+  const [, list] = RECORD_KINDS[RECORD.CONTAINER].cues;
+  const key = (state) => list.key([{ name: 'c', state }], 'c');
+  assert.notEqual(key('running'), key('broken'));
+  assert.equal(key('running'), key('stopped'));
+});

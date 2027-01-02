@@ -11,11 +11,10 @@ import AlertDialog from '../shared/AlertDialog.jsx';
 import { useHomeStore, UNGROUPED_GROUP_ID } from '../../store/homeStore.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import TileGroupPicker from './TileGroupPicker.jsx';
+import { tileLight } from './tileLight.js';
 import { autoFocusField } from '../../lib/focus.js';
 import { errorText } from '../../api/errors.js';
 import IconButton, { IconLink } from '../shared/IconButton.jsx';
-
-const LIT_STATES = new Set(['running', 'blocked']);
 
 /**
  * One lantern (docs/specs/UI-HOST.md, What it shows): a link to the service, with the
@@ -36,8 +35,10 @@ export default function HomeTile({ tile, editing, groupId, canMoveLeft, canMoveR
   const busy = command.busy;
 
   const Icon = getVmIcon(tile.iconId).component;
-  const external = tile.workload == null;
-  const lit = !external && LIT_STATES.has(tile.workload.state);
+  const light = tileLight(tile);
+  const external = light === 'elsewhere';
+  const lit = light === 'lit';
+  const broken = light === 'broken';
   const updateAvailable = tile.workload?.updateAvailable === true;
 
   /* The tile's commands (rename, hide, move, icon, remove), each its own key: the
@@ -63,7 +64,9 @@ export default function HomeTile({ tile, editing, groupId, canMoveLeft, canMoveR
     ? 'home-lantern-lit text-accent-text animate-[wisp-breathe_4.2s_ease-in-out_infinite] motion-reduce:animate-none'
     : external
       ? 'bg-surface-sidebar text-text-muted ring-1 ring-inset ring-surface-border'
-      : 'bg-surface text-text-muted';
+      : broken
+        ? 'bg-status-stopped-soft text-status-stopped'
+        : 'bg-surface text-text-muted';
 
   const cardClass = [
     'relative flex w-full items-center gap-3 rounded-[10px] border px-3.5 py-3 text-left shadow-card',
@@ -109,8 +112,8 @@ export default function HomeTile({ tile, editing, groupId, canMoveLeft, canMoveR
               {tile.name}
             </span>
             {!external && !lit && (
-              <span className="shrink-0 rounded-full bg-surface-sidebar px-2 py-px text-[10.5px] font-medium text-text-muted">
-                asleep
+              <span className={`shrink-0 rounded-full px-2 py-px text-[10.5px] font-medium ${broken ? 'bg-status-stopped-soft text-status-stopped' : 'bg-surface-sidebar text-text-muted'}`}>
+                {light}
               </span>
             )}
             {updateAvailable && (

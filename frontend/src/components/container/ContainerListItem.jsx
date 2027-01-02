@@ -2,7 +2,7 @@ import { Play, Square, RotateCcw } from 'lucide-react';
 
 import { useContainerStore } from '../../store/containerStore.js';
 import { CONTAINER_STATE_ICON_COLOR } from '../../utils/containerConstants.js';
-import { shortImage } from '../../utils/formatters.js';
+import { containerLine } from '../../utils/brokenContainer.js';
 import ScheduledRestartBadge from './ScheduledRestartBadge.jsx';
 import { getVmIcon, getDefaultContainerIconId } from '../shared/vmIcons.jsx';
 import IconButton from '../shared/IconButton.jsx';
@@ -41,7 +41,7 @@ export default function ContainerListItem({ container }) {
           {restartScheduled && <ScheduledRestartBadge scheduledRestart={container.scheduledRestart} />}
         </>
       )}
-      subtitle={shortImage(container.image)}
+      subtitle={containerLine(container)}
       actions={(
         <>
           {isStopped && (

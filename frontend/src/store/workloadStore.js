@@ -101,11 +101,12 @@ export function createWorkloadStore(spec) {
         /** `{ [name]: message }`: each workload's action error, shown until dismissed. */
         errors: {},
 
-        /** A page shows workload `name`: its stats stream, if its kind has one, opens. */
-        select: (name) => {
+        /** A page shows workload `name`: its stats stream, if its kind has one, opens,
+         *  unless `stats` is false (a broken container has none). */
+        select: (name, { stats = true } = {}) => {
           useStatsStore?.getState().disconnect();
           set({ selected: name });
-          useStatsStore?.getState().connect(name);
+          if (stats) useStatsStore?.getState().connect(name);
         },
 
         deselect: () => {

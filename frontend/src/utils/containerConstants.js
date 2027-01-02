@@ -7,5 +7,6 @@ export const CONTAINER_STATE_ICON_COLOR = {
   paused: 'text-status-warning',
   pausing: 'text-status-warning',
   stopped: 'text-text-secondary',
+  broken: 'text-status-stopped',
   unknown: 'text-text-secondary',
 };

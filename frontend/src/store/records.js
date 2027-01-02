@@ -8,6 +8,7 @@ import * as tokensApi from '../api/authTokens.js';
 import * as updatesApi from '../api/updates.js';
 import * as vmsApi from '../api/vms.js';
 import { CHANGE_KIND, JOB_KIND, TOPIC } from '../../../shared/wireNames.js';
+import { listedAs } from '../utils/brokenContainer.js';
 import { createRecordCache } from './recordCache.js';
 
 /** The record kinds (`useRecord(RECORD.X, id)`): client names, not wire names, so none
@@ -80,7 +81,8 @@ export const RECORD_KINDS = {
   [RECORD.CONTAINER]: {
     fetch: (name, o) => containersApi.getContainer(name, o),
     goneCodes: CONTAINER_GONE,
-    cues: [changeOf(CHANGE_KIND.CONTAINER), { topic: TOPIC.CONTAINERS, key: listed }],
+    // A record that breaks, or is repaired, by hand sends no `container` change: the list says it.
+    cues: [changeOf(CHANGE_KIND.CONTAINER), { topic: TOPIC.CONTAINERS, key: listedAs }],
   },
   [RECORD.CONTAINER_MOUNT_USAGE]: {
     fetch: (name, o) => containersApi.getContainerMountUsage(name, o),

@@ -8,12 +8,12 @@ import AlertDialog from '../shared/AlertDialog.jsx';
 import HomeMotes from './HomeMotes.jsx';
 import HomeGroup from './HomeGroup.jsx';
 import ManualLinkModal from './ManualLinkModal.jsx';
+import { countTiles } from './tileLight.js';
 import { errorText } from '../../api/errors.js';
 import { CONNECTION } from '../../store/streamStore.js';
 import Button from '../shared/Button.jsx';
 import IconButton from '../shared/IconButton.jsx';
 
-const LIT_STATES = new Set(['running', 'blocked']);
 const NO_TILES = [];
 const NO_GROUPS = [];
 
@@ -64,18 +64,7 @@ export default function HomePanel() {
 
   const tilesById = useMemo(() => new Map(tiles.map((t) => [t.id, t])), [tiles]);
 
-  const counts = useMemo(() => {
-    let lit = 0;
-    let asleep = 0;
-    let elsewhere = 0;
-    for (const tile of tiles) {
-      if (tile.hidden) continue;
-      if (!tile.workload) elsewhere += 1;
-      else if (LIT_STATES.has(tile.workload.state)) lit += 1;
-      else asleep += 1;
-    }
-    return { lit, asleep, elsewhere };
-  }, [tiles]);
+  const counts = useMemo(() => countTiles(tiles), [tiles]);
 
   const handleMoveGroup = (id, direction) => {
     const userGroups = groups.filter((g) => !g.builtin);
@@ -108,6 +97,7 @@ export default function HomePanel() {
               <span className="font-semibold text-accent-text">
                 {plural(counts.lit, 'lantern lit', 'lanterns lit')}
               </span>
+              {counts.broken > 0 && ` · ${counts.broken} broken`}
               {counts.asleep > 0 && ` · ${counts.asleep} asleep`}
               {counts.elsewhere > 0 &&
                 ` · ${plural(counts.elsewhere, 'link lives', 'links live')} elsewhere on the network`}
