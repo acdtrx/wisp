@@ -8,7 +8,7 @@ import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { containerError } from '../containerManagerShared.js';
-import { setOperationLockAcquirer } from './containerOperationGuard.js';
+import { setOperationLock } from './containerOperationGuard.js';
 import { containerState } from './containerManagerConnection.js';
 import { noteContainerStart, noteIntentionalStop } from './containerManagerRestartState.js';
 
@@ -76,7 +76,7 @@ const {
   startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
 } = await import('./containerManagerBoot.js');
 
-setOperationLockAcquirer(tryLock);
+setOperationLock({ tryAcquireOperationLock: tryLock, acquireOperationLockWhenFree: async () => assert.fail('nothing here waits for a lock') });
 
 const warnings = [];
 const log = { info() {}, warn: (_fields, message) => warnings.push(message) };

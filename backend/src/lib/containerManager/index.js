@@ -30,6 +30,7 @@ export const subscribeImagesChange = impl.subscribeImagesChange;
 
 export const assertContainerState = impl.assertContainerState;
 export const startContainer = impl.startContainer;
+export const closeEndedRunsAtBackendBoot = impl.closeEndedRunsAtBackendBoot;
 export const startAutostartContainersAtBackendBoot = impl.startAutostartContainersAtBackendBoot;
 export const resumeStalePausedContainersAtBackendBoot = impl.resumeStalePausedContainersAtBackendBoot;
 export const stopContainer = impl.stopContainer;

@@ -3,11 +3,11 @@
  */
 import { containerError } from '../containerManagerShared.js';
 import { setContainerManagerConfig } from '../linux/containerPaths.js';
-import { setOperationLockAcquirer } from '../linux/containerOperationGuard.js';
+import { setOperationLock } from '../linux/containerOperationGuard.js';
 
 export function configure(cfg) {
   setContainerManagerConfig(cfg);
-  setOperationLockAcquirer(cfg.tryAcquireOperationLock);
+  setOperationLock(cfg);
   if (cfg.logger) containerState.logger = cfg.logger;
 }
 
@@ -118,6 +118,10 @@ export async function assertContainerState(name) {
 
 export async function startContainer() {
   throw noContainerd();
+}
+
+export async function closeEndedRunsAtBackendBoot() {
+  /* no-op: no containerd */
 }
 
 export async function startAutostartContainersAtBackendBoot() {

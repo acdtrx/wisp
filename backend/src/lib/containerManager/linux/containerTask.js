@@ -1,6 +1,6 @@
 /**
  * What containerd's answer about a task says (getTaskState's): its status, whether it is
- * on, its process.
+ * on, its process, when that ended.
  */
 
 /** containerd.types.task.Status names */
@@ -45,4 +45,11 @@ export function containerTaskStatusToUi(task) {
   if (!task) return 'stopped';
   const canon = normalizeTaskStatus(task.status);
   return CANON_TO_UI[canon] || 'unknown';
+}
+
+/** A protobuf Timestamp as a Date, null when it is unset. */
+export function timestampToDate(ts) {
+  if (!ts) return null;
+  const ms = Number(ts.seconds ?? 0) * 1000 + Math.floor(Number(ts.nanos ?? 0) / 1e6);
+  return ms > 0 ? new Date(ms) : null;
 }

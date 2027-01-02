@@ -15,7 +15,8 @@
 import { containerState } from './containerManagerConnection.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
 import { tryAcquireOperationLock } from './containerOperationGuard.js';
-import { findCurrentRunId, finalizeRun } from './containerManagerLogs.js';
+import { closeEndedRun } from './containerManagerRunEnd.js';
+import { timestampToDate } from './containerTask.js';
 import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { getTaskState } from './containerManagerLifecycle.js';
 import { startContainer } from './containerManagerStart.js';
@@ -128,46 +129,33 @@ async function runRestart(name, exitStatus, attempt) {
 
 /**
  * What Wisp's own stops do for their task, done for a task that exited on its
- * own: drop its SRV/TXT services and finalize its log run, so it reads as ended.
- *
- * The run is finalized under the container's operation lock, taken in the same
- * tick as the check that no newer task runs: a start holding the lock may already
- * have allocated the next run, which this must never end. A busy container is left
- * to its holder, which finalizes via `cleanupTask`. The services are dropped
- * without waiting, since avahi may be slow. Failures are logged, and the restart
- * policy applies either way.
+ * own: drop its SRV/TXT services and close its log run, so it reads as ended.
+ * Neither keeps the restart policy waiting: avahi may be slow, and another
+ * operation may hold the container. Failures are logged, and the restart policy
+ * applies either way.
  */
-async function settleUnexpectedExit(name, pid, exitCode) {
-  let release = null;
+async function settleUnexpectedExit(name, exit) {
   try {
     const task = await getTaskState(name);
-    if (task && Number(task.pid) !== pid) {
-      log()?.info?.({ container: name, pid, currentPid: Number(task.pid) }, 'Late exit event for an earlier task — run and services left as they are');
+    if (task && Number(task.pid) !== exit.pid) {
+      log()?.info?.({ container: name, pid: exit.pid, currentPid: Number(task.pid) }, 'Late exit event for an earlier task — run and services left as they are');
       return;
     }
-    release = tryAcquireOperationLock(name, 'exit handling');
-    deregisterServicesForContainer(name).catch((err) => {
-      log()?.warn?.({ err: err?.message || String(err), container: name }, 'Deregistering services after an unexpected exit failed');
-    });
-    if (!release) {
-      log()?.info?.({ container: name, exitCode }, 'Container exited on its own while another operation holds it — that operation finalizes the run');
-      return;
-    }
-    const runId = await findCurrentRunId(name);
-    if (runId) await finalizeRun(name, runId, { exitCode });
-    log()?.info?.({ container: name, exitCode, runId }, 'Container exited on its own — services deregistered, run finalized');
   } catch (err) {
     log()?.warn?.({ err: err?.message || String(err), container: name }, 'Settling an unexpected exit failed');
-  } finally {
-    release?.();
+    return;
   }
+  deregisterServicesForContainer(name).catch((err) => {
+    log()?.warn?.({ err: err?.message || String(err), container: name }, 'Deregistering services after an unexpected exit failed');
+  });
+  await closeEndedRun(name, exit);
 }
 
 /**
  * Apply the restart policy to one observed exit of a container's main process.
- * @param {{ containerId: string, id?: string, pid?: number, exitStatus?: number }} exit
+ * @param {{ containerId: string, id?: string, pid?: number, exitStatus?: number, exitedAt?: object }} exit
  */
-export async function handleContainerExit({ containerId, id, pid, exitStatus }) {
+export async function handleContainerExit({ containerId, id, pid, exitStatus, exitedAt }) {
   if (!containerId) return;
   /* Exec'd processes (console sessions) publish /tasks/exit too; only the
    * main process carries the container id as its process id. */
@@ -193,7 +181,7 @@ export async function handleContainerExit({ containerId, id, pid, exitStatus }) 
     return;
   }
 
-  await settleUnexpectedExit(name, Number(pid), code);
+  await settleUnexpectedExit(name, { pid: Number(pid), exitCode: code, endedAt: timestampToDate(exitedAt) });
 
   const policy = config.restartPolicy ?? DEFAULT_RESTART_POLICY;
   if (!RESTART_POLICIES.includes(policy)) {

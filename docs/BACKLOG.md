@@ -144,10 +144,6 @@ for after the 3.1.0 release.
 each app's label, description and default image, and four modules rename
 `createAppError`; planned for after the 3.1.0 release.
 
-**A container that exits while its lock is held keeps its run open.** An exit during a
-backup, a save or a mount operation leaves the run without an end time, and its last
-line unshown, until the next start.
-
 **Containers on macOS through Apple's `container` CLI.** A macOS implementation of
 containerManager on that CLI, with host port publishing and Bonjour names in place of
 LAN addresses, would make the Containers tab work on a Mac.

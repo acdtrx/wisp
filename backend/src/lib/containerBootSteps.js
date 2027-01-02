@@ -7,13 +7,18 @@
  */
 import {
   isContainerdConnected, subscribeContainerdConnect,
-  removeImageImportNamesAtBackendBoot, resumeStalePausedContainersAtBackendBoot, startAutostartContainersAtBackendBoot,
+  closeEndedRunsAtBackendBoot, removeImageImportNamesAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
+  startAutostartContainersAtBackendBoot,
 } from './containerManager/index.js';
 import { sweepRunsAtBoot } from './runners/index.js';
 
-/** In order: a paused container is resumed before autostart reads the states. */
+/**
+ * In order: an ended run is closed before a start allocates the next, and a paused
+ * container is resumed before autostart reads the states.
+ */
 const STEPS = [
   removeImageImportNamesAtBackendBoot,
+  closeEndedRunsAtBackendBoot,
   resumeStalePausedContainersAtBackendBoot,
   startAutostartContainersAtBackendBoot,
   sweepRunsAtBoot,

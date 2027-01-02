@@ -12,12 +12,12 @@ import {
   putMountFileTextContent as putMountFileTextContentImpl,
   setMountFileMode as setMountFileModeImpl,
 } from './containerManagerMountsContent.js';
-import { setOperationLockAcquirer } from './containerOperationGuard.js';
+import { setOperationLock } from './containerOperationGuard.js';
 import { containerState } from './containerManagerConnection.js';
 
 export function configure(cfg) {
   setContainerManagerConfig(cfg);
-  setOperationLockAcquirer(cfg.tryAcquireOperationLock);
+  setOperationLock(cfg);
   if (cfg.logger) containerState.logger = cfg.logger;
 }
 
@@ -57,7 +57,9 @@ export { isTaskOn } from './containerTask.js';
 
 export { startContainer, restartContainer } from './containerManagerStart.js';
 
-export { startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot } from './containerManagerBoot.js';
+export {
+  closeEndedRunsAtBackendBoot, startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
+} from './containerManagerBoot.js';
 
 export { assertContainerNameAvailable, createContainer } from './containerManagerCreate.js';
 

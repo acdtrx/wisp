@@ -1,16 +1,37 @@
 /**
- * The container passes of Wisp's start: resuming a task an interrupted backup
- * left paused, and autostart. They run once, when containerd first answers,
+ * The container passes of Wisp's start: closing the runs whose process ended
+ * meanwhile, resuming a task an interrupted backup left paused, and autostart.
+ * They run once, when containerd first answers,
  * which can be after the port opened (lib/containerBootSteps.js): each container is
- * acted on under the embedder's operation lock, and one a command holds is
- * passed over. `signal` ends a pass between two containers.
+ * acted on under the embedder's operation lock. One a command holds is passed
+ * over, but for its run, which is closed when that command ends. `signal` ends a pass between two containers.
  */
 import { readContainerConfig } from './containerManagerConfigIo.js';
 import { tryAcquireOperationLock } from './containerOperationGuard.js';
 import { listContainers } from './containerManagerList.js';
 import { getTaskState, resumeContainer } from './containerManagerLifecycle.js';
 import { wasStartedOrStopped } from './containerManagerRestartState.js';
+import { closeEndedRun } from './containerManagerRunEnd.js';
 import { startContainer } from './containerManagerStart.js';
+
+/**
+ * Close the run of every container whose process ended while Wisp was not there
+ * to see it. Best-effort: logs and continues per container.
+ * @param {{ log: object, signal: AbortSignal }} opts
+ */
+export async function closeEndedRunsAtBackendBoot({ log, signal }) {
+  let list;
+  try {
+    list = await listContainers();
+  } catch (err) {
+    log.warn({ err }, 'Closing ended runs: listContainers failed');
+    return;
+  }
+  for (const c of list) {
+    if (signal.aborted) return;
+    if (c.state !== 'running' && c.state !== 'paused') await closeEndedRun(c.name);
+  }
+}
 
 /**
  * Start every container with autostart enabled that is not already running.

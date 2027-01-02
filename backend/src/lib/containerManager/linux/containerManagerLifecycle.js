@@ -7,7 +7,7 @@ import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { findCurrentRunId, finalizeRun } from './containerManagerLogs.js';
 import { noteIntentionalStop, getScheduledRestart } from './containerManagerRestartState.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
-import { normalizeTaskStatus } from './containerTask.js';
+import { normalizeTaskStatus, timestampToDate } from './containerTask.js';
 
 const SIGTERM = 15;
 const SIGKILL = 9;
@@ -185,7 +185,8 @@ export async function waitForStop(name, timeoutMs) {
 
 /**
  * Delete the containerd task record and finalize the currently-active log run.
- * Exit status comes from Tasks.Delete (uint32; non-finite values become null).
+ * Exit status and the moment of the exit come from Tasks.Delete (uint32; non-finite
+ * values become null).
  * Finalizing is best-effort — missing/already-finalized runs are skipped.
  * Exported so a start (containerManagerStart) runs the same flow before creating a task.
  * @returns {Promise<object|null>} the Tasks.Delete error when a task could not be
@@ -193,9 +194,11 @@ export async function waitForStop(name, timeoutMs) {
  */
 export async function cleanupTask(name) {
   let exitCode = null;
+  let endedAt = null;
   let deleteError = null;
   try {
     const res = await callUnary(getClient('tasks'), 'delete', { containerId: name });
+    endedAt = timestampToDate(res?.exitedAt);
     const raw = res?.exitStatus;
     if (typeof raw === 'number' && Number.isFinite(raw)) exitCode = raw;
     else if (typeof raw === 'bigint') exitCode = Number(raw);
@@ -205,7 +208,7 @@ export async function cleanupTask(name) {
   }
   try {
     const runId = await findCurrentRunId(name);
-    if (runId) await finalizeRun(name, runId, { exitCode });
+    if (runId) await finalizeRun(name, runId, { exitCode, endedAt });
   } catch { /* best effort — finalization is informational */ }
   return deleteError;
 }

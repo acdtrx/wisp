@@ -19,7 +19,7 @@ import { configure as configureHost } from './host/index.js';
 import { configure as configureStorage } from './storage/index.js';
 import { configure as configureNetworking } from './networking/index.js';
 import { configure as configureMdns } from './mdns/index.js';
-import { tryAcquireContainerOperationLock } from './containerOperationLock.js';
+import { acquireContainerOperationLockWhenFree, tryAcquireContainerOperationLock } from './containerOperationLock.js';
 
 /**
  * Hand the fenced modules what they may not import: the start's logger to each,
@@ -47,6 +47,7 @@ export function configureManagers({ getConfig = getConfigSync, logger } = {}) {
       return m ? { id: m.id, mountPath: m.mountPath, label: m.label } : null;
     },
     tryAcquireOperationLock: tryAcquireContainerOperationLock,
+    acquireOperationLockWhenFree: acquireContainerOperationLockWhenFree,
   });
 }
 

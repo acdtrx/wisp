@@ -41,6 +41,7 @@
 - **A stopped container has no pid** — one whose process had ended by itself, as between two restarts of a crash loop, was answered as `stopped` with the pid of the process that was gone, and `wisp containers show` printed it. A pid is now that of a running or paused process, or `null`.
 - **An app's refusal of its config shows no secret** — what the app printed went to the page, the CLI, agents and the journal as it was, a password or a key in it too. Every secret value Wisp holds for that container, of the config being saved and of the one it replaces, is now `<secret>` there; one under 6 characters is left, since it is as likely a word.
 - **A backup to an adopted drive mounts it, or is refused** — with the drive not mounted the backup started and then failed on its folder, or could land on the host's own disk. A drive is now treated as a share is: the backup, the nightly run's and a restore's included, mounts it, and when it cannot, the drive being away included, answers `BACKUP_MOUNT_FAILED` at once, naming the drive and what to do.
+- **A container's run ends when its process does** — a container that exited during a backup, an upload, a save or any other operation on it, or while Wisp was down, kept its last run open until its next start. The run is now closed as soon as that operation ends, or when Wisp starts, with the exit code and the moment the process ended.
 
 ## 2026-12-25
 

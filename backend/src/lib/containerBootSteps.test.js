@@ -25,6 +25,7 @@ mock.module(new URL('./containerManager/index.js', import.meta.url).href, {
     isContainerdConnected: () => connected,
     subscribeContainerdConnect: connect.subscribe,
     removeImageImportNamesAtBackendBoot: step('image names'),
+    closeEndedRunsAtBackendBoot: step('ended runs'),
     resumeStalePausedContainersAtBackendBoot: step('resume'),
     startAutostartContainersAtBackendBoot: step('autostart'),
   },
@@ -33,7 +34,7 @@ mock.module(new URL('./runners/index.js', import.meta.url).href, { exports: { sw
 
 const { runContainerBootSteps } = await import('./containerBootSteps.js');
 
-const ALL = ['image names', 'resume', 'autostart', 'runs'];
+const ALL = ['image names', 'ended runs', 'resume', 'autostart', 'runs'];
 const log = { info() {}, warn() {}, error() {} };
 const settled = () => new Promise((resolve) => { setImmediate(resolve); });
 
@@ -76,7 +77,7 @@ test('a second connect while the late steps run does not begin them again', asyn
   await settled();
   containerdAnswers();
   await settled();
-  assert.deepEqual(ran, ['image names', 'resume']);
+  assert.deepEqual(ran, ['image names', 'ended runs', 'resume']);
   gate.resolve();
   await settled();
   assert.deepEqual(ran, ALL);
@@ -88,7 +89,7 @@ test('Wisp stopping ends the late steps after the one that runs, and a connect a
   await runContainerBootSteps({ log, signal: stopping.signal });
   containerdAnswers();
   await settled();
-  assert.deepEqual(ran, ['image names', 'resume']);
+  assert.deepEqual(ran, ['image names', 'ended runs', 'resume']);
 
   ran.length = 0;
   connected = false;

@@ -185,15 +185,17 @@ export async function createNewRun(name, { imageDigest = null } = {}) {
 
 /**
  * Mark a run finished: set endedAt + exitCode. No-op if runId is missing or already finalized.
+ * @param {{ exitCode?: number | null, endedAt?: Date | null }} [end] - `endedAt`: when the
+ *   process ended; now when that is not known
  */
-export async function finalizeRun(name, runId, { exitCode = null } = {}) {
+export async function finalizeRun(name, runId, { exitCode = null, endedAt = null } = {}) {
   if (!runId) return;
   const meta = await readRunMeta(name, runId);
   if (!meta) return;
   if (meta.endedAt) return; // already finalized
   const updated = {
     ...meta,
-    endedAt: new Date().toISOString(),
+    endedAt: (endedAt ?? new Date()).toISOString(),
     exitCode: typeof exitCode === 'number' ? exitCode : null,
   };
   await writeRunMeta(name, runId, updated);

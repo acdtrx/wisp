@@ -19,7 +19,7 @@ import {
   setupNetwork, teardownNetwork, resolveContainerResolvConf, primaryIPv4FromCni,
 } from './containerManagerNetwork.js';
 import { getTaskState } from './containerManagerLifecycle.js';
-import { normalizeTaskStatus } from './containerTask.js';
+import { normalizeTaskStatus, timestampToDate } from './containerTask.js';
 import { forgetContainerStats, getContainerStats } from './containerManagerStats.js';
 import { RUNTIME_NAME } from './containerManagerCreate.js';
 import { getContainerNetnsPath, getContainersPath } from './containerPaths.js';
@@ -205,12 +205,6 @@ export async function getOneOffTask(id) {
     exitStatus: task.status === 'STOPPED' ? Number(task.exitStatus ?? 0) : null,
     exitedAt: task.status === 'STOPPED' ? timestampToDate(task.exitedAt) : null,
   };
-}
-
-function timestampToDate(ts) {
-  if (!ts) return null;
-  const ms = Number(ts.seconds ?? 0) * 1000 + Math.floor(Number(ts.nanos ?? 0) / 1e6);
-  return ms > 0 ? new Date(ms) : null;
 }
 
 /**
