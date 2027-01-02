@@ -122,7 +122,7 @@ route.
 |--------|------|--------------------|
 | `all` | — | Every record shown: the frame of each connect, since anything may have changed while the stream was down |
 | `vm` | name | `GET /api/vms/:name` and what its page reads (cloud-init, USB devices) |
-| `container` | name | `GET /api/containers/:name` and what its page reads (mounts, files, services) |
+| `container` | name | `GET /api/containers/:name` and what its page reads (mounts, files, services, runs) |
 | `runner` | name | `GET /api/runners/:name` and the run shown |
 | `settings` | — | `GET /api/settings` |
 | `host-mounts` | — | `GET /api/host/mounts` and its `status` |
