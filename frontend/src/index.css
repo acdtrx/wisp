@@ -45,18 +45,19 @@
   --color-console: #1e293b;
   --color-console-text: #e2e8f0;
 
-  --color-status-running: #21813f;
+  --color-status-running: #1c7d3b;
   --color-status-warning: #9c6203;
   --color-status-stopped: #c93a3a;
-  --color-status-transition: #0fa396;
+  --color-status-transition: #017a70;
   /* Soft tints — the standard for status/accent background washes.
      Use these instead of raw palette classes like bg-red-50. */
   --color-status-running-soft: #e2f4e6;
   --color-status-warning-soft: #faf0d7;
   --color-status-stopped-soft: #fbe5e5;
 
-  /* Text and status colors hold WCAG AA (≥4.5:1) against all three surfaces —
-     muted is the floor at 4.7:1 on the sidebar. Check before lightening. */
+  /* Text and status colors hold WCAG AA (≥4.5:1) against all four surfaces, and
+     running against its wash too; the sidebar is the hardest of the surfaces.
+     themeContrast.test.js checks both themes. */
   --color-text-primary: #0e1f1c;
   --color-text-secondary: #3a524d;
   --color-text-muted: #56716b;
@@ -100,8 +101,8 @@
    and `:root[data-theme]` outranks the `:root` that `@theme` emits in any layer order.
 
    The light theme's depth order is kept rather than mirrored, so "raised" still means
-   lighter. Compute the contrast before lightening a surface or darkening a text token
-   (docs/FRONTEND-RULES.md, Look): muted is the floor, at 5.2:1 on a card. */
+   lighter. Lightening a surface or darkening a text token lowers the contrast
+   (docs/FRONTEND-RULES.md, Look), which a card has the least of. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
