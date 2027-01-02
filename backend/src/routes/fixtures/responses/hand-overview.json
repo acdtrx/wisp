@@ -1,7 +1,7 @@
 {
   "route": "GET /api/overview",
   "status": 200,
-  "note": "A running container, a stopped one with its last lease, an app container, a running VM with its guest's address and one that is off.",
+  "note": "A running container, a stopped one with its last lease, an app container, a broken one, a running VM with its guest's address and one that is off.",
   "body": {
     "wispVersion": "3.0.0",
     "serverName": "Lab",
@@ -56,7 +56,8 @@
         "autostart": true,
         "autoBackup": true,
         "restartPolicy": null
-      }
+      },
+      { "name": "damaged", "state": "broken", "error": "The configuration of container \"damaged\" is not valid JSON" }
     ],
     "vms": [
       { "name": "ubuntu", "state": "running", "vcpus": 4, "memoryMiB": 4096, "profile": "linux", "ip": "192.168.1.10", "guestHostname": "ubuntu" },

@@ -37,7 +37,9 @@ mock.module(url('./containerManagerConnection.js'), {
     NAMESPACE: 'wisp',
   },
 });
-mock.module(url('./containerPaths.js'), { exports: { getContainersPath: () => root } });
+mock.module(url('./containerPaths.js'), {
+  exports: { getContainersPath: () => root, getContainerDir: (name) => join(root, name) },
+});
 mock.module(url('./containerManagerLifecycle.js'), {
   exports: {
     getTaskState: async (name) => {
@@ -52,19 +54,6 @@ mock.module(url('./procUptime.js'), { exports: { processUptimeMsFromProc: async 
 mock.module(url('./containerManagerPendingRestart.js'), { exports: { pendingRestartInForce: async () => null } });
 mock.module(url('../../mdns/index.js'), { exports: { getRegisteredHostname: () => null } });
 mock.module(url('./containerManagerImageMeta.js'), { exports: { readLibraryDigestMap: async () => new Map() } });
-mock.module(url('./containerManagerConfigIo.js'), {
-  exports: {
-    readContainerConfig: async (name) => {
-      try {
-        return JSON.parse(await (await import('node:fs/promises')).readFile(join(root, name, 'container.json'), 'utf8'));
-      } catch (err) {
-        if (err.code === 'ENOENT') throw containerError('CONTAINER_NOT_FOUND', `Container "${name}" not found`);
-        throw err;
-      }
-    },
-    subscribeContainerConfigWrite: (h) => { signals.configWrite = h; return () => {}; },
-  },
-});
 mock.module(url('./containerManagerRestartPolicy.js'), {
   exports: {
     handleTaskExitEvent: () => {},
@@ -73,8 +62,10 @@ mock.module(url('./containerManagerRestartPolicy.js'), {
   },
 });
 
+const { containerState } = await import('./containerManagerConnection.js');
 const {
-  findContainersUsingImage, getContainerConfig, listContainers, readContainerImageUsers, refreshContainerListCache,
+  findContainersUsingImage, findContainersUsingStorageMount, getContainerConfig, getRunningContainerCount, listContainers,
+  listReadableContainers, readContainerImageUsers, refreshContainerListCache,
   subscribeContainerListChange, subscribeContainerdReconnect,
 } = await import('./containerManagerList.js');
 
@@ -121,13 +112,70 @@ test('list to error announces one error, the same error nothing, and error to li
   assert.deepEqual(frames, [['c:stopped'], null, ['c:stopped']]);
 });
 
-test('a directory without container.json is not a container; a malformed one fails the list', async () => {
+test('a directory without container.json is not a container', async () => {
   create('c');
   mkdirSync(join(root, 'kept', 'files'), { recursive: true });
   assert.deepEqual((await listContainers()).map((c) => c.name), ['c']);
-  writeFileSync(join(root, 'c', 'container.json'), '{');
+});
+
+/** Break `name`'s record; answers what the list says of it. */
+function breakRecord(name) {
+  writeFileSync(join(root, name, 'container.json'), '{"env":{"TOKEN":"hunter2"},,}');
+  return { name, type: 'container', state: 'broken', error: `The configuration of container "${name}" is not valid JSON: line 1 column 28` };
+}
+const byName = (list) => Object.fromEntries(list.map((c) => [c.name, c]));
+
+test('a container whose record cannot be read is listed as broken with the reason, its process running or not; every other is as it is', async () => {
+  for (const name of ['a', 'b', 'c', 'd']) create(name);
+  containerd.tasks.set('a', 'RUNNING');
+  containerd.tasks.set('b', 'RUNNING');
+  const whole = byName(await listContainers());
+  const broken = breakRecord('b');
+  rmSync(join(root, 'c', 'container.json'));
+  mkdirSync(join(root, 'c', 'container.json'));
   await refreshContainerListCache();
-  await assert.rejects(listContainers());
+  assert.deepEqual(byName(await listContainers()), {
+    a: whole.a,
+    b: broken,
+    c: { name: 'c', type: 'container', state: 'broken', error: 'Cannot read the configuration of container "c": illegal operation on a directory (EISDIR)' },
+    d: whole.d,
+  });
+  assert.equal(await getRunningContainerCount(), 1);
+  assert.deepEqual((await listReadableContainers()).map((c) => c.name).sort(), ['a', 'd']);
+  await assert.rejects(getContainerConfig('b'), (err) => err.code === 'PARSE_ERROR' && `${err.message}: ${err.raw}` === broken.error);
+});
+
+test('a broken record repaired by hand, which nothing signals, makes it a container again at the next read', async () => {
+  create('c');
+  breakRecord('c');
+  assert.equal((await listContainers())[0].state, 'broken');
+  create('c');
+  assert.equal((await listContainers())[0].state, 'stopped');
+  assert.deepEqual(frames, [['c:broken'], ['c:stopped']]);
+});
+
+test('a record that breaks by hand is listed as broken once its detail was asked for, with nothing else to signal it', async () => {
+  create('c');
+  await listContainers();
+  const broken = breakRecord('c');
+  await assert.rejects(getContainerConfig('c'), { code: 'PARSE_ERROR' });
+  assert.deepEqual(await listContainers(), [broken]);
+});
+
+test('a broken container is logged once while it lasts, however often the list is read', async () => {
+  const lines = [];
+  containerState.logger = { warn: (fields) => lines.push([fields.container, fields.err]) };
+  create('told');
+  create('d');
+  const { error } = breakRecord('told');
+  for (let i = 0; i < 3; i += 1) await listContainers();
+  assert.deepEqual(lines, [['told', error]]);
+  create('told');
+  await listContainers();
+  breakRecord('told');
+  await refreshContainerListCache();
+  containerState.logger = null;
+  assert.deepEqual(lines, [['told', error], ['told', error]]);
 });
 
 test('a container that is not running has no uptime, and no pid without a process: null, never zero', async () => {
@@ -157,12 +205,18 @@ test('a container uses the image it names, verbatim or once normalized, and no o
   }
 });
 
-test('which containers use an image cannot be told while one of them cannot be read', async () => {
+test('what uses an image or a host mount cannot be told while one container is broken, and the refusal names it', async () => {
   create('c');
+  create('d');
+  // Broken since the list was read, and as the list has it.
   await listContainers();
-  writeFileSync(join(root, 'c', 'container.json'), '{');
-  await assert.rejects(readContainerImageUsers());
-  await assert.rejects(findContainersUsingImage('localhost/app:1'));
+  const { error } = breakRecord('c');
+  for (let i = 0; i < 2; i += 1) {
+    for (const read of [() => readContainerImageUsers(), () => findContainersUsingImage('localhost/app:1'), () => findContainersUsingStorageMount('nas')]) {
+      await assert.rejects(read(), (err) => err.code === 'PARSE_ERROR' && `${err.message}: ${err.raw}` === error);
+    }
+    await refreshContainerListCache();
+  }
 });
 
 test('each announcement comes with the list before it: null after an error and at first', async () => {

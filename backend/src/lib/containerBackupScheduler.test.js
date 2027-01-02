@@ -30,8 +30,11 @@ mockModule('./containerManager/index.js', [
   'commitMountFileUpload', 'assertMountTakesZip', 'planMountZipExtract', 'extractMountZip', 'assertMountOperation',
   'initMountContent', 'deleteMountData', 'deleteRemovedMountData', 'putMountFileTextContent', 'createContainerBackup',
   'readContainerBackup', 'planContainerBackupRestore', 'restoreContainerBackup', 'restoreContainerBackupInPlace', 'resolveContainerBackupDir', 'pullImage',
-  'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'listReadableContainers', 'deleteContainerBackup',
+  'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'listReadableContainers', 'deleteContainerBackup', 'isContainerRecordUnreadable',
 ]);
+/** The errors a broken container's record gives. */
+const unreadables = new WeakSet();
+impl.isContainerRecordUnreadable = (err) => unreadables.has(err);
 mockModule('./containerApps/index.js', [
   'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertEnvNotAppManaged', 'assertMountNotAppManaged',
   'assertMountListNotAppManaged', 'assertDevicesNotAppManaged', 'prepareMountEdit',
@@ -88,7 +91,7 @@ test('a container busy with another operation is skipped; the run goes on to the
   const backups = calls.filter(([name]) => name === 'createContainerBackup');
   assert.deepEqual(backups.map(([, container, path, opts]) => [container, path, opts.origin]), [['free', '/backups', 'scheduled']]);
   assert.ok(log.lines.some(([level, fields, message]) => level === 'warn' && fields.container === 'busy'
-    && fields.code === 'CONTAINER_BUSY' && message === 'Backup scheduler: container busy or gone, skipping container'));
+    && fields.code === 'CONTAINER_BUSY' && message === 'Backup scheduler: container busy, broken or gone, skipping container'));
   assert.deepEqual(log.lines.at(-1), ['info', { trigger: 'test', backedUp: 1, failed: 0, skipped: 1 }, 'Backup scheduler: run finished']);
 });
 
@@ -203,4 +206,26 @@ test('with no other destination the run ends, and nothing is recorded', async ()
   const run = await runWithUsb(['usb'], () => true);
   assert.deepEqual([run.backups, run.recorded, run.leftOut], [[], [], LEFT_OUT]);
   assert.deepEqual(run.last, ['info', { trigger: 'test', backedUp: 0, failed: 0, skipped: 0 }, 'Backup scheduler: run finished']);
+});
+
+test('a broken container is skipped with a line that names it, one that breaks during the run too; the run does the others', async () => {
+  calls.length = 0;
+  const unreadable = (name) => {
+    const err = createAppError('PARSE_ERROR', `The configuration of container "${name}" is not valid JSON`);
+    unreadables.add(err);
+    throw err;
+  };
+  impl.getSettings = async () => ({ backupSchedule: { destinationIds: ['local'], retainDays: 7, retainWeeks: 4 } });
+  impl.listContainers = async () => ['broken', 'breaks', 'fine'].map((name) => ({ name }));
+  impl.getContainerConfig = async (name) => (name === 'broken' ? unreadable(name) : { autoBackup: true });
+  impl.assertContainerState = async (name) => { if (name === 'breaks') unreadable(name); };
+  impl.resolveBackupDestinations = async () => [LOCAL];
+  impl.backupToEachDestination = backupToEach;
+  impl.createContainerBackup = async () => ({ timestamp: stamp(0) });
+  impl.listContainerBackups = async () => [];
+  const log = fakeLog();
+  await runScheduledBackups({ trigger: 'test', log });
+  assert.deepEqual(calls.filter(([name]) => name === 'createContainerBackup').map(([, name]) => name), ['fine']);
+  assert.deepEqual(log.lines.filter(([level]) => level === 'warn').map(([, { container, code }]) => [container, code]), [['broken', 'PARSE_ERROR'], ['breaks', 'PARSE_ERROR']]);
+  assert.deepEqual(log.lines.at(-1), ['info', { trigger: 'test', backedUp: 1, failed: 0, skipped: 1 }, 'Backup scheduler: run finished']);
 });

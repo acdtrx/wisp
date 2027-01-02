@@ -49,7 +49,7 @@ mockModule('./containerMdnsReconciler.js', ['publishContainer', 'unpublishContai
 
 const {
   editContainerConfig, editContainerMountRow, killContainerNow, saveAgentAppConfig,
-  saveContainerAppConfig, startContainerDeleteJob, startContainerDeployJob, startContainerImageUpdateJob, startContainerStopJob,
+  saveContainerAppConfig, startContainerDeleteJob, startContainerDeployJob, startContainerImageUpdateJob, startContainerRestoreJob, startContainerStopJob,
   startContainerZipExtractJob,
 } = await import('./containerOperations.js');
 const { tryAcquireContainerOperationLock } = await import('./containerOperationLock.js');
@@ -288,7 +288,7 @@ test('a delete is followed by its follow-ups: the .local name, the backup status
   const { jobId } = await startContainerDeleteJob({ name: 'gone', log });
   assert.equal(await whenJobEnds(jobId), 'done');
   assert.deepEqual(calls, [
-    ['assertContainerState', 'gone', 'exists'],
+    ['assertContainerState', 'gone', 'delete'],
     ['deleteContainer', 'gone', true],
     ['unpublishContainer', 'gone'],
     ['forgetBackupStatus', { type: 'container', name: 'gone' }],
@@ -342,8 +342,18 @@ test('a kill before the stop has registered its grace period answers CONTAINER_B
 
 test('a kill with no stop running takes the lock and kills', async () => {
   await killContainerNow('k');
-  assert.deepEqual(calls, [['killContainer', 'k']]);
+  assert.deepEqual(calls, [['assertContainerState', 'k', 'exists'], ['killContainer', 'k']]);
   assertUnlocked('k');
+});
+
+test('a broken container is neither killed nor restored over: each answers why its record cannot be read', async () => {
+  const unreadable = createAppError('PARSE_ERROR', 'The configuration of container "b" is not valid JSON');
+  impl.assertContainerState = async () => { throw unreadable; };
+  impl.listContainers = async () => [{ name: 'b', type: 'container', state: 'broken', error: unreadable.message }];
+  await assert.rejects(killContainerNow('b'), unreadable);
+  await assert.rejects(startContainerRestoreJob({ name: 'b', destinationId: 'local', folderName: 'b', timestamp: 't', log }), unreadable);
+  assert.deepEqual(names().filter((n) => n === 'killContainer' || n === 'restoreContainerBackupInPlace'), []);
+  assertUnlocked('b');
 });
 
 /* ── An agent token's narrowed requests (docs/specs/AUTH.md, The `agent` scope) ── */

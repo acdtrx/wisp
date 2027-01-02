@@ -9,7 +9,7 @@
 import { getSettings } from './settings.js';
 import { getCurrentVersion } from './wispUpdate.js';
 import { getHostInfo, listVMs, getGuestNetwork } from './vmManager/index.js';
-import { listContainers, getContainerConfig } from './containerManager/index.js';
+import { listContainers, getContainerConfig, brokenContainerRow, isContainerRecordUnreadable } from './containerManager/index.js';
 import { listHostBridges } from './networking/index.js';
 import { getHeldCertificateSummary } from './hostCertificateStore.js';
 import { listRunnersForOverview } from './runners/index.js';
@@ -17,7 +17,7 @@ import { listRunnersForOverview } from './runners/index.js';
 /**
  * @typedef {object} DeploymentContainer
  * @property {object} summary — the `listContainers()` row (name, state, image, iconId, …)
- * @property {object} config — the full container config
+ * @property {object | null} config — the full container config, null for a broken one
  */
 
 /**
@@ -26,6 +26,20 @@ import { listRunnersForOverview } from './runners/index.js';
  * @property {{ ip: string|null, hostname: string|null }} net — guest-agent
  *   network snapshot; all-null when the VM is stopped or the agent is silent.
  */
+
+/**
+ * A listed container with its config. Whether it is broken is this read's answer, not the
+ * list's: its record may have broken since the list was read.
+ * @returns {Promise<DeploymentContainer>}
+ */
+async function withConfig(summary) {
+  try {
+    return { summary, config: await getContainerConfig(summary.name) };
+  } catch (err) {
+    if (!isContainerRecordUnreadable(err)) throw err;
+    return { summary: brokenContainerRow(summary.name, err), config: null };
+  }
+}
 
 /**
  * Gather the whole deployment in one pass: all of it, or the error of the read
@@ -52,9 +66,7 @@ export async function gatherDeployment() {
     listRunnersForOverview(),
   ]);
 
-  const containerEntries = await Promise.all(containers.map(async (summary) => (
-    { summary, config: await getContainerConfig(summary.name) }
-  )));
+  const containerEntries = await Promise.all(containers.map(withConfig));
 
   const vmEntries = await Promise.all(vms.map(async (vm) => ({
     vm,
@@ -87,6 +99,8 @@ export async function buildDeploymentOverview() {
   const { settings, hostInfo, bridges, certificate } = deployment;
 
   const containers = deployment.containers.map(({ summary, config }) => {
+    // Nothing else is known of a broken one.
+    if (!config) return { name: summary.name, state: summary.state, error: summary.error };
     // A stopped container's persisted address is only a DHCP lease
     // memory — the lease may have been reassigned to another workload
     // by now, so never present it as a current `ip`.

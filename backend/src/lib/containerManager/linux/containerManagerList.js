@@ -18,6 +18,7 @@ import {
   retryConnect,
   NAMESPACE,
 } from './containerManagerConnection.js';
+import { brokenContainerRow, isContainerRecordUnreadable } from '../containerManagerShared.js';
 import { getContainersPath } from './containerPaths.js';
 import { getTaskState } from './containerManagerLifecycle.js';
 import { containerTaskStatusToUi, taskPid } from './containerTask.js';
@@ -25,7 +26,7 @@ import { processUptimeMsFromProc } from './procUptime.js';
 import { pendingRestartInForce } from './containerManagerPendingRestart.js';
 import { getRegisteredHostname } from '../../mdns/index.js';
 import { readLibraryDigestMap } from './containerManagerImageMeta.js';
-import { normalizeImageRef } from './containerImageRef.js';
+import { isImageOfContainer, normalizeImageRef } from './containerImageRef.js';
 import { readContainerConfig, subscribeContainerConfigWrite } from './containerManagerConfigIo.js';
 import { handleTaskExitEvent } from './containerManagerRestartPolicy.js';
 import { getScheduledRestart, subscribeScheduledRestartChange } from './containerManagerRestartState.js';
@@ -46,8 +47,9 @@ function deriveUpdateAvailable(config, state, libraryDigests) {
 
 /* ── Container list cache (event-driven) ────────────────────────────── */
 
-/** The last list read whole, or null: not read yet, or the last read failed or
- *  the events stream broke, so the next listContainers() reads it again. */
+/** The last list read, or null when the next listContainers() reads it again: not
+ *  read yet, the last read failed or held a broken container (nothing signals the
+ *  repair of its record by hand), or the events stream broke. */
 let containerListCache = null;
 /** What the subscribers were last told, by value (see announce); null: nothing yet. */
 let lastAnnounced = null;
@@ -103,12 +105,26 @@ async function readContainerDirNames() {
   }
 }
 
+/** name → why its record cannot be read, as last logged: the list is read often, so each is logged once while it lasts. */
+const loggedBroken = new Map();
+
+function logBroken(list) {
+  const broken = new Map(list.filter((c) => c.state === 'broken').map((c) => [c.name, c.error]));
+  for (const [name, error] of broken) {
+    if (loggedBroken.get(name) === error) continue;
+    containerState.logger?.warn?.({ container: name, err: error }, '[containerManager] a container\'s record cannot be read: it is listed as broken and passed over (logged once until that changes)');
+  }
+  loggedBroken.clear();
+  for (const [name, error] of broken) loggedBroken.set(name, error);
+}
+
 /**
  * Build the list from the container directories plus each task's state: the
  * whole list, or it throws — NO_CONTAINERD when not connected, INTERNAL_ERROR
- * for an unreadable containers root, a config's or a task lookup's own error.
- * A missing root is no containers; a directory without a `container.json` is
- * not a container (mid-create, or the `files/` a delete kept).
+ * for an unreadable containers root, a task lookup's own error. One whose record
+ * cannot be read is listed as broken. A missing root is no containers; a directory
+ * without a `container.json` is not a container (mid-create, or the `files/` a
+ * delete kept).
  */
 async function fetchContainerListFromDisk() {
   if (!containerState.connected) {
@@ -125,7 +141,9 @@ async function fetchContainerListFromDisk() {
       config = await readContainerConfig(name);
     } catch (err) {
       if (err.code === 'CONTAINER_NOT_FOUND') continue;
-      throw err;
+      if (!isContainerRecordUnreadable(err)) throw err;
+      results.push(brokenContainerRow(name, err));
+      continue;
     }
 
     const task = await getTaskState(name);
@@ -145,6 +163,7 @@ async function fetchContainerListFromDisk() {
     });
   }
 
+  logBroken(results);
   return results;
 }
 
@@ -174,7 +193,8 @@ function markContainerListStale() {
 /**
  * Read the list: one read at a time, shared by every caller that asks
  * meanwhile (a subscriber that asks while it is told joins the same read). A
- * read that succeeds becomes the cache; one that fails leaves the list stale.
+ * read that succeeds becomes the cache; one that fails, or that holds a broken
+ * container, leaves the list stale.
  */
 function readContainerList() {
   if (!readPromise) {
@@ -182,7 +202,11 @@ function readContainerList() {
     refreshWaiters = [];
     refreshQueued = false;
     readPromise = fetchContainerListFromDisk()
-      .then((list) => { containerListCache = list; announce(list, null); return list; })
+      .then((list) => {
+        containerListCache = list.some((c) => c.state === 'broken') ? null : list;
+        announce(list, null);
+        return list;
+      })
       .catch((err) => { markContainerListStale(); announce(null, err); throw err; })
       .finally(() => {
         readPromise = null;
@@ -345,17 +369,18 @@ export async function listContainers() {
 /**
  * Every container whose record can be read, with the record, from the records alone: no
  * containerd needed. One that cannot be read is logged and left out, where
- * `listContainers` fails whole.
+ * `listContainers` has it as broken.
+ * @param {string} reader - what reads them all and passes that one over, for the log
  * @returns {Promise<Array<{ name: string, config: object }>>}
  */
-export async function readReadableContainers() {
+export async function readReadableContainers(reader) {
   const found = [];
   for (const name of await readContainerDirNames()) {
     try {
       found.push({ name, config: await readContainerConfig(name) });
     } catch (err) {
       if (err.code === 'CONTAINER_NOT_FOUND') continue; // no record: not a container
-      containerState.logger?.warn?.({ err, container: name }, 'A container\'s record could not be read: it is left out');
+      containerState.logger?.warn?.({ err, container: name, reader }, 'A container\'s record could not be read: it is left out');
     }
   }
   return found;
@@ -363,7 +388,7 @@ export async function readReadableContainers() {
 
 /** The name and `uuid` of each of `readReadableContainers`. */
 export async function listReadableContainers() {
-  return (await readReadableContainers()).map(({ name, config }) => ({ name, uuid: config.uuid ?? null }));
+  return (await readReadableContainers('container uuids')).map(({ name, config }) => ({ name, uuid: config.uuid ?? null }));
 }
 
 /**
@@ -378,8 +403,8 @@ export async function getRunningContainerCount() {
  * Containers whose mounts reference a storage-mount entry by id: a host mount
  * delete refuses while any container still has `mounts[*].sourceId ===
  * mountId` (its next start would bind a missing source). Reads the container
- * list and each config; a read that fails throws, so the delete is refused
- * rather than reading the failure as "nobody uses it".
+ * list and each config; a read that fails, a broken container's with it, throws, so
+ * the delete is refused rather than reading the failure as "nobody uses it".
  */
 export async function findContainersUsingStorageMount(mountId) {
   const refs = [];
@@ -393,19 +418,15 @@ export async function findContainersUsingStorageMount(mountId) {
 
 /**
  * Which containers use an image, as one read of them: a function of an image
- * name exactly as containerd lists it, answering the containers' names. A
- * container.json image matches when it is that name verbatim (how create
- * stores it, including local-only names like `myapp:v1`) or normalizes to it (a
- * hand-written short ref). Reads the container list and each config; a read
- * that fails throws.
+ * name exactly as containerd lists it, answering the containers' names. Reads the container list and each config; a read
+ * that fails, a broken container's with it, throws.
  */
 export async function readContainerImageUsers() {
   const refs = [];
   for (const { name } of await listContainers()) {
-    const { image } = await readContainerConfig(name);
-    if (typeof image === 'string' && image) refs.push({ name, image, normalized: normalizeImageRef(image) });
+    refs.push({ name, image: (await readContainerConfig(name)).image });
   }
-  return (imageName) => refs.filter((r) => r.image === imageName || r.normalized === imageName).map((r) => r.name);
+  return (imageName) => refs.filter((r) => isImageOfContainer(imageName, r.image)).map((r) => r.name);
 }
 
 /** The containers that use the image `imageName` (readContainerImageUsers). */
@@ -415,10 +436,17 @@ export async function findContainersUsingImage(imageName) {
 
 /**
  * Get the full config for a single container (for detail view). Writes nothing:
- * the stored config plus runtime state.
+ * the stored config plus runtime state. A record found broken, which nothing signals,
+ * makes the list stale, so the next one says it.
  */
 export async function getContainerConfig(name) {
-  const config = await readContainerConfig(name);
+  let config;
+  try {
+    config = await readContainerConfig(name);
+  } catch (err) {
+    if (isContainerRecordUnreadable(err)) markContainerListStale();
+    throw err;
+  }
 
   const task = await getTaskState(name);
   const state = task ? containerTaskStatusToUi(task) : 'stopped';

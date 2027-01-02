@@ -11,11 +11,10 @@ import {
   listContainerImages, getImageDigest,
 } from './containerManagerImages.js';
 import { pullImage } from './containerManagerPull.js';
-import { isLocalImageRef } from './containerImageRef.js';
+import { isImageOfContainer, isLocalImageRef } from './containerImageRef.js';
 import { getTaskState } from './containerManagerLifecycle.js';
 import { isTaskOn } from './containerTask.js';
-import { refreshContainerListCache, findContainersUsingImage } from './containerManagerList.js';
-import { readContainerConfig } from './containerManagerConfigIo.js';
+import { readReadableContainers, refreshContainerListCache } from './containerManagerList.js';
 
 export { getImageDigest };
 
@@ -40,10 +39,41 @@ export function getImageUpdateStatus() {
  * True when the container is running/paused AND its stored `imageDigest`
  * differs from the new digest. Read-only — nothing is persisted.
  */
-async function containerFlaggedForDigest(name, newDigest) {
-  const config = await readContainerConfig(name);
+async function containerFlaggedForDigest({ name, config }, newDigest) {
   if (!config.imageDigest || config.imageDigest === newDigest) return false;
   return isTaskOn(await getTaskState(name));
+}
+
+/**
+ * How many containers now show an update badge for the images a check moved
+ * (`updated`: image name → its new digest). They are read once, when every pull is
+ * done; one whose record cannot be read is logged and not counted. A read that fails
+ * skips that image's count, with its cause.
+ * @param {Map<string, string>} updated
+ * @param {(ev: object) => void} [onProgress]
+ */
+async function countFlaggedContainers(updated, onProgress) {
+  if (updated.size === 0) return 0;
+  let containers;
+  try {
+    containers = await readReadableContainers('image update check');
+  } catch (err) {
+    for (const ref of updated.keys()) onProgress?.({ step: 'skipped', ref, cause: err });
+    return 0;
+  }
+  let flagged = 0;
+  for (const [ref, digest] of updated) {
+    try {
+      for (const container of containers.filter(({ config }) => isImageOfContainer(ref, config.image))) {
+        if (!(await containerFlaggedForDigest(container, digest))) continue;
+        flagged += 1;
+        onProgress?.({ step: 'flagged-container', name: container.name });
+      }
+    } catch (err) {
+      onProgress?.({ step: 'skipped', ref, cause: err });
+    }
+  }
+  return flagged;
 }
 
 const SKIPPED = Symbol('skipped');
@@ -65,12 +95,12 @@ async function readDigestForCheck(ref, onProgress) {
 }
 
 /**
- * Pull a single ref and report how many containers would now show an update badge.
+ * Pull a single ref: the digest it moved to, or null when it did not move or was skipped.
  * Internal; does not update cached summary, does not write to container.json.
  * @param {string} ref
  * @param {(ev: object) => void} [onProgress]
  * @param {{ index: number, total: number }} position
- * @returns {Promise<{ changed: boolean, flaggedCount: number }>}
+ * @returns {Promise<string | null>}
  */
 async function checkOneImage(ref, onProgress, position) {
   onProgress?.({ step: 'checking', ref, index: position.index, total: position.total });
@@ -78,42 +108,28 @@ async function checkOneImage(ref, onProgress, position) {
   if (isLocalImageRef(ref)) {
     // This host's own image: nothing upstream to compare with, and never pulled.
     onProgress?.({ step: 'skipped', ref, cause: containerError('CONTAINER_IMAGE_LOCAL', `${ref} is this host's own image: it is not pulled`) });
-    return { changed: false, flaggedCount: 0 };
+    return null;
   }
 
   const before = await readDigestForCheck(ref, onProgress);
-  if (before === SKIPPED) return { changed: false, flaggedCount: 0 };
+  if (before === SKIPPED) return null;
 
   try {
     await pullImage(ref, () => {});
   } catch (err) {
     onProgress?.({ step: 'skipped', ref, cause: err });
-    return { changed: false, flaggedCount: 0 };
+    return null;
   }
 
   const after = await readDigestForCheck(ref, onProgress);
-  if (after === SKIPPED) return { changed: false, flaggedCount: 0 };
+  if (after === SKIPPED) return null;
   if (!after || after === before) {
     onProgress?.({ step: 'unchanged', ref });
-    return { changed: false, flaggedCount: 0 };
+    return null;
   }
 
   onProgress?.({ step: 'updated', ref, oldDigest: before, newDigest: after });
-
-  // The image changed; which containers it flags is read from the list and
-  // their configs. A read that fails skips the count, with its cause.
-  let flaggedCount = 0;
-  try {
-    for (const name of await findContainersUsingImage(ref)) {
-      if (await containerFlaggedForDigest(name, after)) {
-        flaggedCount += 1;
-        onProgress?.({ step: 'flagged-container', name });
-      }
-    }
-  } catch (err) {
-    onProgress?.({ step: 'skipped', ref, cause: err });
-  }
-  return { changed: true, flaggedCount };
+  return after;
 }
 
 /**
@@ -140,26 +156,25 @@ async function publishCheckResult() {
 export async function checkAllImagesForUpdates(onProgress, signal) {
   const images = await listContainerImages();
   const total = images.length;
-  let updatedCount = 0;
-  let flaggedContainers = 0;
+  const updated = new Map();
 
   for (let i = 0; i < images.length; i += 1) {
     if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
     const ref = images[i].name;
-    const res = await checkOneImage(ref, onProgress, { index: i + 1, total });
-    if (res.changed) updatedCount += 1;
-    flaggedContainers += res.flaggedCount;
+    const digest = await checkOneImage(ref, onProgress, { index: i + 1, total });
+    if (digest) updated.set(ref, digest);
   }
+  const flaggedContainers = await countFlaggedContainers(updated, onProgress);
 
   await publishCheckResult();
 
   lastCheckedAt = new Date().toISOString();
   lastImagesChecked = total;
-  lastImagesUpdated = updatedCount;
+  lastImagesUpdated = updated.size;
 
   return {
     checked: total,
-    updated: updatedCount,
+    updated: updated.size,
     flaggedContainers,
     lastCheckedAt,
   };
@@ -177,15 +192,17 @@ export async function checkSingleImageForUpdates(ref, onProgress, signal) {
   }
   if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
 
-  const res = await checkOneImage(ref, onProgress, { index: 1, total: 1 });
+  const digest = await checkOneImage(ref, onProgress, { index: 1, total: 1 });
+  const updated = new Map(digest ? [[ref, digest]] : []);
+  const flaggedContainers = await countFlaggedContainers(updated, onProgress);
   await publishCheckResult();
 
   lastCheckedAt = new Date().toISOString();
 
   return {
     checked: 1,
-    updated: res.changed ? 1 : 0,
-    flaggedContainers: res.flaggedCount,
+    updated: updated.size,
+    flaggedContainers,
     lastCheckedAt,
   };
 }

@@ -157,29 +157,32 @@ const containerPatchSchema = {
   additionalProperties: false,
 };
 
-/** GET /containers rows: what the sidebar and the Backups panel render. */
+/** What a container's row in the list and its detail both say. */
+const containerSummaryFields = {
+  name: { type: 'string' },
+  uuid: { type: ['string', 'null'] },
+  type: { type: 'string' },
+  image: { type: 'string' },
+  state: { type: 'string' },
+  iconId: { type: ['string', 'null'] },
+  autoBackup: { type: 'boolean' },
+  updateAvailable: { type: 'boolean' },
+  scheduledRestart: {
+    type: ['object', 'null'],
+    properties: { attempt: { type: 'integer' }, at: { type: 'number' } },
+    additionalProperties: false,
+  },
+  pendingRestart: {
+    type: ['object', 'null'],
+    properties: { since: { type: 'string' } },
+    additionalProperties: false,
+  },
+};
+
+/** GET /containers rows: what the sidebar and the Backups panel render. A broken container's has `name`, `type`, `state` and `error` alone. */
 const containerListItemSchema = {
   type: 'object',
-  properties: {
-    name: { type: 'string' },
-    uuid: { type: ['string', 'null'] },
-    type: { type: 'string' },
-    image: { type: 'string' },
-    state: { type: 'string' },
-    iconId: { type: ['string', 'null'] },
-    autoBackup: { type: 'boolean' },
-    updateAvailable: { type: 'boolean' },
-    scheduledRestart: {
-      type: ['object', 'null'],
-      properties: { attempt: { type: 'integer' }, at: { type: 'number' } },
-      additionalProperties: false,
-    },
-    pendingRestart: {
-      type: ['object', 'null'],
-      properties: { since: { type: 'string' } },
-      additionalProperties: false,
-    },
-  },
+  properties: { ...containerSummaryFields, error: { type: 'string' } },
   additionalProperties: false,
 };
 
@@ -190,7 +193,7 @@ const containerListItemSchema = {
 const containerDetailSchema = {
   type: 'object',
   properties: {
-    ...containerListItemSchema.properties,
+    ...containerSummaryFields,
     command: { type: ['array', 'null'], items: { type: 'string' } },
     exposedPorts: { type: 'array', items: { type: 'string' } },
     cpuLimit: { type: ['number', 'null'] },

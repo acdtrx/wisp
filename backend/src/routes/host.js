@@ -84,6 +84,7 @@ const overviewSchema = {
         properties: {
           name: { type: 'string' },
           state: { type: 'string' },
+          error: { type: 'string' }, // a broken one's alone, with its name and state
           image: { type: 'string' },
           updateAvailable: { type: 'boolean' },
           ip: nullableString,

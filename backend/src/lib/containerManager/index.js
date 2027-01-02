@@ -7,6 +7,8 @@ const impl = await import(
   platform() === 'linux' ? './linux/index.js' : './darwin/index.js',
 );
 
+export { brokenContainerRow, isContainerRecordUnreadable } from './containerManagerShared.js';
+
 export const configure = impl.configure;
 export const connect = impl.connect;
 export const disconnect = impl.disconnect;

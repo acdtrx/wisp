@@ -127,6 +127,18 @@ test('with the container free, the run closes at the exit; a task deleted by a c
   assert.deepEqual(await lastRun('d'), { endedAt: ENDED.toISOString(), exitCode: 2 });
 });
 
+test('a broken container whose process ends is not restarted; its run closes', async () => {
+  await container('c', { pid: 7, status: 'STOPPED' }, 'always');
+  writeFileSync(join(root, 'c', 'container.json'), '{');
+  const warned = [];
+  containerState.logger = { info() {}, warn: (fields) => warned.push(fields.container) };
+  await handleContainerExit(exit('c', 7, 3));
+  containerState.logger = null;
+  assert.deepEqual(warned, ['c']);
+  assert.equal(getScheduledRestart('c'), null);
+  assert.deepEqual(await lastRun('c'), { endedAt: ENDED.toISOString(), exitCode: 3 });
+});
+
 test('the runs whose process ended unseen are closed, one a command holds once that ends, and no running one; a damaged record stops none', async () => {
   const stopped = { pid: 7, status: 'STOPPED', exitStatus: 4, exitedAt: ended };
   await container('ended', stopped);
@@ -136,7 +148,11 @@ test('the runs whose process ended unseen are closed, one a command holds once t
   mkdirSync(join(root, 'damaged'));
   writeFileSync(join(root, 'damaged', 'container.json'), '{');
   const release = tryLock('held');
+  const passedOver = [];
+  containerState.logger = { info() {}, warn: (fields) => passedOver.push(fields.container) };
   await closeEndedRuns({ log: { warn: assert.fail }, signal: new AbortController().signal });
+  containerState.logger = null;
+  assert.deepEqual(passedOver, ['damaged']);
   const closed = { endedAt: ENDED.toISOString(), exitCode: 4 };
   assert.deepEqual(await lastRun('ended'), closed);
   assert.deepEqual(await lastRun('running'), OPEN);

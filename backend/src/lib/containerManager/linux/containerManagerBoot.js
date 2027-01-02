@@ -24,7 +24,7 @@ import { startContainer } from './containerManagerStart.js';
 export async function closeEndedRuns({ log, signal }) {
   let list;
   try {
-    list = await readReadableContainers();
+    list = await readReadableContainers('closing of ended runs');
   } catch (err) {
     log.warn({ err }, 'Closing ended runs: the containers could not be read');
     return;
@@ -109,6 +109,10 @@ export async function resumeStalePausedContainersAtBackendBoot({ log, signal }) 
 
   for (const c of list) {
     if (signal.aborted) return;
+    if (c.state === 'broken') {
+      log.warn({ container: c.name, err: c.error }, 'Stale-pause recovery: a container was passed over, its configuration could not be read');
+      continue;
+    }
     if (c.state !== 'paused') continue;
     const release = tryAcquireOperationLock(c.name, 'resume');
     if (!release) {

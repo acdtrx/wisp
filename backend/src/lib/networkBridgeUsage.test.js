@@ -5,6 +5,8 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { createAppError } from './appErrors.js';
+
 const mockModule = (path, exports) => mock.module(new URL(path, import.meta.url).href, { exports });
 
 let vms = {};
@@ -16,7 +18,10 @@ mockModule('./vmManager/index.js', {
 });
 mockModule('./containerManager/index.js', {
   listContainers: async () => Object.keys(containers).map((name) => ({ name })),
-  getContainerConfig: async (name) => ({ network: { interface: containers[name] } }),
+  getContainerConfig: async (name) => {
+    if (containers[name] === null) throw createAppError('PARSE_ERROR', `The configuration of container "${name}" is not valid JSON`);
+    return { network: { interface: containers[name] } };
+  },
 });
 mockModule('./runners/index.js', {
   listRunnersOnBridge: async (bridge) => Object.keys(runners).filter((name) => runners[name] === bridge),
@@ -41,4 +46,12 @@ test('a bridge a VM, a container or a runner is on is NETWORK_BRIDGE_IN_USE, nam
       kind,
     );
   }
+});
+
+test('while a container is broken no bridge may be deleted, and the refusal names it', async () => {
+  vms = {};
+  containers = { web: 'br0', bad: null };
+  runners = {};
+  await assert.rejects(assertBridgeNotInUse('br0-vlan20'), (err) => err.code === 'PARSE_ERROR'
+    && err.message === 'Cannot tell whether bridge "br0-vlan20" is in use: The configuration of container "bad" is not valid JSON');
 });

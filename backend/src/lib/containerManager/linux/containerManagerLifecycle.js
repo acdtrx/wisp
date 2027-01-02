@@ -7,6 +7,7 @@ import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { findCurrentRunId, finalizeRun } from './containerManagerLogs.js';
 import { noteIntentionalStop, getScheduledRestart } from './containerManagerRestartState.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
+import { isContainerRecordUnreadable } from '../containerManagerShared.js';
 import { normalizeTaskStatus, timestampToDate } from './containerTask.js';
 
 const SIGTERM = 15;
@@ -31,15 +32,21 @@ export async function getTaskState(name) {
 /**
  * The checks a lifecycle call makes first, alone, quick and without side
  * effects, for a caller that answers them before starting the slow part:
- * `exists` (CONTAINER_NOT_FOUND), `start` (also CONTAINER_ALREADY_RUNNING),
- * `stop` (also CONTAINER_NOT_RUNNING, unless a policy restart is pending,
- * which a stop cancels).
+ * `exists` (CONTAINER_NOT_FOUND, or the error that keeps a broken container's record
+ * from being read), `delete` (CONTAINER_NOT_FOUND alone: a broken one can be deleted),
+ * `start` (`exists`, and CONTAINER_ALREADY_RUNNING), `stop` (`exists`, and
+ * CONTAINER_NOT_RUNNING, unless a policy restart is pending, which a stop cancels).
  * @param {string} name
- * @param {'exists' | 'start' | 'stop'} what
+ * @param {'exists' | 'delete' | 'start' | 'stop'} what
  */
 export async function assertContainerState(name, what) {
-  await readContainerConfig(name);
-  if (what === 'exists') return;
+  try {
+    await readContainerConfig(name);
+  } catch (err) {
+    if (what === 'delete' && isContainerRecordUnreadable(err)) return;
+    throw err;
+  }
+  if (what === 'exists' || what === 'delete') return;
   const task = await getTaskState(name);
   const st = task ? task.status : null;
   if (what === 'start' && st === 'RUNNING') {

@@ -336,16 +336,19 @@ export async function killContainerNow(name) {
     grace.abort();
     return;
   }
-  await withContainerOperationLock(name, 'kill', () => killContainer(name));
+  await withContainerOperationLock(name, 'kill', async () => {
+    await assertContainerState(name, 'exists');
+    await killContainer(name);
+  });
 }
 
-/** Delete the container (its files too unless `deleteFiles` is false) as a job, then its follow-ups. `done`: `{ name }`. */
+/** Delete the container, a broken one too (its files too unless `deleteFiles` is false), as a job, then its follow-ups. `done`: `{ name }`. */
 export function startContainerDeleteJob({ name, deleteFiles = true, log }) {
   return startJob({
     kind: JOB_KIND.CONTAINER_DELETE,
     title: titleForContainerDelete(name),
     subject: container(name),
-    check: () => assertContainerState(name, 'exists'),
+    check: () => assertContainerState(name, 'delete'),
     log,
     run: async () => {
       try {
@@ -689,6 +692,7 @@ export function startContainerRestoreJob({ name, destinationId, folderName, time
       if (!found) {
         throw createAppError('CONTAINER_NOT_FOUND', `Container "${name}" not found — restore the backup as a new container instead`);
       }
+      await assertContainerState(name, 'exists'); // a broken one answers why: no restore goes over it
       if (found.state !== 'stopped' && found.state !== 'created') {
         throw createAppError('CONTAINER_MUST_BE_STOPPED', `Container "${name}" must be stopped to restore in place`);
       }

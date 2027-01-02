@@ -7,7 +7,7 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { containerError } from '../containerManagerShared.js';
+import { asRecordUnreadable, containerError } from '../containerManagerShared.js';
 import { setOperationLock } from './containerOperationGuard.js';
 import { containerState } from './containerManagerConnection.js';
 import { noteContainerStart, noteIntentionalStop } from './containerManagerRestartState.js';
@@ -20,7 +20,7 @@ function tryLock(name) {
   return () => { held.delete(name); };
 }
 
-/** name → { status, autostart } */
+/** name → { status, autostart, broken } */
 const containers = new Map();
 const started = [];
 const resumed = [];
@@ -37,6 +37,7 @@ mock.module(url('./containerManagerConfigIo.js'), {
     subscribeContainerConfigWrite: () => () => {},
     readContainerConfig: async (name) => {
       if (!containers.has(name)) throw containerError('CONTAINER_NOT_FOUND', `Container "${name}" not found`);
+      if (containers.get(name).broken) throw asRecordUnreadable(containerError('PARSE_ERROR', `The configuration of container "${name}" is not valid JSON`));
       return { name, autostart: containers.get(name).autostart };
     },
   },
@@ -45,7 +46,7 @@ mock.module(url('./containerManagerList.js'), {
   exports: {
     readReadableContainers: async () => [],
     listContainers: async () => {
-      const list = [...containers].map(([name, { status }]) => ({ name, state: status ? status.toLowerCase() : 'stopped' }));
+      const list = [...containers].map(([name, { status, broken }]) => ({ name, state: broken ? 'broken' : status?.toLowerCase() ?? 'stopped' }));
       afterList();
       return list;
     },
@@ -80,7 +81,15 @@ const {
 setOperationLock({ tryAcquireOperationLock: tryLock, acquireOperationLockWhenFree: async () => assert.fail('nothing here waits for a lock') });
 
 const warnings = [];
-const log = { info() {}, warn: (_fields, message) => warnings.push(message) };
+/** The container each warning names. */
+const warned = [];
+const log = {
+  info() {},
+  warn: (fields, message) => {
+    warnings.push(message);
+    warned.push(fields.container);
+  },
+};
 const running = () => ({ log, signal: new AbortController().signal });
 
 beforeEach(() => {
@@ -89,6 +98,7 @@ beforeEach(() => {
   started.length = 0;
   resumed.length = 0;
   warnings.length = 0;
+  warned.length = 0;
   afterList = () => {};
   onStart = () => {};
 });
@@ -145,4 +155,15 @@ test('Wisp stopping ends the autostart at the container it is at, with one line 
   await startAutostartContainersAtBackendBoot({ log, signal: stopping.signal });
   assert.deepEqual(started, ['a']);
   assert.equal(warnings.length, 1);
+});
+
+test('autostart and the resume of a paused container pass over a broken one, with a line that names it, and do the others', async () => {
+  containers.set('a', { status: null, autostart: true });
+  containers.set('bad', { status: 'PAUSED', autostart: true, broken: true });
+  containers.set('z', { status: null, autostart: true });
+  containers.set('left', { status: 'PAUSED', autostart: false });
+  await startAutostartContainersAtBackendBoot(running());
+  assert.deepEqual([started, warned], [['a', 'z'], ['bad']]);
+  await resumeStalePausedContainersAtBackendBoot(running());
+  assert.deepEqual([resumed, warned], [['left'], ['bad', 'bad']]);
 });

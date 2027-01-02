@@ -14,6 +14,7 @@
  */
 import { containerState } from './containerManagerConnection.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
+import { isContainerRecordUnreadable } from '../containerManagerShared.js';
 import { tryAcquireOperationLock } from './containerOperationGuard.js';
 import { closeEndedRun } from './containerManagerRunEnd.js';
 import { timestampToDate } from './containerTask.js';
@@ -89,9 +90,13 @@ async function runRestart(name, exitStatus, attempt) {
   let config;
   try {
     config = await readContainerConfig(name);
-  } catch {
-    /* container.json gone — deleted (or deleted keeping files) while the restart was pending */
+  } catch (err) {
     backoffState.delete(name);
+    if (isContainerRecordUnreadable(err)) {
+      log()?.warn?.({ container: name, err: err.message, detail: err.raw, attempt }, 'Restart-policy restart skipped: the container\'s configuration could not be read');
+      return;
+    }
+    /* container.json gone — deleted (or deleted keeping files) while the restart was pending */
     log()?.info?.({ container: name, attempt }, 'Restart-policy restart skipped: container no longer exists');
     return;
   }
@@ -171,17 +176,22 @@ export async function handleContainerExit({ containerId, id, pid, exitStatus, ex
     return;
   }
 
+  const exit = { pid: Number(pid), exitCode: code, endedAt: timestampToDate(exitedAt) };
   let config;
   try {
     config = await readContainerConfig(name);
-  } catch {
-    /* container.json gone — a deleted container's late exit event */
+  } catch (err) {
     cancelPendingRestart(name);
     backoffState.delete(name);
+    if (isContainerRecordUnreadable(err)) {
+      log()?.warn?.({ container: name, exitCode: code, err: err.message, detail: err.raw }, 'Container exited — restart policy not applied: its configuration could not be read');
+      await settleUnexpectedExit(name, exit);
+    }
+    /* else container.json gone — a deleted container's late exit event */
     return;
   }
 
-  await settleUnexpectedExit(name, { pid: Number(pid), exitCode: code, endedAt: timestampToDate(exitedAt) });
+  await settleUnexpectedExit(name, exit);
 
   const policy = config.restartPolicy ?? DEFAULT_RESTART_POLICY;
   if (!RESTART_POLICIES.includes(policy)) {

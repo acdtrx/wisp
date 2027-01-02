@@ -56,3 +56,13 @@ test('without a guest hostname a VM joins on its name and nothing names .local',
     'proxy:85': null,
   });
 });
+
+test('a broken container joins on its name as broken, and publishes nothing', () => {
+  const { tiles } = deriveHomeEnvelope({
+    containers: [...deployment.containers, { summary: { name: 'web', type: 'container', state: 'broken', error: 'not valid JSON' }, config: null }],
+    vms: [],
+  }, homepage);
+  assert.deepEqual(tiles.map((t) => t.workload), [
+    { type: 'container', name: 'web', state: 'broken', updateAvailable: false }, null, null, null, null, null,
+  ]);
+});

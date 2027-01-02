@@ -784,12 +784,10 @@ export async function restoreContainerBackupInPlace(name, { sourceName, archiveP
   /* The same container comes back: it keeps the live container's identity, whatever
    * the archive's config holds. The archive's uuid never stands in: the container it
    * was taken from may since have been renamed and its name reused, so it can belong to
-   * another live container. Without a readable live uuid a fresh one is given. */
-  let liveUuid = null;
-  try {
-    const live = await readContainerConfig(name);
-    if (typeof live?.uuid === 'string' && live.uuid !== '') liveUuid = live.uuid;
-  } catch { /* unreadable live config: a fresh uuid below */ }
+   * another live container. Without a live uuid a fresh one is given; a live record that
+   * cannot be read refuses the restore. */
+  const live = await readContainerConfig(name);
+  const liveUuid = typeof live.uuid === 'string' && live.uuid !== '' ? live.uuid : null;
 
   /* Must be stopped: the directory is about to be swapped out from under
    * any running rootfs mounts, and a paused task would resume onto files

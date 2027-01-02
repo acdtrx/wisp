@@ -30,6 +30,15 @@ export function normalizeImageRef(ref) {
 }
 
 /**
+ * Whether `image`, as a container.json has it, is the image `imageName`, exactly as
+ * containerd lists it: that name verbatim (how create stores it, including local-only
+ * names like `myapp:v1`), or a hand-written short ref that normalizes to it.
+ */
+export function isImageOfContainer(imageName, image) {
+  return typeof image === 'string' && image !== '' && (image === imageName || normalizeImageRef(image) === imageName);
+}
+
+/**
  * A ref whose registry host is `localhost`, in any case and with no port
  * (`localhost./app` too, its fully qualified form): an image of this host's
  * own, which came from no registry and is never pulled. `localhost:5000/app`

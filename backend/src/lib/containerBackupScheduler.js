@@ -16,6 +16,7 @@ import {
   listContainers,
   getContainerConfig,
   deleteContainerBackup,
+  isContainerRecordUnreadable,
 } from './containerManager/index.js';
 import { whenJobEnds } from './jobs/index.js';
 import { startContainerBackupJob } from './containerOperations.js';
@@ -106,7 +107,10 @@ async function backupAutoBackupContainers(trigger, log) {
     try {
       const config = await getContainerConfig(c.name);
       if (config?.autoBackup === true) names.push(c.name);
-    } catch { /* container dir may be mid-delete — skip it this run */ }
+    } catch (err) {
+      // Deleted since the list was read: nothing to back up.
+      if (err?.code !== 'CONTAINER_NOT_FOUND') log.warn({ trigger, container: c.name, code: err?.code, err: err?.message, detail: err?.raw }, 'Backup scheduler: container could not be read, skipping container');
+    }
   }
   if (names.length === 0) {
     log.info({ trigger }, 'Backup scheduler: fired, no containers with Auto Backup enabled');
@@ -139,8 +143,8 @@ async function backupAutoBackupContainers(trigger, log) {
         log,
       });
     } catch (err) {
-      if (err?.code === 'CONTAINER_BUSY' || err?.code === 'CONTAINER_NOT_FOUND') {
-        log.warn({ container: name, code: err.code }, 'Backup scheduler: container busy or gone, skipping container');
+      if (err?.code === 'CONTAINER_BUSY' || err?.code === 'CONTAINER_NOT_FOUND' || isContainerRecordUnreadable(err)) {
+        log.warn({ container: name, code: err.code, err: err.message, detail: err.raw }, 'Backup scheduler: container busy, broken or gone, skipping container');
         skipped += 1;
         continue;
       }

@@ -1,0 +1,13 @@
+{
+  "route": "GET /api/containers",
+  "status": 200,
+  "note": "One container whose record cannot be read.",
+  "body": [
+    {
+      "name": "ct-a",
+      "type": "container",
+      "state": "broken",
+      "error": "The configuration of container \"ct-a\" is not valid JSON: line 3 column 5"
+    }
+  ]
+}
