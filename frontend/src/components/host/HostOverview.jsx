@@ -317,7 +317,7 @@ function CoreUsageGrid({ title, cores }) {
           <div key={index} className="min-w-0">
             <div className="flex justify-between text-[10px] text-text-muted mb-0.5">
               <span>Core {index}</span>
-              <span>{formatDecimal(percent)}%</span>
+              <span>{percent == null ? '—' : `${formatDecimal(percent)}%`}</span>
             </div>
             <div className="h-2 rounded-sm bg-surface overflow-hidden">
               <div
