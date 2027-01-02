@@ -51,8 +51,8 @@ first on and off.
 - **Avahi restart recovery.** When avahi goes away, Wisp keeps what it published and
   publishes all of it again when avahi is back. A system bus that died is reopened the
   same way.
-- A call to avahi has a time limit. A registration that ran into it is not tried again by
-  itself: the container's next start, address change or Local DNS switch does it.
+- A call to avahi has a time limit. A registration that ran into it is tried again every
+  half minute, until it holds or the name is withdrawn.
 - **Stuck-probe recovery.** avahi 0.8 leaves a name unannounced for ever when an interface
   it was still probing on goes away. So after Wisp removes an interface itself (a
   container's, or a stopped VM's), it publishes again whatever is still probing. An

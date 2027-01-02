@@ -199,7 +199,8 @@ any path.
 - A device passes through by its `vendorId:productId`. It follows the kind of device and
   not the port, and two alike cannot be told apart.
 - It attaches and detaches at any time. On a VM that is shut off the change waits in the
-  definition for the next start.
+  definition for the next start. A guest may give a device up some time after the detach
+  was accepted: it leaves the VM's list, and an open page, when the guest has.
 - A device unplugged from the host stays attached until someone detaches it, which works
   without the device.
 - The host's list comes from sysfs, with no `lsusb` ([API-HOST.md](API-HOST.md)).

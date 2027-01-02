@@ -41,7 +41,8 @@ In this order:
 
 **The lock.** Size, disks, Network and Expert settings need the VM shut off, and so do
 Rename and Back up now. While it is on, their actions are disabled with "stop the VM
-first", and a small lock stands by the group's title. CDs, first boot setup, USB devices,
+first", and a small lock stands by the group's title, which gives the reason on hover
+and on a tap. CDs, first boot setup, USB devices,
 Start-up and the XML work at any time.
 
 ## First boot setup

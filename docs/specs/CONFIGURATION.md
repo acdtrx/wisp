@@ -32,9 +32,9 @@ write is atomic, so a reader sees the old file or the new one.
 - `WISP_DEFAULT_BRIDGE` has to name a bridge the host has when Wisp starts.
 - `GITHUB_TOKEN` is used for the Home Assistant OS download only.
 - **`WISP_CONFIG_PATH` is for development and tests.** It moves `wisp-config.json`, and
-  with it the password, the sessions, the certificate and the migration ledger. An installed Wisp, a
-  tree with a `RELEASE` file, refuses to start with it (`CONFIG_PATH_NOT_ALLOWED`): an
-  update's rollback covers the install's own `config/` only.
+  with it every file Wisp writes beside it. An installed Wisp, a tree with a `RELEASE`
+  file, refuses to start with it (`CONFIG_PATH_NOT_ALLOWED`): an update's rollback covers
+  the install's own `config/` only.
 - `NODE_ENV=development` is for the dev server
   ([DEPLOYMENT.md](DEPLOYMENT.md#development)).
 

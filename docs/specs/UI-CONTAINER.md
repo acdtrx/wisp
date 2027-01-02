@@ -24,8 +24,9 @@ page shares, its layout, states and phone form included, is in
 ## The lock
 
 The name, the bridge and the MAC change only while the container is stopped: Rename and
-the Network group's Edit are off otherwise, and say to stop it first. Everything else can
-be changed while it runs.
+the Network group's Edit are off otherwise, and say to stop it first; the lock by the
+group's title gives the reason on hover and on a tap. Everything else can be changed
+while it runs.
 
 ## Groups
 

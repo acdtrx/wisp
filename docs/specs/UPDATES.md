@@ -239,4 +239,5 @@ Each file says what it does. What the state it leaves asks of a reader:
 ## Timeouts
 
 A download and an unpacking are stopped when they make no progress and have no total
-bound. The numbers are in `wispUpdate.js`; setup's are in `scripts/linux/setup/bounds.sh`.
+bound. One that fails, or that a stop of Wisp cuts, leaves no tarball: what it wrote is
+removed when it fails, and at Wisp's next start. The numbers are in `wispUpdate.js`; setup's are in `scripts/linux/setup/bounds.sh`.

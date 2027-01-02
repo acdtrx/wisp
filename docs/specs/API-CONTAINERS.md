@@ -145,8 +145,9 @@ An SSE stream of `{ state, pid, uptime, cpuPercent, memoryUsageMiB, memoryLimitM
 mdnsHostname, ip }`, every `intervalMs`.
 
 - `cpuPercent`, `memoryUsageMiB` and `uptime` are `null` unless the container runs, and
-  `cpuPercent` on the first sample too, being a rate between two. It is a percentage of
-  one core and stops at 100. `memoryLimitMiB` is 0 without a limit.
+  `cpuPercent` on the first sample too, and on the first after a pause in watching,
+  being a rate between two. It is a percentage of one core and stops at 100.
+  `memoryLimitMiB` is 0 without a limit.
 - The address and the local name come after the start, so a client takes them from here,
   not from the detail it read earlier.
 - A sample that fails is an error frame, and the stream goes on.

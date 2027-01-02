@@ -244,6 +244,6 @@ What the backup routes promise beyond their schemas. What every route shares:
 ## Timeouts
 
 No backup or restore has a total bound, since it takes as long as the data is big. Each
-copy is stopped when it makes no progress for some minutes, and the job fails naming the
-stall. The bounds are constants beside each copy, shortest for a container's archive,
+copy is stopped when it makes no progress for some minutes, at that limit and not later,
+and the job fails naming the stall. The bounds are constants beside each copy, shortest for a container's archive,
 which keeps the container paused.

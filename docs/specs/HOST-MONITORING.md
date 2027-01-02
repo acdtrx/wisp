@@ -7,7 +7,9 @@ The hardware's fields are the schema's (`backend/src/routes/host.js`).
 ## Host Stats
 
 - They are read from `/proc` and `/sys`, by Wisp alone. Rates and percentages are between
-  two reads: the stream's, 5 s apart, or a one-off request's own two.
+  two reads: the stream's, 5 s apart, or a one-off request's own two. A read from before
+  a pause in watching is not used: the first figures after one have no rates, as the first
+  after Wisp's start have none.
 - **Memory in use** is the total less what is available, so caches do not count.
 - **CPU temperature** is the package sensor's, before a generic ACPI one.
 - **CPU power** is Intel's RAPL only. Its files are root's, so setup adds a udev rule that

@@ -91,7 +91,7 @@ What libvirt refuses fails the create's job, or the `PATCH`, with `LIBVIRT_ERROR
 
 - `uptime` is in milliseconds.
 - The percentage and the rates are measured between two samples, so they are `null` in the
-  first one after the VM or Wisp starts.
+  first one after the VM or Wisp starts, and in the first after a pause in watching.
 - `guestAgent` is there for a VM with the agent's channel, and the guest's address and
   name once the agent gave them.
 - For a VM that is off, `active` is `false`, `cpu`, `disk`, `net` and `uptime` are `null`,
