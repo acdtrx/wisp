@@ -20,10 +20,14 @@ function mountFailure(mount) {
     : `Drive "${label}" is not connected: plug it in, then try again`;
 }
 
-/** Mount the backup mount unless it is mounted; BACKUP_MOUNT_FAILED when it cannot be. */
+/**
+ * Mount the backup mount unless it is mounted; BACKUP_MOUNT_FAILED when it cannot be.
+ * A mount refused because another one (a second backup's, the hotplug's) came first
+ * leaves it mounted, which is all that is asked.
+ */
 async function ensureMounted(mount) {
-  const { mounted } = await getMountStatus(mount.mountPath);
-  if (mounted) return;
+  const isMounted = async () => (await getMountStatus(mount.mountPath)).mounted;
+  if (await isMounted()) return;
   try {
     if (mount.type === 'disk') {
       await mountDisk(mount.uuid, mount.mountPath, { fsType: mount.fsType, readOnly: mount.readOnly });
@@ -32,6 +36,7 @@ async function ensureMounted(mount) {
       await mountSMB(mount.share, mount.mountPath, { username: mount.username, password: mount.password, ownerOnly: true });
     }
   } catch (err) {
+    if (await isMounted()) return;
     throw wrapAppError('BACKUP_MOUNT_FAILED', mountFailure(mount), err);
   }
 }

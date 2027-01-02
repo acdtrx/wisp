@@ -10,7 +10,8 @@ import { createAppError, errorBody } from './appErrors.js';
 const DRIVE = { id: 'usb', type: 'disk', label: 'USB backups', mountPath: '/mnt/wisp/usb', uuid: 'AB-12', fsType: 'ext4', readOnly: false };
 const SHARE = { id: 'nas', type: 'smb', label: 'NAS', mountPath: '/mnt/wisp/nas', share: '//nas/backups', username: 'u', password: 'p' };
 
-/** The host: what is mounted, the drives that are plugged in, and the mounts that were made. */
+/** The host: what is mounted, the drives that are plugged in, the mounts that were asked, how
+ *  they fail, and whether another mount comes first each time. */
 let host;
 /** The configured backup mount. */
 let mount;
@@ -20,6 +21,7 @@ async function makeMount(...args) {
   host.made.push(args);
   if (host.fails) throw host.fails;
   host.mounted.add(args[1]);
+  if (host.beaten) throw createAppError('DISK_MOUNT_UNAVAILABLE', 'Disk mount failed: already mounted', 'already mounted');
 }
 mock.module(url('./storage/index.js'), {
   exports: {
@@ -40,7 +42,7 @@ mock.module(url('./settings.js'), {
 const { resolveBackupDestinations } = await import('./backupDestinations.js');
 
 beforeEach(() => {
-  host = { mounted: new Set(), drives: ['AB-12'], made: [], fails: null };
+  host = { mounted: new Set(), drives: ['AB-12'], made: [], fails: null, beaten: false };
   mount = DRIVE;
 });
 
@@ -70,6 +72,14 @@ test('a share is mounted for its owner only, and refused by name when it does no
   host.fails = createAppError('SMB_UNAVAILABLE', 'Failed to mount //nas/backups', 'No route to host');
   await assert.rejects(resolveBackupDestinations(['nas']), (err) => err.code === 'BACKUP_MOUNT_FAILED'
     && /^Share "NAS" could not be mounted/.test(errorBody(err).detail));
+});
+
+test('a mount that another one beat to it is no failure: the destination is used', async () => {
+  for (const destination of [DRIVE, SHARE]) {
+    mount = destination;
+    host.beaten = true;
+    assert.deepEqual((await resolveBackupDestinations([destination.id])).map((d) => d.path), [destination.mountPath]);
+  }
 });
 
 test('who goes on without a mount that cannot be mounted is told of it, and gets the other destinations', async () => {
