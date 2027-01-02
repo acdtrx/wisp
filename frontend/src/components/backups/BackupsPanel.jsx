@@ -32,7 +32,7 @@ import { useBackupsStore } from '../../store/backupsStore.js';
 import PageBody from '../shared/PageBody.jsx';
 import Button from '../shared/Button.jsx';
 import IconButton from '../shared/IconButton.jsx';
-import { isBroken } from '../../utils/brokenContainer.js';
+import { isBroken } from '../../utils/brokenWorkload.js';
 import { containerBackupOff } from '../../utils/workloadLocks.js';
 import { groupBackups } from './backupGroups.js';
 

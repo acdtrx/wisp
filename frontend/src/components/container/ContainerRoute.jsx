@@ -5,8 +5,8 @@ import { Loader2 } from 'lucide-react';
 import { useContainer, useContainerStore } from '../../store/containerStore.js';
 import { useVmStore } from '../../store/vmStore.js';
 import { useEscapeLeavesWorkload } from '../../hooks/useEscapeLeavesWorkload.js';
+import { useBrokenRow } from '../../hooks/useBrokenRow.js';
 import { useFollowRename } from '../../hooks/useFollowRename.js';
-import { brokenShown, isBroken } from '../../utils/brokenContainer.js';
 import BrokenContainerPage from './BrokenContainerPage.jsx';
 
 const ContainerOverviewPanel = lazy(() => import('./ContainerOverviewPanel.jsx'));
@@ -23,13 +23,9 @@ export default function ContainerRoute() {
    * which a broken one has not. */
   const { record, item } = useContainer(decodedName);
   const gone = record.status === 'gone';
-  /* The broken row last shown, and the container a delete confirmed on its page is leaving. */
-  const [lastBroken, setLastBroken] = useState(null);
+  /* The container a delete confirmed on its broken page is leaving. */
   const [leaving, setLeaving] = useState(null);
-  if (isBroken(item) && item !== lastBroken) setLastBroken(item);
-  const brokenRow = brokenShown({
-    item, last: lastBroken?.name === decodedName ? lastBroken : null, status: record.status, leaving: leaving === decodedName,
-  });
+  const brokenRow = useBrokenRow(decodedName, { item, status: record.status, leaving: leaving === decodedName });
   const broken = brokenRow != null;
   useEffect(() => {
     if (!decodedName || gone) return;

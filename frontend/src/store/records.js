@@ -8,7 +8,7 @@ import * as tokensApi from '../api/authTokens.js';
 import * as updatesApi from '../api/updates.js';
 import * as vmsApi from '../api/vms.js';
 import { CHANGE_KIND, JOB_KIND, TOPIC } from '../../../shared/wireNames.js';
-import { listedAs } from '../utils/brokenContainer.js';
+import { listedAs } from '../utils/brokenWorkload.js';
 import { createRecordCache } from './recordCache.js';
 
 /** The record kinds (`useRecord(RECORD.X, id)`): client names, not wire names, so none
@@ -106,8 +106,9 @@ export const RECORD_KINDS = {
   [RECORD.RUNNER]: {
     fetch: (name, o) => runnersApi.getRunner(name, o),
     goneCodes: RUNNER_GONE,
-    // A delete is announced as a change of the runner too: the read then answers 404.
-    cues: [changeOf(CHANGE_KIND.RUNNER)],
+    // A delete is announced as a change of the runner too: the read then answers 404. A
+    // record that breaks, or is repaired, by hand sends none: the list says it.
+    cues: [changeOf(CHANGE_KIND.RUNNER), { topic: TOPIC.RUNNERS, key: listedAs }],
   },
   /* A run, by `[runner, run]`: every change of it (its start, its end, a stop asked, a
    * fetch of its output, its removal by the retention) is announced as its runner's. */

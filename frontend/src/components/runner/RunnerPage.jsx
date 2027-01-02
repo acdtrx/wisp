@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Loader2, Play, RefreshCw, Smile, Trash2 } from 'lucide-react';
 
 import { updateRunner } from '../../api/runners.js';
+import { useBrokenRow } from '../../hooks/useBrokenRow.js';
 import { useCommand } from '../../hooks/useCommand.js';
 import { useWorkloadBusy, workloadBusyReason } from '../../store/backgroundJobsStore.js';
 import { useRunner, useRunnerStore } from '../../store/runnerStore.js';
 import { CONTAINER_STATE_ICON_COLOR } from '../../utils/containerConstants.js';
 import { ButtonLink } from '../shared/Button.jsx';
 import CommandErrors from '../shared/CommandErrors.jsx';
-import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import EnvironmentGroup from '../shared/EnvironmentGroup.jsx';
 import ErrorBanner from '../shared/ErrorBanner.jsx';
 import IconButton from '../shared/IconButton.jsx';
@@ -21,6 +21,8 @@ import WorkloadBody from '../shared/WorkloadBody.jsx';
 import { WorkloadBusyContext } from '../shared/workloadBusy.js';
 import WorkloadGone from '../shared/WorkloadGone.jsx';
 import { getDefaultContainerIconId, getVmIcon } from '../shared/vmIcons.jsx';
+import BrokenRunnerPage from './BrokenRunnerPage.jsx';
+import DeleteRunnerDialog from './DeleteRunnerDialog.jsx';
 import RunnerAdvancedGroup from './RunnerAdvancedGroup.jsx';
 import RunnerFoldersGroup from './RunnerFoldersGroup.jsx';
 import RunnerImageGroup, { RunnerImageEditor } from './RunnerImageGroup.jsx';
@@ -53,10 +55,11 @@ function RunnerFigures({ config, Form }) {
  * A runner's page (docs/specs/UI-RUNNER.md): the header with how many runs are on and
  * its actions, its figures, then its groups. Every group shows the server's state as
  * text; an Edit opens a small form, a row's Remove acts at once. A runner deleted while
- * the page is open becomes the gone page.
+ * the page is open becomes the gone page, and a broken one has a page of its own.
  */
 export default function RunnerPage({ name }) {
-  const { record, config: loadedConfig, seed } = useRunner(name);
+  const { record, config: loadedConfig, seed, item } = useRunner(name);
+  const brokenRow = useBrokenRow(name, { item, status: record.status });
   const actionError = useRunnerStore((s) => s.errors[name] ?? null);
   const iconChanging = useRunnerStore((s) => !!s.iconChanges[name]);
   const store = useRunnerStore.getState;
@@ -71,6 +74,7 @@ export default function RunnerPage({ name }) {
   const busyJob = useWorkloadBusy({ type: 'runner', name });
   const busy = workloadBusyReason(busyJob) ?? null;
 
+  if (brokenRow) return <BrokenRunnerPage name={name} reason={brokenRow.error} />;
   if (record.status === 'gone') return <WorkloadGone what="runner" name={name} />;
 
   const config = loadedConfig ?? seed;
@@ -152,19 +156,7 @@ export default function RunnerPage({ name }) {
           </RecordGate>
         </WorkloadBody>
 
-        <ConfirmDialog
-          open={dialog === 'delete'}
-          title={`Delete ${name}?`}
-          confirmLabel="Delete"
-          onConfirm={() => { setDialog(null); store().deleteRunner(name); }}
-          onCancel={() => setDialog(null)}
-        >
-          <p>
-            The runner goes, with
-            {runsOn > 0 ? ` its ${runsOn === 1 ? 'run that is on, killed,' : `${runsOn} runs that are on, killed,`} and` : ''}
-            {' '}the records, logs and kept folders of its runs. This cannot be undone.
-          </p>
-        </ConfirmDialog>
+        {dialog === 'delete' && <DeleteRunnerDialog name={name} runsOn={runsOn} onClose={() => setDialog(null)} />}
 
         <IconPickerModal
           open={dialog === 'icon'}

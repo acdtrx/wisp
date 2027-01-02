@@ -1,6 +1,6 @@
 /**
  * What a Home tile shows of its workload (docs/specs/UI-HOST.md, What it shows): `lit`
- * while it runs, `broken` for a container whose record cannot be read, `asleep` else;
+ * while it runs, `broken` for one whose record cannot be read, `asleep` else;
  * `elsewhere` with no workload of this host.
  */
 const LIT_STATES = new Set(['running', 'blocked']);

@@ -5,7 +5,7 @@ import { countTiles, tileLight } from './tileLight.js';
 
 const tile = (state, rest) => ({ workload: state && { type: 'container', name: 'c', state }, ...rest });
 
-test('a broken container\'s tile is broken, not asleep; a link with no workload is elsewhere', () => {
+test('a broken workload\'s tile is broken, not asleep; a link with no workload is elsewhere', () => {
   assert.deepEqual(['running', 'blocked', 'stopped', 'paused', 'broken', null].map((s) => tileLight(tile(s))),
     ['lit', 'lit', 'asleep', 'asleep', 'broken', 'elsewhere']);
 });

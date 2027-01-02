@@ -1,4 +1,4 @@
-import { isBroken } from '../../utils/brokenContainer.js';
+import { isBroken } from '../../utils/brokenWorkload.js';
 
 /** A backup list's row, VM or container, in one shape. */
 function backupOf(kind, row) {
