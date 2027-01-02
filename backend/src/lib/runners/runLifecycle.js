@@ -35,10 +35,9 @@ import {
   listRunNames, makeRunDir, writeRun, updateRun, readRun, runDir, runLogPath, runFolderPath, removeTree, openForReading,
 } from './runnerStore.js';
 
-/** The labels of a run's containerd container: its runner, its run, and the bridge it is on. */
+/** The labels of a run's containerd container: its runner and its run. */
 const RUNNER_LABEL = 'wisp.runner';
 const RUN_LABEL = 'wisp.run';
-const BRIDGE_LABEL = 'wisp.run.bridge';
 
 /** The prefix of a run's task id, netns and CNI name (macPool.js). */
 const TASK_ID_PREFIX = 'run-';
@@ -56,7 +55,6 @@ const ADDRESS_PROBE_MS = 60_000;
  * @property {string} run
  * @property {'starting' | 'running'} phase
  * @property {string | null} mac - its pool address, once taken
- * @property {string | null} bridge
  * @property {number} pid
  * @property {number} stopGraceSeconds - the grace its record carries from its start
  * @property {number | null} stopAt - when Wisp asked it to stop (ms)
@@ -89,7 +87,7 @@ function newHandle(runner, run, fields = {}) {
   let markEnded;
   const ended = new Promise((resolve) => { markEnded = resolve; });
   const handle = {
-    runner, run, phase: 'starting', mac: null, bridge: null, pid: 0, stopGraceSeconds: 0, stopAt: null, killAt: null, stopSent: false,
+    runner, run, phase: 'starting', mac: null, pid: 0, stopGraceSeconds: 0, stopAt: null, killAt: null, stopSent: false,
     abort: new AbortController(), graceTimer: null, ending: false, signals: new Set(), detached: false,
     ended, markEnded, ...fields,
   };
@@ -243,24 +241,20 @@ async function makeFolders(handle, record, input) {
 /**
  * Whether the containerd container `id`, with its `labels`, is what an ended
  * run left: a run's, its task not running (gone, stopped, or made and never
- * started), and its run recorded ended or gone with its runner. Answers the
- * bridge to remove it from, or null: a container that is not a run's, whose
- * task runs, or whose run is not known to have ended is never removed.
+ * started), and its run recorded ended or gone with its runner. A container that
+ * is not a run's, whose task runs, or whose run is not known to have ended is
+ * never removed.
  */
-async function leftoverOfEndedRun(id, labels) {
-  if (!labels?.[RUNNER_LABEL] || !labels[RUN_LABEL]) return null;
+async function isLeftoverOfEndedRun(id, labels) {
+  if (!labels?.[RUNNER_LABEL] || !labels[RUN_LABEL]) return false;
   const task = await getOneOffTask(id);
-  if (task && task.status !== 'STOPPED' && task.status !== 'CREATED') return null;
-  let record;
+  if (task && task.status !== 'STOPPED' && task.status !== 'CREATED') return false;
   try {
-    record = await readRun(labels[RUNNER_LABEL], labels[RUN_LABEL]);
+    return (await readRun(labels[RUNNER_LABEL], labels[RUN_LABEL])).state === 'ended';
   } catch (err) {
     // A run gone with its runner left this; one whose record cannot be read is not known to have ended.
-    if (err?.code !== 'RUNNER_RUN_NOT_FOUND' && err?.code !== 'RUNNER_NOT_FOUND') return null;
-    record = null;
+    return err?.code === 'RUNNER_RUN_NOT_FOUND' || err?.code === 'RUNNER_NOT_FOUND';
   }
-  if (record && record.state !== 'ended') return null;
-  return { bridge: labels[BRIDGE_LABEL] ?? record?.network?.interface ?? null };
 }
 
 /**
@@ -288,10 +282,9 @@ async function startUnderPoolMac(handle, opts) {
     } catch (err) {
       if (err?.code !== 'CONTAINER_EXISTS') throw err;
       const labels = await getOneOffTaskLabels(id);
-      const leftover = await leftoverOfEndedRun(id, labels);
-      if (leftover) {
+      if (await isLeftoverOfEndedRun(id, labels)) {
         log().warn({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] removing the leftover task of an ended run, to reuse its address');
-        await removeOneOffTask(id, { bridge: leftover.bridge ?? opts.bridge });
+        await removeOneOffTask(id);
         continue;
       }
       log().warn({ task: id, runner: labels?.[RUNNER_LABEL], run: labels?.[RUN_LABEL] }, '[runners] a containerd container that is not an ended run\'s holds this pool address\'s id: the next address is taken');
@@ -315,7 +308,7 @@ async function removeOwnTask(handle, what) {
       log().warn({ task: id, runner: handle.runner, run: handle.run }, `[runners] ${what}: the container at the run's address is not the run's, and is left`);
       return;
     }
-    await removeOneOffTask(id, { bridge: labels[BRIDGE_LABEL] ?? handle.bridge });
+    await removeOneOffTask(id);
   } catch (err) {
     log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, `[runners] ${what} failed`);
   }
@@ -366,7 +359,6 @@ async function launchTask(handle, runner, record, input) {
   }
   const bridge = record.network.interface ?? await getDefaultBridge();
   if (!bridge) throw createAppError('CONFIG_ERROR', 'The runner names no bridge, and the host has no default bridge');
-  handle.bridge = bridge;
   await updateRun(handle.runner, handle.run, (r) => ({ ...r, imageDigest, network: { ...r.network, interface: bridge } }));
   signal.throwIfAborted();
   await makeFolders(handle, record, input);
@@ -385,7 +377,7 @@ async function launchTask(handle, runner, record, input) {
     prepareWorkingDir: (workingDir) => makeWorkingDir(record.folders, workingDir, folderDir),
     bridge,
     logPath: runLogPath(handle.runner, handle.run),
-    labels: { [RUNNER_LABEL]: handle.runner, [RUN_LABEL]: handle.run, [BRIDGE_LABEL]: bridge },
+    labels: { [RUNNER_LABEL]: handle.runner, [RUN_LABEL]: handle.run },
     signal,
   });
   noteTaskOn(handle, pid);
@@ -505,7 +497,7 @@ async function endRun(handle, { outcome, exitCode, endedAt }) {
       return null;
     });
   }
-  await removeOneOffTask(id, { bridge: handle.bridge }).catch((err) => {
+  await removeOneOffTask(id).catch((err) => {
     log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] removing an ended run\'s task failed');
   });
   await recordEnd(handle, { outcome: outcome ?? outcomeOf(handle, endedAt), exitCode, endedAt, usage, error: null });
@@ -692,7 +684,7 @@ export async function endRunsOf(runner) {
  */
 export async function adoptRun(runner, record) {
   const handle = newHandle(runner, record.name, {
-    phase: 'running', mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
+    phase: 'running', mac: record.network.mac, stopGraceSeconds: record.stopGraceSeconds,
   });
   if (record.stopRequestedAt) {
     handle.stopAt = Date.parse(record.stopRequestedAt);
@@ -722,7 +714,7 @@ async function followAgain(handle, record) {
  */
 export async function adoptCutStart(runner, record) {
   const handle = newHandle(runner, record.name, {
-    mac: record.network.mac, bridge: record.network.interface, stopGraceSeconds: record.stopGraceSeconds,
+    mac: record.network.mac, stopGraceSeconds: record.stopGraceSeconds,
     stopAt: record.stopRequestedAt ? Date.parse(record.stopRequestedAt) : null,
   });
   await settleOrAskAgain(handle, WAIT_RETRY_MIN_MS);
@@ -747,11 +739,10 @@ async function settleCutStart(handle) {
   if (handle.detached) return;
   if (task?.status === 'RUNNING' || task?.status === 'STOPPED') {
     noteTaskOn(handle, task.pid);
-    handle.bridge = labels[BRIDGE_LABEL] ?? handle.bridge;
     const { ip, ip6 } = task.status === 'RUNNING' ? await readAddresses(task.pid) : { ip: null, ip6: null };
     const mdnsHostname = ip || ip6 ? `${sanitizeHostname(`${runner}-${run}`)}.local` : null;
     const running = await updateRun(runner, run, (r) => ({
-      ...r, state: 'running', network: { ...r.network, interface: handle.bridge, ip, ip6 }, mdnsHostname,
+      ...r, state: 'running', network: { ...r.network, ip, ip6 }, mdnsHostname,
     }));
     log().info({ runner, run, task: task.status }, '[runners] a run Wisp stopped while it started had started: followed as running');
     announceRunner(runner);
@@ -780,7 +771,7 @@ async function settleOrAskAgain(handle, retryMs) {
 
 /**
  * Remove what ended runs left in containerd and the netns, when an end could
- * not remove it. A run's container is removed only as leftoverOfEndedRun says;
+ * not remove it. A run's container is removed only as isLeftoverOfEndedRun says;
  * a netns `run-…` only when no containerd container and no Wisp container holds
  * its name. Runs can start meanwhile: see sweepAddress.
  * @param {{ signal: AbortSignal }} opts - Wisp is stopping: the rest is left for its next start
@@ -790,13 +781,12 @@ export async function sweepRunLeftovers({ signal }) {
     if (signal.aborted) return;
     if (!labels[RUNNER_LABEL]) continue;
     await sweepAddress(id, async () => {
-      const leftover = await leftoverOfEndedRun(id, labels);
-      if (!leftover) {
+      if (!(await isLeftoverOfEndedRun(id, labels))) {
         log().warn({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] a run\'s container that Wisp does not follow is left: its task runs, or its run is not known to have ended');
         return;
       }
       log().info({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] removing what an ended run left');
-      await removeOneOffTask(id, { bridge: leftover.bridge }).catch((err) => {
+      await removeOneOffTask(id).catch((err) => {
         log().warn({ err: err?.message || err, task: id }, '[runners] removing what an ended run left failed');
       });
     });
@@ -805,9 +795,7 @@ export async function sweepRunLeftovers({ signal }) {
     if (signal.aborted) return;
     await sweepAddress(id, async () => {
       log().info({ netns: id }, '[runners] removing the netns an ended run left');
-      // Its container, which named its bridge, is gone: its lease is released on the default bridge, where most runs are.
-      const bridge = await getDefaultBridge().catch(() => null /* no default bridge: the netns still goes */);
-      await removeOneOffTask(id, { bridge }).catch((err) => {
+      await removeOneOffTask(id).catch((err) => {
         log().warn({ err: err?.message || err, netns: id }, '[runners] removing the netns an ended run left failed');
       });
     });

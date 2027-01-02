@@ -1,41 +1,41 @@
 /*
  * Deleting a broken container, one whose container.json cannot be read, with containerd and
- * the network faked and the container's folder a temporary one (node --test
+ * the privileged helpers faked and the container's folder a temporary one (node --test
  * --experimental-test-module-mocks): nothing stays that a later container of its name would meet.
  */
 import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
+import * as base from '../../base/index.js';
 import * as mdns from '../../mdns/index.js';
-import * as networking from '../../networking/index.js';
 import * as paths from './containerPaths.js';
-import { containerError } from '../containerManagerShared.js';
 
 const root = mkdtempSync(join(tmpdir(), 'wisp-delete-test-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 paths.setContainerManagerConfig({ containersPath: join(root, 'containers'), resolveMount: () => null });
 const netnsPath = (name) => join(root, 'netns', name);
 
-/** The host's default bridge, each address released as [name, bridge], and what a release does. */
-let defaultBridge;
-const released = [];
-let onRelease;
+/** Each call of a helper, as a line, and whether the release of an address fails. */
+const helperCalls = [];
+let releaseFails;
 const services = [];
 
 const url = (path) => new URL(path, import.meta.url).href;
 mock.module(url('./containerPaths.js'), { exports: { ...paths, getContainerNetnsPath: netnsPath } });
 mock.module(url('../../mdns/index.js'), { exports: { ...mdns, deregisterServicesForContainer: async (name) => { services.push(name); } } });
-mock.module(url('../../networking/index.js'), { exports: { ...networking, getDefaultBridge: async () => defaultBridge } });
-mock.module(url('./containerManagerNetwork.js'), {
+mock.module(url('../../base/index.js'), {
   exports: {
-    releaseNetworkLease: async (name, network) => {
-      released.push([name, network?.interface]);
-      onRelease(network);
+    ...base,
+    runPrivileged: async (path, args) => {
+      const helper = basename(path);
+      helperCalls.push([helper, ...args].join(' '));
+      if (helper === 'wisp-cni' && releaseFails) throw Object.assign(new Error('exit 1'), { reason: 'error', detail: 'the DHCP daemon is down' });
+      if (helper === 'wisp-netns') rmSync(netnsPath(args[1]));
+      return { stdout: '' };
     },
-    removeContainerNetns: async (name) => { rmSync(netnsPath(name)); },
   },
 });
 
@@ -62,7 +62,6 @@ containerState.clients = {
 };
 
 const folder = join(root, 'containers', 'web');
-const warned = [];
 
 /** A container `web` whose record cannot be read, with `status` its task's, or none. */
 function brokenContainer(status) {
@@ -94,10 +93,9 @@ beforeEach(() => {
   containerd.tasks.clear();
   containerd.containers.clear();
   containerd.snapshots.clear();
-  for (const list of [released, services, warned]) list.length = 0;
-  defaultBridge = 'br0';
-  onRelease = () => {};
-  containerState.logger = { info() {}, warn: (fields) => warned.push([fields.container, fields.bridge]) };
+  helperCalls.length = 0;
+  services.length = 0;
+  releaseFails = false;
 });
 
 test('a broken container can be deleted and nothing else; one that is missing cannot', async () => {
@@ -108,12 +106,11 @@ test('a broken container can be deleted and nothing else; one that is missing ca
 });
 
 for (const status of ['RUNNING', 'STOPPED', null]) {
-  test(`the delete of a broken container with ${status ? `a ${status} task` : 'no task'} leaves its name free, its address released on the default bridge`, async () => {
+  test(`the delete of a broken container with ${status ? `a ${status} task` : 'no task'} leaves its name free, its address released by its name alone`, async () => {
     brokenContainer(status);
     await deleteContainer('web');
     assertNameFree();
-    assert.deepEqual(released, [['web', 'br0']]);
-    assert.deepEqual(warned, [['web', 'br0']]);
+    assert.deepEqual(helperCalls, ['wisp-cni del web', 'wisp-netns delete web']);
   });
 }
 
@@ -131,10 +128,9 @@ test('a container.json that is a directory goes too', async () => {
   assertNameFree({ filesKept: true });
 });
 
-test('with no bridge to release its address on, all the rest goes and the delete says so', async () => {
+test('with an address that cannot be released, all the rest goes and the delete says so', async () => {
   brokenContainer('RUNNING');
-  defaultBridge = null;
-  onRelease = (network) => { if (!network.interface) throw containerError('CONTAINERD_ERROR', 'CNI DEL failed'); };
+  releaseFails = true;
   await assert.rejects(deleteContainer('web'), { code: 'CONTAINER_DELETE_INCOMPLETE' });
   assertNameFree();
 });

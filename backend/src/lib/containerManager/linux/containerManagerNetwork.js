@@ -75,12 +75,12 @@ function parseCniStdout(stdout, command, containerID) {
 const CNI_TIMEOUT_MS = 30_000;
 
 /**
- * The container's port on `bridge`, through wisp-cni: `ADD` (with its MAC
- * address; answers the CNI result) or `DEL`. The helper writes Wisp's network
- * configuration itself; its netns is the container's own.
+ * The container's port, through wisp-cni: `ADD` puts it on `bridge` with the address
+ * `mac` and answers the CNI result; `DEL` goes by the container's name alone. The
+ * helper writes Wisp's network configuration itself; its netns is the container's own.
  */
 async function execCNI(command, name, bridge, mac) {
-  const args = command === 'ADD' ? ['add', name, bridge ?? '', mac ?? ''] : ['del', name, bridge ?? ''];
+  const args = command === 'ADD' ? ['add', name, bridge ?? '', mac ?? ''] : ['del', name];
   let stdout;
   try {
     ({ stdout } = await runPrivileged(helperPath('wisp-cni'), args, { timeoutMs: CNI_TIMEOUT_MS }));
@@ -292,7 +292,7 @@ export async function setupNetwork(name, networkConfig = {}) {
 
   if (hadNetns) {
     try {
-      await execCNI('DEL', name, bridge);
+      await execCNI('DEL', name);
     } catch (err) {
       // The netns goes next either way; a DEL that failed is said, not hidden.
       containerState.logger?.warn?.({ err: err.message, container: name }, '[containerManager] CNI DEL of a stale netns failed — removing the netns');
@@ -334,10 +334,10 @@ export async function setupNetwork(name, networkConfig = {}) {
 
 /**
  * Release a container's network attachment through CNI DEL: the DHCP lease
- * held under its id, and the veth. Throws when the plugin fails.
+ * held under its name, and the veth. Throws when the plugin fails.
  */
-export async function releaseNetworkLease(name, networkConfig = {}) {
-  await execCNI('DEL', name, networkConfig.interface);
+export async function releaseNetworkLease(name) {
+  await execCNI('DEL', name);
 }
 
 /** Remove a container's netns (its veth goes with it); throws when the delete fails. */
@@ -351,10 +351,10 @@ export async function removeContainerNetns(name) {
  * after the netns is gone); a caller that only tidies up after another failure
  * catches it.
  */
-export async function teardownNetwork(name, networkConfig = {}) {
+export async function teardownNetwork(name) {
   let leaseError = null;
   try {
-    await releaseNetworkLease(name, networkConfig);
+    await releaseNetworkLease(name);
   } catch (err) {
     leaseError = err;
   }

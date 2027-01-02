@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Usage:
 #   wisp-cni add <container> <bridge> <mac>
-#   wisp-cni del <container> <bridge>
+#   wisp-cni del <container>
 #
 # A container's port on a host bridge, through the CNI bridge plugin with DHCP
 # addressing (docs/specs/CONTAINERS-NETWORK.md, Networking). The answer is the plugin's
-# CNI result, JSON on stdout (none for a del).
+# CNI result, JSON on stdout (none for a del). A del needs no bridge: it finds the lease
+# by the container's name and the port in the container's namespace.
 #
 # Every input is data this helper checks: the container's name, which also
 # names its network namespace (always Wisp's own, /var/run/netns/<container>),
@@ -20,32 +21,33 @@ readonly NETNS_DIR=/var/run/netns
 # An add waits for the DHCP daemon's lease.
 readonly CNI_SEC=25
 
-usage="usage: wisp-cni add <container> <bridge> <mac> | del <container> <bridge>"
-(( $# >= 3 )) || refuse "$usage"
+usage="usage: wisp-cni add <container> <bridge> <mac> | del <container>"
+(( $# >= 2 )) || refuse "$usage"
 match_one_of "the action" "$1" add del
 case "$1" in
   add) (( $# == 4 )) || refuse "$usage" ;;
-  del) (( $# == 3 )) || refuse "$usage" ;;
+  del) (( $# == 2 )) || refuse "$usage" ;;
 esac
 match_name "the container" "$2"
-match "the bridge" "$3" "$IFACE_RE"
-[[ "$1" == del ]] || match "the MAC address" "$4" '^[0-9a-f]{2}(:[0-9a-f]{2}){5}$'
+if [[ "$1" == add ]]; then
+  match "the bridge" "$3" "$IFACE_RE"
+  match "the MAC address" "$4" '^[0-9a-f]{2}(:[0-9a-f]{2}){5}$'
+fi
 NAME="$2"
-BRIDGE="$3"
 NETNS="$NETNS_DIR/$NAME"
 
 PLUGIN="$CNI_BIN_DIR/bridge"
 [[ -f "$PLUGIN" && -x "$PLUGIN" ]] || fail "the CNI bridge plugin $PLUGIN is not installed: run setup"
 if [[ "$1" == add ]]; then
-  [[ -d "/sys/class/net/$BRIDGE/bridge" ]] || not_found "$BRIDGE is not a bridge on this host"
+  [[ -d "/sys/class/net/$3/bridge" ]] || not_found "$3 is not a bridge on this host"
   [[ -e "$NETNS" ]] || not_found "no network namespace $NAME"
 fi
 
 # Wisp's network: the settings below, the same for every container; the DHCP
 # daemon keys its leases by the network's name and the container's.
-MAC_ARGS=""
-[[ "$1" == del ]] || MAC_ARGS=",\"args\":{\"cni\":{\"mac\":\"$4\"}}"
-NETCONF="{\"cniVersion\":\"1.0.0\",\"name\":\"wisp-bridge\",\"type\":\"bridge\",\"bridge\":\"$BRIDGE\",\"isGateway\":false,\"isDefaultGateway\":false,\"ipMasq\":false,\"hairpinMode\":false,\"promiscMode\":false,\"forceAddress\":false,\"ipam\":{\"type\":\"dhcp\"}$MAC_ARGS}"
+PORT=""
+[[ "$1" == del ]] || PORT=",\"bridge\":\"$3\",\"args\":{\"cni\":{\"mac\":\"$4\"}}"
+NETCONF="{\"cniVersion\":\"1.0.0\",\"name\":\"wisp-bridge\",\"type\":\"bridge\",\"isGateway\":false,\"isDefaultGateway\":false,\"ipMasq\":false,\"hairpinMode\":false,\"promiscMode\":false,\"forceAddress\":false,\"ipam\":{\"type\":\"dhcp\"}$PORT}"
 
 case "$1" in
   add) CNI_COMMAND=ADD ;;

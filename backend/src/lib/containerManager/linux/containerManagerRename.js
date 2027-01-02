@@ -40,7 +40,7 @@ async function ensureStopped(name) {
  * container id is released), then the netns. Stop leaves both in place, and
  * the next start under the new name would otherwise leak them.
  */
-async function bestEffortTeardownOldNetwork(name, networkConfig) {
+async function bestEffortTeardownOldNetwork(name) {
   try {
     await access(getContainerNetnsPath(name));
   } catch {
@@ -48,7 +48,7 @@ async function bestEffortTeardownOldNetwork(name, networkConfig) {
     return;
   }
   try {
-    await teardownNetwork(name, networkConfig);
+    await teardownNetwork(name);
   } catch {
     /* best effort: a leaked netns is harmless — the new name gets its own */
   }
@@ -193,7 +193,7 @@ export async function renameContainer(oldName, newName) {
   } catch (err) {
     containerState.logger?.warn?.({ err, container: oldName }, 'Rename: could not withdraw the services announced under the old name');
   }
-  await bestEffortTeardownOldNetwork(oldName, config.network);
+  await bestEffortTeardownOldNetwork(oldName);
 
   return { name: newNameTrim };
 }

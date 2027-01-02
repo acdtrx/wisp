@@ -1,7 +1,7 @@
 /**
  * Deleting a container: its task, services, network, snapshot, containerd
- * record and folder. Every step goes by the container's name but the release of its
- * address, which names its bridge, so a broken container is deleted as any other is.
+ * record and folder. Every step goes by the container's name and reads no
+ * `container.json`, so a broken container is deleted as any other is.
  */
 import { join } from 'node:path';
 import { access, rm, readdir } from 'node:fs/promises';
@@ -15,9 +15,7 @@ import { getTaskState, waitForStop } from './containerManagerLifecycle.js';
 import { isTaskOn } from './containerTask.js';
 import { noteIntentionalStop } from './containerManagerRestartState.js';
 import { deregisterServicesForContainer } from '../../mdns/index.js';
-import { getDefaultBridge } from '../../networking/index.js';
-import { isContainerRecordUnreadable } from '../containerManagerShared.js';
-import { readContainerConfig, notifyContainerConfigWrite } from './containerManagerConfigIo.js';
+import { notifyContainerConfigWrite } from './containerManagerConfigIo.js';
 import { SNAPSHOTTER, SNAPSHOT_REMOVE_DEADLINE_MS } from './containerManagerSnapshot.js';
 
 /**
@@ -53,25 +51,6 @@ async function removeContainerFolder(name, deleteFiles) {
 
 function pathExists(path) {
   return access(path).then(() => true, () => false /* a path access refuses is not there for this check */);
-}
-
-/**
- * The container's network, for the release of its address. A broken container's bridge
- * is not known: the host's default one stands in, where most containers are, and the log
- * says so. With no default bridge the release fails, which the delete reports.
- */
-async function networkToRelease(name) {
-  try {
-    return (await readContainerConfig(name)).network;
-  } catch (err) {
-    if (!isContainerRecordUnreadable(err)) throw err;
-    const bridge = await getDefaultBridge().catch(() => null /* not known either: the release says it failed */);
-    containerState.logger?.warn?.(
-      { container: name, bridge, err: err.message, detail: err.raw },
-      '[containerManager] deleting a broken container: its bridge is not known, so its address is released on the default one',
-    );
-    return { interface: bridge };
-  }
 }
 
 /** containerd's answer for an object that is not there: for a delete, already done. */
@@ -122,9 +101,8 @@ export async function deleteContainer(name, deleteFiles = true) {
   let leaseError = null;
   await step('tearing down its network', async () => {
     if (!(await pathExists(getContainerNetnsPath(name)))) return;
-    const network = await networkToRelease(name);
     try {
-      await releaseNetworkLease(name, network);
+      await releaseNetworkLease(name);
     } catch (err) {
       leaseError = err;
     }

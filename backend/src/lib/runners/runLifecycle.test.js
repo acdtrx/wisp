@@ -234,7 +234,7 @@ const stateIs = (run, state) => async () => {
   return r.state === state ? r : null;
 };
 const taskOf = (record) => tasks.get(`run-${record.network.mac.replaceAll(':', '')}`);
-const labelsOf = (run, of = runner.name) => ({ 'wisp.runner': of, 'wisp.run': run, 'wisp.run.bridge': 'br0' });
+const labelsOf = (run, of = runner.name) => ({ 'wisp.runner': of, 'wisp.run': run });
 /** A run's record as a stop of Wisp left it. */
 async function leaveRun(name, state, mac, fields = {}) {
   mkdirSync(path.join(dir, 'runners', runner.name, 'runs', name, 'folders', 'output'), { recursive: true });

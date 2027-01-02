@@ -82,9 +82,9 @@ async function settleRestartFlagAfterStart(name, specConfig, pid) {
  * services still registered under the name — a failed start leaves nothing
  * published.
  */
-async function rollbackFailedStart(name, networkConfig) {
+async function rollbackFailedStart(name) {
   await cleanupTask(name);
-  try { await teardownNetwork(name, networkConfig); } catch { /* best-effort — the next start re-creates the netns */ }
+  try { await teardownNetwork(name); } catch { /* best-effort — the next start re-creates the netns */ }
   try {
     await callUnary(getClient('snapshots'), 'remove', { snapshotter: SNAPSHOTTER, key: name }, { deadlineMs: SNAPSHOT_REMOVE_DEADLINE_MS });
   } catch { /* best-effort — the next start removes and re-prepares it */ }
@@ -162,7 +162,7 @@ export async function startExistingContainer(name) {
     lease = await setupNetwork(name, config.network);
   } catch (err) {
     try {
-      await teardownNetwork(name, config.network);
+      await teardownNetwork(name);
     } catch (cleanupErr) {
       containerState.logger?.warn?.({ err: cleanupErr, container: name }, 'After a failed network setup, its teardown failed too');
     }

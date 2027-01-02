@@ -135,7 +135,7 @@ export async function startOneOffTask(opts) {
     return { pid: Number(pid) || 0, ip: primaryIPv4FromCni(lease.ips) };
   } catch (err) {
     // The start's own error is the one to answer; a removal that fails is logged.
-    await removeOneOffTask(id, { bridge: opts.bridge }).catch((cleanupErr) => {
+    await removeOneOffTask(id).catch((cleanupErr) => {
       log()?.warn?.({ err: cleanupErr?.message || cleanupErr, task: id }, '[containerManager] removing what a failed one-off start made failed');
     });
     throw err;
@@ -291,7 +291,7 @@ async function settleKilledTask(id) {
  * gone already is skipped. Every step is tried; the first failure is thrown
  * once all have run.
  */
-export async function removeOneOffTask(id, { bridge }) {
+export async function removeOneOffTask(id) {
   // The next task on this id is another run's: its first figure is a first one.
   forgetContainerStats(id);
   const failures = [];
@@ -306,7 +306,7 @@ export async function removeOneOffTask(id, { bridge }) {
   keep(await removalStep(id, 'snapshot remove', () => callUnary(
     getClient('snapshots'), 'remove', { snapshotter: SNAPSHOTTER, key: id }, { deadlineMs: SNAPSHOT_REMOVE_DEADLINE_MS },
   )));
-  keep(await removalStep(id, 'network teardown', () => teardownNetwork(id, { interface: bridge })));
+  keep(await removalStep(id, 'network teardown', () => teardownNetwork(id)));
   if (failures.length > 0) {
     const first = failures[0];
     throw isWispError(first) ? first : containerError('CONTAINERD_ERROR', `Removing one-off task ${id} failed`, first?.message);

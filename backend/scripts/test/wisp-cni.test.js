@@ -14,9 +14,11 @@ test('wisp-cni refuses each wrong argument before it runs anything', () => {
     [],
     ['add', 'web', 'br0'],
     ['add', 'web', 'br0', MAC, 'extra'],
-    ['del', 'web', 'br0', MAC],
+    ['del'],
+    ['del', 'web', 'br0'],
     ['ADD', 'web', 'br0', MAC],
     ['check', 'web', 'br0', MAC],
+    ['del', '../web'],
     ['add', '/proc/1/ns/net', 'br0', MAC],
     ['add', '../web', 'br0', MAC],
     ['add', 'a..b', 'br0', MAC],
@@ -34,7 +36,7 @@ test('wisp-cni refuses each wrong argument before it runs anything', () => {
 });
 
 test('a missing bridge plugin fails, naming it and setup', { skip: existsSync('/opt/cni/bin/bridge') && 'this host has the plugin' }, () => {
-  const r = bench.run('wisp-cni', ['del', 'web', 'br0']);
+  const r = bench.run('wisp-cni', ['del', 'web']);
   assert.equal(r.code, 1);
   assert.equal(r.stderr, 'wisp-cni: the CNI bridge plugin /opt/cni/bin/bridge is not installed: run setup\n');
   assert.deepEqual(r.calls, []);
