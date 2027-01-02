@@ -1,6 +1,6 @@
 # Changelog
 
-## 2027-01-01
+## 2027-01-02
 
 ### New Features
 - **A VM's machine and CPU model are no settings** — every VM is made on Q35 with the host's CPU, and Expert settings has no CPU model any more: one of its three choices made a VM libvirt refuses. A create or an edit that sends `cpuMode` or `machineType` is refused as any unknown key is. A VM that has another keeps it, and its page names it; `GET /api/vms/:name`, MCP `get_vm` and `wisp vms show` carry the name of its CPU model (`cpuModel`).
