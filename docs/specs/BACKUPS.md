@@ -16,7 +16,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 - A backup whose manifest records no id belongs to the workload that has its folder's
   name.
 - A container whose `container.json` cannot be read owns no backup until it is repaired:
-  its backups are listed as nobody's, and can be restored as new.
+  its backups are listed as nobody's, and can be restored as new, under its own name once
+  it is deleted. It cannot be backed up, and no restore goes over it.
 - **The manifest makes it complete.** `manifest.json` is written last; a folder without
   one is an interrupted backup, neither listed nor restorable.
 - **A listed VM backup is not always restorable**: a restore takes only one whose
@@ -121,7 +122,7 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
   ([CONFIGURATION.md](CONFIGURATION.md#application-config-configwisp-configjson)).
 - A time that passes while Wisp is down or the schedule is off is skipped, with no
   catch-up.
-- A container that is busy or gone is skipped. A backup that fails is logged and the run
+- A container that is busy, broken or gone is skipped. A backup that fails is logged and the run
   goes on. A share or a drive that cannot be mounted is left out of the run, which
   goes on with the other destinations, and ends when none is left.
 - **Retention** follows each finished destination, per container, over the backups that

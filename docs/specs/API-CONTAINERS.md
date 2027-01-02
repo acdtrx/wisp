@@ -47,7 +47,12 @@ the events stream are [API.md](API.md)'s. This file holds what those do not show
   [CONTAINERS-CONFIG.md](CONTAINERS-CONFIG.md#secrets), and for an app's config
   [CUSTOM-APPS.md](CUSTOM-APPS.md).
 - In a detail, `pid` is `null` unless the container runs or is paused, and `uptime` is
-  `null` unless it runs; neither is a 0. `mdnsHostname` is there while Wisp publishes the name.
+  `null` unless it runs; neither is a 0. `mdnsHostname` is there while Wisp publishes the
+  name.
+- **A broken container's row in the list** has its name, the state `broken` and `error`,
+  the reason its record cannot be read. Its detail is that error, and only
+  `DELETE /api/containers/:name` works on it
+  ([CONTAINERS.md](CONTAINERS.md#lists-and-state)).
 - The list carries what the sidebar and the Backups page show. A container's section is
   not in it: that is `GET /api/sections`.
 - **`GET …/mounts/usage`** measures each mount when asked, which can take seconds.

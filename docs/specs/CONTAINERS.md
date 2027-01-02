@@ -50,9 +50,17 @@ A container's name is its id in containerd, its directory, its network namespace
 
 ## Lists and state
 
-- **A list that could not be read is an error, never an empty list.** The container list
-  is every container or the error that kept it from being read, one unreadable
-  `container.json` included.
+- **A list that could not be read is an error, never an empty list.** One container whose
+  `container.json` cannot be read does not take the list with it: it is listed as
+  `broken`, with the reason, and every other container is as it is.
+- **A broken container can be deleted, and nothing else.** Its detail and every other
+  command answer the error that keeps its record from being read. What Wisp does by
+  itself for every container (autostart, the nightly backup, certificate delivery, the
+  `.local` names) passes it over with a log line. Its process, if it has one, goes on
+  until the delete, which ends it. A record repaired by hand makes it a container again
+  at the next read. A folder with no `container.json` is not a container.
+- What has to know what every container uses, the removal of a host mount, a bridge or an
+  image, is refused while one is broken, and names it.
 - A container is on when its task is running or paused. Wisp pauses one only while a
   backup archives it.
 - The list is sent when its answer changes: on containerd's events, a write of a

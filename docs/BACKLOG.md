@@ -156,11 +156,10 @@ Backups tab stays as it was; the user wants it shown, which needs the last run's
 kept (when it ran, and which destination it left out and why) beside the attempts in
 `config/backup-status.json`.
 
-**Restore in place can't repair a container whose `container.json` is missing or
-corrupt.** A missing one is skipped by the list the restore looks it up in, a corrupt one
-fails that list whole, and the safety backup reads the same file, so only a restore as new
-works. A corrupt one also fails the container list for every container, and the nightly
-backup run with it.
+**A container whose `container.json` is gone cannot be repaired from the page.** Its
+folder is not a container, so it is listed nowhere, a restore in place finds no container
+to go over, and a restore as new under its name is `CONTAINER_EXISTS` until the folder is
+removed by hand; a process it had keeps running unseen.
 
 **VM backups include vTPM (swtpm) state.** A restored VM starts with an empty TPM,
 because its state under `/var/lib/libvirt/swtpm/` is root's; a privileged helper would

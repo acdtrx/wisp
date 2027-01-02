@@ -17,6 +17,9 @@ page shares, its layout, states and phone form included, is in
   memory. They come from the stats stream, since the address and the name are there only
   after the start.
 - Delete asks first, and offers to keep the files.
+- **A broken container's page** has its name, that Wisp cannot read its record, the
+  reason, what can be done (repair `container.json` on the server, or delete the container
+  and restore it from a backup), and Delete. It has no tabs and no other action.
 
 ## The lock
 

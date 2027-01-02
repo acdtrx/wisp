@@ -74,8 +74,10 @@ name with its marks, one line about it, and its actions.
 | | Colour | Marks | Line | Actions |
 |---|---|---|---|---|
 | VM | Green running, grey off, amber paused, teal shutting down, red crashed | A dot when it needs a stop and start: a saved change waits, or QEMU was replaced since it started | Cores and memory | Start, or Stop and Reboot |
-| Container | Green running, amber paused, grey stopped | "Update" when a newer image was pulled; the countdown to a scheduled restart | Image | Start, or Stop and Restart. Stop also cancels a scheduled restart |
+| Container | Green running, amber paused, grey stopped, red broken | "Update" when a newer image was pulled; the countdown to a scheduled restart | Image | Start, or Stop and Restart. Stop also cancels a scheduled restart |
 | Runner | Green with a run on, else grey | "N running" | Image | Run |
+
+A broken container's row has its name, "Record unreadable" as its line, and no action.
 
 ### Sections
 
