@@ -119,7 +119,9 @@ One card per workload that has a backup, whose last attempt failed, or whose bac
 restore runs now; the first backup starts on the workload's own page. Existing workloads
 come first. A deleted workload keeps its card while it has backups. A renamed workload's
 card holds the backups taken under its earlier names too. A deleted workload and a later
-one of the same name have a card each.
+one of the same name have a card each. A broken container's card says "record
+unreadable" and holds the backups of the folder with its name; its restore in place is
+off, and says to delete the container and restore as new.
 
 - The closed card says it all: the automatic backup of a container, the state, how many
   backups and their size. The state is the running job, else a dot: red when the last

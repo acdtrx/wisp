@@ -115,7 +115,7 @@ the code's table in step.
 | `BACKUP_EXISTS` | 409 | A backup with that timestamp exists |
 | `CONTAINER_ALREADY_RUNNING` | 409 | The container is already running |
 | `CONTAINER_NOT_RUNNING` | 409 | The container is not running |
-| `CONTAINER_EXISTS` | 409 | A container by that name exists |
+| `CONTAINER_EXISTS` | 409 | A container by that name exists, a broken one included, or a folder a deleted one left |
 | `CONTAINER_MUST_BE_STOPPED` | 409 | The operation needs the container stopped |
 | `CONTAINER_TASK_TRANSIENT` | 409 | The container's task is between states; retry |
 | `CONTAINER_BUSY` | 409 | Another operation holds the container's [operation lock](CONTAINERS-LIFECYCLE.md#per-container-operation-lock); the detail names it |
