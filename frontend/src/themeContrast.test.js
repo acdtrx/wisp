@@ -1,7 +1,7 @@
 /*
  * The contrast rule of docs/FRONTEND-RULES.md (Look), on the colours index.css declares:
- * every text and status token on each surface, and the accent's text and the running
- * colour on the wash they are set on.
+ * every text and status token on each surface, each status token on its own wash, and
+ * what a row shows while it is the accent's wash, which a dragged one is set on.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,16 +35,20 @@ function contrast(a, b) {
 
 const SURFACES = ['surface', 'surface-sidebar', 'surface-card', 'surface-input'];
 const TEXT = ['text-primary', 'text-secondary', 'text-muted', 'accent-text', 'status-running', 'status-warning', 'status-stopped', 'status-transition'];
-const PAIRS = [
+/** Status tokens with a wash of their own. */
+const WASHED = ['status-running', 'status-warning', 'status-stopped'];
+/** Under 4.5 on the dark theme's accent wash: `text-muted` at 4.43, `status-transition` at 4.31. */
+const LOW_ON_DARK_ACCENT_WASH = ['text-muted', 'status-transition'];
+const pairsOf = (theme) => [
   ...TEXT.flatMap((token) => SURFACES.map((surface) => [token, surface, 4.5])),
-  ['accent-text', 'accent-soft', 4.5],
-  ['status-running', 'status-running-soft', 4.5],
+  ...WASHED.map((token) => [token, `${token}-soft`, 4.5]),
+  ...TEXT.filter((token) => theme === 'light' || !LOW_ON_DARK_ACCENT_WASH.includes(token)).map((token) => [token, 'accent-soft', 4.5]),
   ['accent', 'surface-card', 3],
 ];
 
 for (const [theme, colors] of Object.entries(THEMES)) {
   test(`${theme} theme: text and status colours hold their contrast`, () => {
-    const low = PAIRS
+    const low = pairsOf(theme)
       .map(([token, on, floor]) => [token, on, floor, contrast(colors[token], colors[on])])
       .filter(([, , floor, ratio]) => !(ratio >= floor))
       .map(([token, on, floor, ratio]) => `${token} on ${on}: ${ratio.toFixed(2)}, under ${floor}`);

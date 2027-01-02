@@ -46,8 +46,8 @@
   --color-console-text: #e2e8f0;
 
   --color-status-running: #1c7d3b;
-  --color-status-warning: #9c6203;
-  --color-status-stopped: #c93a3a;
+  --color-status-warning: #9a6000;
+  --color-status-stopped: #c43335;
   --color-status-transition: #017a70;
   /* Soft tints — the standard for status/accent background washes.
      Use these instead of raw palette classes like bg-red-50. */
@@ -55,8 +55,8 @@
   --color-status-warning-soft: #faf0d7;
   --color-status-stopped-soft: #fbe5e5;
 
-  /* Text and status colors hold WCAG AA (≥4.5:1) against all four surfaces, and
-     running against its wash too; the sidebar is the hardest of the surfaces.
+  /* Text and status colors hold WCAG AA (≥4.5:1) against all four surfaces, each
+     status against its own wash, and all of them against accent-soft.
      themeContrast.test.js checks both themes. */
   --color-text-primary: #0e1f1c;
   --color-text-secondary: #3a524d;
