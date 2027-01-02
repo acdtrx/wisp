@@ -37,6 +37,11 @@ container. It is reached from the same network, from a desktop browser and from 
 - **A workload is a machine on the LAN.** Each VM, container and run has its own address
   there, with no NAT and no port mapping between it and the network. A container and a
   run also get a `.local` name; a VM's guest announces its own.
+- **Wisp manages what it made.** A workload is created and changed through Wisp. What
+  Wisp did not write, and cannot read as one of its own features, is refused or shown as
+  broken with the reason: it is not adopted, repaired or kept. A state that only a file
+  changed by hand or another tool can produce gets that guard, and nothing more is built
+  for it.
 - **One host.** Wisp manages the machine it is installed on. Another Wisp on the LAN is a
   link to follow, and manages its own host.
 - **Local VM disks.** A VM's disks are on the host's own storage. Network shares hold
