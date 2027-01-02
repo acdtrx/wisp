@@ -146,6 +146,9 @@ fields, and [HOST-MONITORING.md](HOST-MONITORING.md) what each measures.
 
 - The running VMs and their allocation are `null` when libvirt could not be asked, and the
   running containers when containerd could not: never a guessed 0.
+- The CPU percentages, the power and the disk and network rates are `null` in the first
+  frame after Wisp's start and in the first after a pause in watching, and where a counter
+  could not be read.
 - `pendingUpdates` is the last OS check that succeeded. **While `updatesLastChecked` is
   `null` none has, and its 0 means "not known"**, not "up to date".
 - `certificateFailed` is `true` while the last attempt to get or renew the host's
