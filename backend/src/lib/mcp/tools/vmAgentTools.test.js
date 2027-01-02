@@ -19,6 +19,7 @@ const impl = {
   listVMs: async () => [{ name: 's', stateCode }],
   isShutOff: (code) => code === 5,
   subscribeVMListChange: listChange.subscribe,
+  subscribeVMStopped: () => () => {},
 };
 // Every name the facade exports, so whatever the tools import from it links.
 const names = [...readFileSync(facade, 'utf8').matchAll(/^export const (\w+)/gm)].map(([, name]) => name);

@@ -28,6 +28,7 @@ import {
   createBackup,
   listVMs,
   subscribeVMListChange,
+  subscribeVMStopped,
   isShutOff,
   planBackupRestore,
   restoreBackup,
@@ -138,16 +139,21 @@ function isOffIn(list, name) {
 }
 
 /**
- * Watch the VM list for VM `name` being off (shut off, or gone), from now on:
- * set up before the stop's request, so an off that follows it at once is not
- * missed. `wait(ms)` settles once it is off, or fails with VM_STOP_TIMEOUT
- * after `ms`; `end()` stops the watch.
+ * Watch for VM `name` going off, from now on: libvirt reports that it stopped,
+ * which a start right after it cannot hide, or the VM list has it shut off or
+ * gone, whatever became of the report. Set up before the stop's request, so an
+ * off that follows it at once is not missed. `wait(ms)` settles once it is off,
+ * or fails with VM_STOP_TIMEOUT after `ms`; `end()` stops the watch.
  */
 function watchForVmOff(name) {
   const { promise: off, resolve } = Promise.withResolvers();
-  const end = subscribeVMListChange((list) => { if (list && isOffIn(list, name)) resolve(); });
+  const endList = subscribeVMListChange((list) => { if (list && isOffIn(list, name)) resolve(); });
+  const endStopped = subscribeVMStopped((stopped) => { if (stopped === name) resolve(); });
   return {
-    end,
+    end() {
+      endList();
+      endStopped();
+    },
     async wait(ms) {
       listVMs().then(
         (list) => { if (isOffIn(list, name)) resolve(); },

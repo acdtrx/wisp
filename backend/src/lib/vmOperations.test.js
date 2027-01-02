@@ -28,7 +28,7 @@ const mockModule = (path, names) => mock.module(new URL(path, import.meta.url).h
 mockModule('./vmManager/index.js', [
   'assertVMNameAvailable', 'createVM', 'assertVMState', 'startVM', 'stopVM', 'forceStopVM', 'rebootVM', 'suspendVM',
   'resumeVM', 'deleteVM', 'updateVMConfig', 'renameVM', 'attachDisk', 'createAndAttachDisk', 'detachDisk', 'resizeDiskBySlot',
-  'attachISO', 'ejectISO', 'attachUSBDevice', 'detachUSBDevice', 'createBackup', 'listVMs', 'subscribeVMListChange',
+  'attachISO', 'ejectISO', 'attachUSBDevice', 'detachUSBDevice', 'createBackup', 'listVMs', 'subscribeVMListChange', 'subscribeVMStopped',
   'isShutOff', 'planBackupRestore', 'restoreBackup', 'getVMConfig',
 ]);
 mockModule('./cloudInit.js', ['generateCloudInit', 'rebuildCloudInitISO', 'updateCloudInit', 'detachCloudInitDisk']);
@@ -205,9 +205,11 @@ test('a first boot setup is saved only on a VM whose profile takes one; one with
 /*
  * The stop: the VM list is the one the stop watches. `listChange` holds its
  * subscribers; `announce(state)` tells them the list with VM `s` in that state
- * (a libvirt state code: 1 running, 5 shut off).
+ * (a libvirt state code: 1 running, 5 shut off). `vmStopped` is libvirt's
+ * report of a stop.
  */
 let listChange;
+let vmStopped;
 let listed = 1;
 function announce(stateCode) {
   listed = stateCode;
@@ -216,10 +218,12 @@ function announce(stateCode) {
 
 function standInVmList() {
   listChange = createEmitter('test VM list', () => log);
+  vmStopped = createEmitter('test VM stopped', () => log);
   listed = 1;
   impl.isShutOff = (code) => code === 5;
   impl.listVMs = async () => [{ name: 's', stateCode: listed }];
   impl.subscribeVMListChange = listChange.subscribe;
+  impl.subscribeVMStopped = vmStopped.subscribe;
 }
 
 /** Until the stop's request has been sent and its wait begun. */
@@ -233,7 +237,7 @@ test('a stop asks the guest, then waits without the lock, and ends done once the
   assert.equal(kind, JOB_KIND.VM_STOP);
   await untilWaiting(jobId);
   // The watch is set up before the request, so an off right after it is not missed.
-  assert.deepEqual(names().slice(0, 3), ['assertVMState', 'subscribeVMListChange', 'stopVM']);
+  assert.deepEqual(names().slice(0, 4), ['assertVMState', 'subscribeVMListChange', 'subscribeVMStopped', 'stopVM']);
   assert.deepEqual(calls[0], ['assertVMState', 's', 'stop']);
   assertUnlocked('s');
   assert.equal(readJob(jobId).status, 'running');
@@ -271,6 +275,20 @@ test('a force stop while a stop waits is accepted, and the stop ends done', asyn
   assert.equal(await whenJobEnds(force.jobId), 'done');
   assert.equal(await whenJobEnds(stop.jobId), 'done');
   assertUnlocked('s');
+});
+
+test('a VM started again before any list shows it off ends the stop done', async () => {
+  standInVmList();
+  const { jobId } = await startVmStopJob({ name: 's', log });
+  await untilWaiting(jobId);
+  vmStopped.emit('other');
+  await new Promise(setImmediate);
+  assert.equal(readJob(jobId).status, 'running', "another VM's stop is not this one's");
+  vmStopped.emit('s');
+  announce(1);
+  // At once, not at the wait's bound: the test ends well before it.
+  assert.equal(await whenJobEnds(jobId), 'done');
+  assert.equal(vmStopped.size(), 0, 'the watch ended');
 });
 
 test('a VM already off when the wait begins ends the stop done', async () => {

@@ -99,10 +99,6 @@ restart.
 a kept disk returns only by moving it into the library by hand; the create form could
 offer the kept disks of that name.
 
-**A start during a stop's wait can fail the stop with a false `VM_STOP_TIMEOUT`.** A VM
-that goes off and is started again before the list is read is never seen off, so the
-stop's job fails at its 5 min limit though the guest did shut down.
-
 ## Containers and apps
 
 **A run cannot write where it starts when the image reaches a folder by a link of its
