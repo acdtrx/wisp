@@ -192,7 +192,7 @@ function migrateEnv(config) {
  * Bring `config.network` to a bridge network with a MAC and no `vlan` (mutates).
  * Returns `{ changes, needsRestart }`.
  */
-function migrateNetwork(config, generateMac) {
+async function migrateNetwork(config, generateMac) {
   const changes = [];
   let needsRestart = false;
   if (!isPlainObject(config.network)) {
@@ -208,7 +208,7 @@ function migrateNetwork(config, generateMac) {
   const mac = typeof net.mac === 'string' ? net.mac.trim().toLowerCase() : '';
   if (!MAC_RE.test(mac)) {
     const was = net.mac == null || net.mac === '' ? 'missing' : 'malformed';
-    net.mac = generateMac();
+    net.mac = await generateMac();
     changes.push(`network.mac ${was} → ${net.mac}`);
     needsRestart = true;
   }
@@ -225,7 +225,7 @@ async function migrateContainerShapes(ctx) {
   for (const { name, state } of await cm.listContainers()) {
     const config = await cm.readContainerConfig(name);
     const envChanges = migrateEnv(config);
-    const { changes: netChanges, needsRestart } = migrateNetwork(config, cm.generateContainerMac);
+    const { changes: netChanges, needsRestart } = await migrateNetwork(config, cm.generateContainerMac);
     const changes = [...envChanges, ...netChanges];
     if (changes.length === 0) continue;
 

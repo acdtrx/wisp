@@ -335,23 +335,27 @@ export async function listContainers() {
 }
 
 /**
- * The name and `uuid` of every container whose record can be read, from the records
- * alone: no containerd needed. One that cannot be read is logged and left out, where
+ * Every container whose record can be read, with the record, from the records alone: no
+ * containerd needed. One that cannot be read is logged and left out, where
  * `listContainers` fails whole.
- * @returns {Promise<Array<{ name: string, uuid: string | null }>>}
+ * @returns {Promise<Array<{ name: string, config: object }>>}
  */
-export async function listReadableContainers() {
+export async function readReadableContainers() {
   const found = [];
   for (const name of await readContainerDirNames()) {
     try {
-      const { uuid } = await readContainerConfig(name);
-      found.push({ name, uuid: uuid ?? null });
+      found.push({ name, config: await readContainerConfig(name) });
     } catch (err) {
       if (err.code === 'CONTAINER_NOT_FOUND') continue; // no record: not a container
       containerState.logger?.warn?.({ err, container: name }, 'A container\'s record could not be read: it is left out');
     }
   }
   return found;
+}
+
+/** The name and `uuid` of each of `readReadableContainers`. */
+export async function listReadableContainers() {
+  return (await readReadableContainers()).map(({ name, config }) => ({ name, uuid: config.uuid ?? null }));
 }
 
 /**

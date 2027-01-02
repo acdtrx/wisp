@@ -10,7 +10,8 @@ import { containerError, getClient, callUnary, packAny } from './containerManage
 import { buildOCISpec, OCI_SPEC_TYPE_URL } from './containerManagerSpec.js';
 import { getContainersPath, getContainerDir, getContainerFilesDir, resolveMount } from './containerPaths.js';
 import { validateContainerName } from './containerValidation.js';
-import { generateContainerMac, resolveContainerResolvConf } from './containerManagerNetwork.js';
+import { generateContainerMac } from './containerManagerMac.js';
+import { resolveContainerResolvConf } from './containerManagerNetwork.js';
 import { getDefaultBridge } from '../../networking/index.js';
 import { resolveDeviceSpecs } from './containerDeviceNode.js';
 import { getImageDigest } from './containerManagerImages.js';
@@ -141,7 +142,7 @@ async function defineNewContainer(spec, filesDir, onStep) {
   const exposedPorts = imgCfg.ExposedPorts ? Object.keys(imgCfg.ExposedPorts).sort() : [];
 
   // Build container.json (create accepts name + image only; network defaults here)
-  const network = { type: 'bridge', mac: generateContainerMac() };
+  const network = { type: 'bridge', mac: await generateContainerMac() };
   try {
     const parent = await getDefaultBridge();
     if (parent) network.interface = parent;

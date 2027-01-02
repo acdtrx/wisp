@@ -1,13 +1,16 @@
 /*
- * A create and a restore as new that fail after they wrote container.json, with
- * containerd's clients faked: it holds the image and refuses the rest. The host
+ * A create and a restore as new: the MAC each draws, and what one that fails after it
+ * wrote container.json leaves. containerd's clients are faked: it holds the image and
+ * refuses the rest. The host
  * has no bridge here (node --test --experimental-test-module-mocks), so nothing
  * of the machine the test runs on decides where the create fails.
  */
 import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import crypto from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,6 +19,12 @@ import * as networking from '../../networking/index.js';
 mock.module(new URL('../../networking/index.js', import.meta.url).href, {
   exports: { ...networking, getDefaultBridge: async () => null },
 });
+
+/** The next draws of three random bytes, in hex; real ones once it is empty. */
+const draws = [];
+const { randomBytes } = crypto;
+mock.method(crypto, 'randomBytes', (size) => (size === 3 && draws.length > 0 ? Buffer.from(draws.shift(), 'hex') : randomBytes(size)));
+syncBuiltinESMExports(); // the named import the manager uses is the stand-in too
 
 const { containerState } = await import('./containerManagerConnection.js');
 const { setContainerManagerConfig } = await import('./containerPaths.js');
@@ -40,11 +49,25 @@ setContainerManagerConfig({ containersPath: root, resolveMount: () => null });
 
 /** Whether each container named still had its container.json when it was announced: what the list then reads. */
 const announced = [];
-subscribeContainerConfigWrite((name) => { announced.push([name, existsSync(join(root, name, 'container.json'))]); });
+/** The MAC in each container.json as it was last written. */
+const macs = new Map();
+subscribeContainerConfigWrite((name) => {
+  const file = join(root, name, 'container.json');
+  announced.push([name, existsSync(file)]);
+  if (existsSync(file)) macs.set(name, JSON.parse(readFileSync(file, 'utf8')).network.mac);
+});
+
+/** A container's record on disk, holding `mac`. */
+function writeRecord(name, mac) {
+  mkdirSync(join(root, name), { recursive: true });
+  writeFileSync(join(root, name, 'container.json'), JSON.stringify({ name, image: 'localhost/app:1', network: { type: 'bridge', mac } }));
+}
 
 beforeEach(() => {
   rmSync(root, { recursive: true, force: true });
   announced.length = 0;
+  macs.clear();
+  draws.length = 0;
 });
 
 test('a create that fails once its container is listed announces it again when its folder is gone', async () => {
@@ -53,7 +76,19 @@ test('a create that fails once its container is listed announces it again when i
   assert.deepEqual(announced, [['c', true], ['c', false]]);
 });
 
-test('so does a restore as new', async () => {
+test('a create draws a MAC no other container has, one set by hand in capitals included', async () => {
+  writeRecord('a', '52:54:00:00:00:01');
+  writeRecord('b', '52:54:00:AB:CD:EF');
+  mkdirSync(join(root, 'broken'));
+  writeFileSync(join(root, 'broken', 'container.json'), '{');
+  draws.push('000001', 'abcdef', '000003');
+  await assert.rejects(createContainer({ name: 'c', image: 'localhost/app:1' }));
+  assert.equal(macs.get('c'), '52:54:00:00:00:03');
+});
+
+test('a restore as new that fails announces its container again too, and draws a MAC no other container has', async () => {
+  writeRecord('other', '52:54:00:00:00:01');
+  draws.push('000001', '000002');
   mkdirSync(join(base, 'c'));
   writeFileSync(join(base, 'c', 'container.json'), JSON.stringify({ name: 'c', image: 'localhost/app:1' }));
   const archivePath = join(base, 'archive.tar.gz');
@@ -73,6 +108,7 @@ test('so does a restore as new', async () => {
     delete process.env.REAL_PATH;
   }
   assert.equal(existsSync(join(root, 'copy')), false);
+  assert.equal(macs.get('copy'), '52:54:00:00:00:02');
   assert.deepEqual(announced[0], ['copy', true]);
   assert.deepEqual(announced.at(-1), ['copy', false]);
 });

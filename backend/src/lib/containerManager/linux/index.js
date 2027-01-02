@@ -179,10 +179,8 @@ export const deleteMountData = announcingContainerChange(deleteMountDataImpl);
 export const putMountFileTextContent = announcingContainerChange(putMountFileTextContentImpl);
 export const setMountFileMode = announcingContainerChange(setMountFileModeImpl);
 
-export {
-  subscribeContainerNetnsRemoved,
-  generateContainerMac,
-} from './containerManagerNetwork.js';
+export { subscribeContainerNetnsRemoved } from './containerManagerNetwork.js';
+export { generateContainerMac } from './containerManagerMac.js';
 
 export { subscribeContainerNetworkChange } from './containerManagerNetworkEvents.js';
 

@@ -42,6 +42,7 @@ mock.module(url('./containerManagerConfigIo.js'), {
 });
 mock.module(url('./containerManagerList.js'), {
   exports: {
+    readReadableContainers: async () => [],
     listContainers: async () => {
       const list = [...containers].map(([name, { status }]) => ({ name, state: status ? status.toLowerCase() : 'stopped' }));
       afterList();

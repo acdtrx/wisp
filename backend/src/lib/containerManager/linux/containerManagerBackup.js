@@ -33,7 +33,8 @@ import {
   notifyContainerConfigWrite, readContainerConfig, readContainerConfigFile, writeContainerConfig,
 } from './containerManagerConfigIo.js';
 import { writeJsonAtomic } from '../../base/index.js';
-import { generateContainerMac, resolveContainerResolvConf } from './containerManagerNetwork.js';
+import { generateContainerMac } from './containerManagerMac.js';
+import { resolveContainerResolvConf } from './containerManagerNetwork.js';
 import { validateContainerName } from './containerValidation.js';
 import { pullImage } from './containerManagerPull.js';
 import { buildOCISpec, OCI_SPEC_TYPE_URL } from './containerManagerSpec.js';
@@ -727,7 +728,7 @@ export async function restoreContainerBackup({ newName: newNameTrim, sourceName,
   /* A new container: its own identity, whatever the archive's config holds. */
   config.uuid = randomUUID();
   if (!config.network || typeof config.network !== 'object') config.network = { type: 'bridge' };
-  config.network.mac = generateContainerMac();
+  config.network.mac = await generateContainerMac();
   /* Drop persisted addresses — DHCP lease and SLAAC IPv6 both derive from the old MAC. */
   if (config.network.ip) delete config.network.ip;
   if (config.network.ip6) delete config.network.ip6;

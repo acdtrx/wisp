@@ -4,7 +4,6 @@
  * Network namespaces and CNI need root, so both go through privileged helpers,
  * `wisp-netns` and `wisp-cni`.
  */
-import { randomBytes } from 'node:crypto';
 import { access } from 'node:fs/promises';
 
 import { containerError, containerState } from './containerManagerConnection.js';
@@ -14,13 +13,6 @@ import { isVlanLikeBridgeName } from '../../networking/index.js';
 import { createEmitter } from '../../base/index.js';
 import { runPrivileged, helperPath } from '../../base/index.js';
 
-
-/** Unicast locally administered MAC (same idea as VM NICs). */
-export function generateContainerMac() {
-  const b = randomBytes(3);
-  const h = (n) => n.toString(16).padStart(2, '0');
-  return `52:54:00:${h(b[0])}:${h(b[1])}:${h(b[2])}`;
-}
 
 /**
  * Normalize and validate a MAC for the CNI bridge plugin `mac` field.

@@ -100,7 +100,7 @@ export async function writeContainerConfig() {
   throw containerError('NO_CONTAINERD', 'Containerd is not available on darwin');
 }
 
-export function generateContainerMac() {
+export async function generateContainerMac() {
   throw containerError('NO_CONTAINERD', 'Containerd is not available on darwin');
 }
 
