@@ -38,8 +38,9 @@ beyond its type, and what the schema does not show.
   moment the process ended. The run of a task that exits by itself is closed under the
   container's operation lock, as soon as it is free, and only while no newer task runs.
   One that ended unseen, while Wisp was down or had lost containerd, is closed when
-  containerd next answers; when the host was restarted meanwhile, its end is Wisp's start
-  and its exit code is unknown.
+  containerd next answers, with the end and the exit code containerd holds. It holds none
+  after its own restart or the host's: the run's end is then the moment it is closed, and
+  its exit code is unknown.
 - The log stream delivers every line of a run once, in order: the history, then the tail
   from the byte where the history ended. A line reaches the client when it is complete,
   once it has grown past 64 KiB, or, for a last line without a newline, when the run ends.
