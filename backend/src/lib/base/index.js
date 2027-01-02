@@ -8,5 +8,5 @@ export { createEmitter } from './emitter.js';
 export { runPrivileged, helperPath, HELPER_DIR, PrivilegedError } from './privileged.js';
 export { writeFileAtomic, writeJsonAtomic, atomicTmpName, ATOMIC_TMP_SUFFIX_RE } from './atomicWrite.js';
 export {
-  readJsonRecord, asRecordUnreadable, isRecordUnreadable, recordUnreadableReason, createBrokenRecordLog,
+  readJsonRecord, asRecordUnreadable, isRecordUnreadable, recordUnreadableReason, fileErrorReason, createBrokenRecordLog,
 } from './jsonRecord.js';

@@ -12,7 +12,7 @@ import { chmod, lstat, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
-  createBrokenRecordLog, isRecordUnreadable, readJsonRecord, recordUnreadableReason, writeJsonAtomic,
+  asRecordUnreadable, createBrokenRecordLog, fileErrorReason, isRecordUnreadable, readJsonRecord, recordUnreadableReason, writeJsonAtomic,
 } from '../base/index.js';
 import { createAppError } from '../appErrors.js';
 import { log } from '../log.js';
@@ -67,10 +67,14 @@ const runRecordPath = (runner, run) => join(runDir(runner, run), 'run.json');
 
 const noRunner = (name) => createAppError('RUNNER_NOT_FOUND', `No runner "${name}"`);
 
-/** The runner's record; RUNNER_NOT_FOUND when there is none, readJsonRecord's errors when it is broken. */
+/**
+ * The runner's record; RUNNER_NOT_FOUND when there is none. A broken runner, its record
+ * unreadable or its runs not to be listed, throws why, marked (isRecordUnreadable).
+ */
 export async function readRunner(name) {
   const record = isRunnerName(name) ? await readJsonRecord(runnerRecordPath(name), `record of runner "${name}"`, createAppError) : null;
   if (!record) throw noRunner(name);
+  await listRunNames(name);
   return record;
 }
 
@@ -180,7 +184,7 @@ export async function listRunnerNames() {
 }
 
 const tellBrokenRunners = createBrokenRecordLog((runner, err) => {
-  log().warn({ runner, err }, '[runners] a runner\'s record cannot be read: it is listed as broken and passed over (logged once until that changes)');
+  log().warn({ runner, err }, '[runners] a runner\'s record, or its runs, cannot be read: it is listed as broken and passed over (logged once until that changes)');
 });
 
 const tellBrokenRuns = createBrokenRecordLog((run, err, runner) => {
@@ -252,14 +256,14 @@ export async function makeRunDir(runner, run) {
   }
 }
 
-/** The names of the runner's run directories, whatever their records. */
+/** The names of the runner's run directories, whatever their records. What keeps them from being listed makes the runner a broken one. */
 export async function listRunNames(runner) {
   let entries;
   try {
     entries = await readdir(join(runnerDir(runner), 'runs'), { withFileTypes: true });
   } catch (err) {
     if (err.code === 'ENOENT') return [];
-    throw createAppError('INTERNAL_ERROR', `Cannot read the runs of runner "${runner}"`, err.message);
+    throw asRecordUnreadable(createAppError('INTERNAL_ERROR', `Cannot read the runs of runner "${runner}"`, fileErrorReason(err)));
   }
   return entries.filter((e) => e.isDirectory() && isRunName(e.name)).map((e) => e.name);
 }

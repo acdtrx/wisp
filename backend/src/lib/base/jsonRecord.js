@@ -29,7 +29,7 @@ export function recordUnreadableReason(err) {
 }
 
 /** Why a file could not be read, without its path: "permission denied (EACCES)". */
-function fileErrorReason({ errno, code }) {
+export function fileErrorReason({ errno, code }) {
   const words = getSystemErrorMap().get(errno)?.[1];
   return words ? `${words} (${code})` : code ?? 'unknown error';
 }

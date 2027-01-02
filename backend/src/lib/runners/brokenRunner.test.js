@@ -7,6 +7,7 @@
 import { after, before, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -19,6 +20,10 @@ after(() => rmSync(root, { recursive: true, force: true }));
 const tasks = new Map();
 /** When set, a kill leaves the process on. */
 let killFails = false;
+/** When set, containerd answers nothing. */
+let containerdDown = false;
+/** A path the system refuses to remove: what is beside it in the same removal goes, as with the real `rm`. */
+let unremovable = null;
 const pulled = [];
 
 function end(id) {
@@ -30,10 +35,25 @@ function addTask(id, labels, status = 'RUNNING') {
   tasks.set(id, { status, labels, told: Promise.withResolvers() });
 }
 
+mock.module('node:fs/promises', {
+  exports: {
+    ...fsPromises,
+    rm: async (target, options) => {
+      if (unremovable !== target && !unremovable?.startsWith(`${target}/`)) return fsPromises.rm(target, options);
+      for (const entry of unremovable === target ? [] : await fsPromises.readdir(target)) {
+        const inside = path.join(target, entry);
+        if (inside !== unremovable && !unremovable.startsWith(`${inside}/`)) await fsPromises.rm(inside, options);
+      }
+      throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    },
+  },
+});
 const url = (file) => new URL(file, import.meta.url).href;
 mock.module(url('../containerManager/index.js'), {
   exports: {
-    assertContainerdConnected() {},
+    assertContainerdConnected() {
+      if (containerdDown) throw Object.assign(new Error('containerd is not reachable'), { code: 'NO_CONTAINERD' });
+    },
     applyEnvPatch: () => false,
     validateEnvPatch() {},
     ensureImage: async (ref) => ref,
@@ -61,8 +81,12 @@ mock.module(url('../containerManager/index.js'), {
       signal.addEventListener('abort', () => cut.reject(signal.reason), { once: true });
       await Promise.race([tasks.get(id).told.promise, cut.promise]);
     },
-    signalOneOffTask: async (id) => { end(id); },
-    removeOneOffTask: async (id) => { if (!killFails) tasks.delete(id); },
+    signalOneOffTask: async (id) => { if (!killFails) end(id); },
+    // As the real one: a process its kill left on keeps all it has in containerd.
+    removeOneOffTask: async (id) => {
+      if (killFails && tasks.get(id)?.status === 'RUNNING') throw new Error(`One-off task ${id} is still on after it was killed`);
+      tasks.delete(id);
+    },
     listOneOffTasks: async () => [...tasks].map(([id, { labels }]) => ({ id, labels })),
     listStrayOneOffNetns: async () => [],
   },
@@ -162,6 +186,8 @@ beforeEach(() => {
   mkdirSync(runners);
   tasks.clear();
   killFails = false;
+  containerdDown = false;
+  unremovable = null;
   lines.length = 0;
 });
 
@@ -252,6 +278,24 @@ test('a delete whose run is still on after its kill fails, and the runner is sti
   assert.equal(await deleteRunner('b'), 'error');
   assert.equal((await listRunners())[0].state, 'broken');
   killFails = false;
+  assert.equal(await deleteRunner('b'), 'done');
+});
+
+test('a runner whose runs cannot be listed is broken the same way, and the others are as they are', async () => {
+  await create('a');
+  await create('b');
+  rmSync(path.join(runners, 'b', 'runs'), { recursive: true });
+  writeFileSync(path.join(runners, 'b', 'runs'), '');
+  const reason = 'Cannot read the runs of runner "b": not a directory (ENOTDIR)';
+  const broken = { name: 'b', state: 'broken', error: reason };
+  assert.deepEqual((await listRunners()).map((r) => r.error ?? r.runsOn), [0, reason]);
+  assert.deepEqual((await listRunnersForOverview())[1], broken);
+  const answer = [500, 'INTERNAL_ERROR', reason];
+  assert.deepEqual(await refusal(getRunnerDetail('b')), answer);
+  assert.deepEqual(await refusal(editRunner({ name: 'b', changes: { keepRuns: 3 } })), answer);
+  assert.deepEqual(await refusal(startRunnerRun({ name: 'b' })), answer);
+  assert.deepEqual(await refusal(listRunnersOnBridge('br0')), answer);
+  assert.equal(lines.filter((l) => l.includes(JSON.stringify(reason))).length, 1);
   assert.equal(await deleteRunner('b'), 'done');
 });
 
