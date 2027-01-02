@@ -326,10 +326,10 @@ test('however a run ends, what its kept folder holds is readable once its record
   exitTask(id, 0);
   await opened(exits, 'exited');
   const [stops] = await start();
-  await lifecycle.stopRun(runner, stops);
+  await lifecycle.stopRun(runner.name, stops);
   await opened(stops, 'stopped');
   const [dies] = await start();
-  await lifecycle.killRun(runner, dies);
+  await lifecycle.killRun(runner.name, dies);
   await opened(dies, 'killed');
   startFailure = Object.assign(new Error('no start'), { code: 'INTERNAL_ERROR' });
   const known = [exits, stops, dies];
@@ -441,21 +441,21 @@ test('a stop sends SIGTERM and records stopRequestedAt; one that ignores it is k
   const name = await lifecycle.createRun(runner, {});
   await until('running', stateIs(name, 'running'));
   termExits = false;
-  await lifecycle.stopRun(runner, name);
+  await lifecycle.stopRun(runner.name, name);
   const stopping = await recordOf(name);
   assert.ok(stopping.stopRequestedAt);
   assert.equal(stopping.state, 'running');
   const task = taskOf(stopping);
   assert.deepEqual(task.signals, ['SIGTERM']);
   // A second stop changes nothing.
-  await lifecycle.stopRun(runner, name);
+  await lifecycle.stopRun(runner.name, name);
   assert.deepEqual(task.signals, ['SIGTERM']);
   const ended = await until('ended', stateIs(name, 'ended'), 4000);
   assert.deepEqual(task.signals, ['SIGTERM', 'SIGKILL']);
   assert.equal(ended.outcome, 'stopped');
   assert.equal(ended.exitCode, 137);
-  await assert.rejects(lifecycle.stopRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
-  await assert.rejects(lifecycle.killRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
+  await assert.rejects(lifecycle.stopRun(runner.name, name), { code: 'RUNNER_RUN_NOT_ON' });
+  await assert.rejects(lifecycle.killRun(runner.name, name), { code: 'RUNNER_RUN_NOT_ON' });
 });
 
 test('a stop that lands while the launch finishes sends SIGTERM once', async () => {
@@ -464,7 +464,7 @@ test('a stop that lands while the launch finishes sends SIGTERM once', async () 
   const name = await lifecycle.createRun(runner, {});
   // The task runs and the launch has not come to its own hand-off of a stop yet.
   await publishGate.reached.promise;
-  await lifecycle.stopRun(runner, name);
+  await lifecycle.stopRun(runner.name, name);
   const task = taskOf(await recordOf(name));
   assert.deepEqual(task.signals, ['SIGTERM']);
   publishGate.open.resolve();
@@ -478,7 +478,7 @@ test('a stop that lands while containerd starts the task is sent once it runs, a
   startAnswerGate = { reached: deferred(), open: deferred() };
   const name = await lifecycle.createRun(runner, {});
   await startAnswerGate.reached.promise;
-  await lifecycle.stopRun(runner, name);
+  await lifecycle.stopRun(runner.name, name);
   taskReads = 0;
   startAnswerGate.open.resolve();
   const { signals } = taskOf(await until('running', stateIs(name, 'running')));
@@ -492,8 +492,8 @@ test('a kill while a stop waits ends the run killed', async () => {
   const name = await lifecycle.createRun(runner, {});
   await until('running', stateIs(name, 'running'));
   termExits = false;
-  await lifecycle.stopRun(runner, name);
-  await lifecycle.killRun(runner, name);
+  await lifecycle.stopRun(runner.name, name);
+  await lifecycle.killRun(runner.name, name);
   const ended = await until('ended', stateIs(name, 'ended'));
   assert.equal(ended.outcome, 'killed');
   assert.equal(ended.exitCode, 137);
@@ -551,8 +551,8 @@ test('a stop or a kill while a run\'s end is recorded answers RUNNER_RUN_NOT_ON 
   usageGate = deferred();
   exitTask(id, 0);
   await until('the end begun', () => usageReads.includes(id));
-  await assert.rejects(lifecycle.stopRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
-  await assert.rejects(lifecycle.killRun(runner, name), { code: 'RUNNER_RUN_NOT_ON' });
+  await assert.rejects(lifecycle.stopRun(runner.name, name), { code: 'RUNNER_RUN_NOT_ON' });
+  await assert.rejects(lifecycle.killRun(runner.name, name), { code: 'RUNNER_RUN_NOT_ON' });
   assert.equal((await recordOf(name)).stopRequestedAt, null);
   usageGate.resolve();
   const ended = await until('ended', stateIs(name, 'ended'));
@@ -571,7 +571,7 @@ test('a stop that came after the process ended does not make it stopped, and its
   // The process exits by itself; Wisp has not seen it yet when the stop comes.
   exitQuietly(id, 0);
   await sleep(5);
-  await lifecycle.stopRun(runner, name);
+  await lifecycle.stopRun(runner.name, name);
   usageGate = deferred();
   tellExit(id);
   await until('the end begun', () => usageReads.includes(id));
@@ -598,7 +598,7 @@ test('a kill that came after the process ended does not make it killed', async (
   const id = taskOf(running).opts.id;
   exitQuietly(id, 4);
   await sleep(5);
-  await lifecycle.killRun(runner, name);
+  await lifecycle.killRun(runner.name, name);
   tellExit(id);
   const ended = await until('ended', stateIs(name, 'ended'));
   assert.equal(ended.outcome, 'exited');
@@ -609,10 +609,10 @@ test('a stop uses the grace the run started with, not the runner\'s as it is now
   const name = await lifecycle.createRun(runner, {});
   const running = await until('running', stateIs(name, 'running'));
   assert.equal(running.stopGraceSeconds, 1);
-  const changed = await store.updateRunner(runner.name, (r) => ({ ...r, stopGraceSeconds: 60 }));
+  await store.updateRunner(runner.name, (r) => ({ ...r, stopGraceSeconds: 60 }));
   termExits = false;
   const askedAt = Date.now();
-  await lifecycle.stopRun(changed, name);
+  await lifecycle.stopRun(runner.name, name);
   const ended = await until('ended', stateIs(name, 'ended'), 4000);
   assert.equal(ended.outcome, 'stopped');
   assert.ok(Date.now() - askedAt < 3000, 'killed after the run\'s own grace of 1 s');
@@ -710,7 +710,7 @@ test('with containerd down at Wisp\'s start: a running run takes a stop once con
   containerdDown = true;
   await takeUpRuns();
   containerdDown = false;
-  await lifecycle.stopRun(runner, 'still-on');
+  await lifecycle.stopRun(runner.name, 'still-on');
   assert.equal((await until('ended', stateIs('still-on', 'ended'))).outcome, 'stopped');
 });
 
@@ -741,9 +741,9 @@ test('a cut start asked to end before containerd said how far it got ends as ask
   containerdDown = true;
   await takeUpRuns();
   containerdDown = false;
-  await lifecycle.stopRun(runner, 'stop-on');
-  await lifecycle.killRun(runner, 'kill-on');
-  await lifecycle.stopRun(runner, 'stop-off');
+  await lifecycle.stopRun(runner.name, 'stop-on');
+  await lifecycle.killRun(runner.name, 'kill-on');
+  await lifecycle.stopRun(runner.name, 'stop-off');
   const outcomes = [];
   for (const run of ['stop-on', 'kill-on', 'stop-off']) outcomes.push((await until(run, stateIs(run, 'ended'))).outcome);
   assert.deepEqual(outcomes, ['stopped', 'killed', 'stopped']);
@@ -807,7 +807,7 @@ test('once Wisp is stopping a start, a stop and a kill answer SHUTTING_DOWN; a l
   assert.equal((await recordOf(cut)).state, 'starting');
   assert.equal((await recordOf(cut)).error, null);
   await assert.rejects(lifecycle.createRun(runner, {}), { code: 'SHUTTING_DOWN' });
-  await assert.rejects(lifecycle.stopRun(runner, on), { code: 'SHUTTING_DOWN' });
-  await assert.rejects(lifecycle.killRun(runner, on), { code: 'SHUTTING_DOWN' });
+  await assert.rejects(lifecycle.stopRun(runner.name, on), { code: 'SHUTTING_DOWN' });
+  await assert.rejects(lifecycle.killRun(runner.name, on), { code: 'SHUTTING_DOWN' });
   assert.equal((await recordOf(on)).state, 'running');
 });

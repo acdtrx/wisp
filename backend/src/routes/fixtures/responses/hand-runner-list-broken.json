@@ -1,0 +1,29 @@
+{
+  "route": "GET /api/runners",
+  "status": 200,
+  "note": "A runner that ran, and one whose record cannot be read.",
+  "body": [
+    {
+      "name": "bench",
+      "type": "runner",
+      "image": "localhost/bench:12",
+      "iconId": null,
+      "runsOn": 0,
+      "lastRun": {
+        "name": "brave-otter",
+        "label": null,
+        "state": "ended",
+        "outcome": "exited",
+        "exitCode": 0,
+        "startedAt": "2026-12-21T10:00:00.000Z",
+        "endedAt": "2026-12-21T10:01:00.000Z"
+      }
+    },
+    {
+      "name": "damaged",
+      "type": "runner",
+      "state": "broken",
+      "error": "The record of runner \"damaged\" is not valid JSON: line 3 column 5"
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import { createAppError } from '../appErrors.js';
 import { log } from '../log.js';
 
 import { announceRunner } from './runnerEvents.js';
-import { readRun, readRunner, runFolderPath, updateRun } from './runnerStore.js';
+import { assertRunnerExists, readRun, runFolderPath, updateRun } from './runnerStore.js';
 import { tarEnd, tarHeader, tarPadding } from './tarArchive.js';
 
 const seconds = (st) => Math.floor(st.mtimeMs / 1000);
@@ -77,7 +77,7 @@ async function* folderTar(dir) {
 
 /** Refuse the fetch of a run that is on, and of a folder it did not keep. */
 async function assertFetchable(runnerName, runName, folder) {
-  await readRunner(runnerName);
+  await assertRunnerExists(runnerName);
   const run = await readRun(runnerName, runName);
   if (run.state !== 'ended') {
     throw createAppError('RUNNER_RUN_STILL_ON', `Run "${runName}" of "${runnerName}" has not ended: its output is fetched once it has`);

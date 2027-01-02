@@ -2,6 +2,7 @@
  * A run's log, `run.log` (docs/specs/API-RUNNERS.md, Runs): read with the log
  * readers containers use, and followed to the run's end.
  */
+import { isRecordUnreadable } from '../base/index.js';
 import {
   readLogFileTail, readLogFileHistory, followLogFile, logFileReadStream,
 } from '../containerManager/index.js';
@@ -24,16 +25,22 @@ export function readRunLogHistory(runner, run) {
 /**
  * Follow the run's log from `offset`: each new line to `onLine`, and once
  * the run has ended and its last line is out, `onEnd({ outcome, exitCode })`.
- * Returns `{ stop() }`.
+ * A record that broke meanwhile can no longer say when that is: the follow ends
+ * with `onBroken(err)`. Returns `{ stop() }`.
  */
-export function followRunLog(runner, run, offset, { onLine, onEnd }) {
+export function followRunLog(runner, run, offset, { onLine, onEnd, onBroken }) {
   let last = null;
+  let broken = null;
   return followLogFile(runLogPath(runner, run), offset, {
     onLine,
     hasEnded: async () => {
       try {
         last = await readRun(runner, run);
       } catch (err) {
+        if (isRecordUnreadable(err)) {
+          broken = err;
+          return true;
+        }
         if (err.code !== 'RUNNER_RUN_NOT_FOUND') throw err;
         // The runner was deleted, which kills its runs that are on.
         last = { outcome: last?.state === 'ended' ? last.outcome : 'killed', exitCode: last?.exitCode ?? null };
@@ -41,7 +48,7 @@ export function followRunLog(runner, run, offset, { onLine, onEnd }) {
       }
       return last.state === 'ended';
     },
-    onEnd: () => onEnd({ outcome: last.outcome, exitCode: last.exitCode }),
+    onEnd: () => (broken ? onBroken(broken) : onEnd({ outcome: last.outcome, exitCode: last.exitCode })),
   });
 }
 

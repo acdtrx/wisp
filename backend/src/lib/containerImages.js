@@ -7,6 +7,7 @@ import {
   listContainerImages, readContainerImageUsers, subscribeContainerListChange, subscribeImagesChange,
 } from './containerManager/index.js';
 import { readRunnerImageUsers, subscribeRunnerImageChange } from './runners/index.js';
+import { isRecordUnreadable } from './base/index.js';
 import { log } from './log.js';
 
 /**
@@ -22,7 +23,8 @@ async function readImageUsers() {
       ...runnersOf(imageName).map((name) => ({ kind: 'runner', name })),
     ];
   } catch (err) {
-    log().warn({ err: err?.message || err }, '[images] cannot tell what uses the images');
+    // A broken container or runner is logged by the read of them all, once while it lasts.
+    if (!isRecordUnreadable(err)) log().warn({ err: err?.message || err }, '[images] cannot tell what uses the images');
     return () => null;
   }
 }

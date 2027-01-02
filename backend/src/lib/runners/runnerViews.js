@@ -2,11 +2,12 @@
  * The runners as the API reads them (docs/specs/API-RUNNERS.md): the list,
  * a runner with its runs, and a run's record.
  */
+import { recordUnreadableReason } from '../base/index.js';
 import { getImageDigest } from '../containerManager/index.js';
-import { createAppError } from '../appErrors.js';
+import { createAppError, inUseCheckFailed } from '../appErrors.js';
 import { log } from '../log.js';
 import { runListItem, runnerForApi } from './runnerRecord.js';
-import { listRunnerNames, listRuns, readRun, readRunner } from './runnerStore.js';
+import { assertRunnerExists, listRuns, readRun, readRunner, readRunners } from './runnerStore.js';
 import { runLogSize } from './runLifecycle.js';
 
 /** A run as the list's `lastRun` shows it. */
@@ -22,16 +23,26 @@ function lastRunOf(run) {
   };
 }
 
-/** `GET /api/runners`, the `runners` topic: each runner with how many runs are on, and its newest run. */
+/** All that is known of a broken runner, in the list and in the overview. */
+const brokenFields = (err) => ({ state: 'broken', error: recordUnreadableReason(err) });
+
+/**
+ * `GET /api/runners`, the `runners` topic: each runner with how many runs are on, and its
+ * newest run; a broken one with why its record cannot be read, and nothing else.
+ */
 export async function listRunners() {
   const out = [];
-  for (const name of await listRunnerNames()) {
-    const [runner, runs] = await Promise.all([readRunner(name), listRuns(name)]);
+  for (const { name, record, unreadable } of await readRunners()) {
+    if (unreadable) {
+      out.push({ name, type: 'runner', ...brokenFields(unreadable) });
+      continue;
+    }
+    const runs = await listRuns(name);
     out.push({
       name,
       type: 'runner',
-      image: runner.image,
-      iconId: runner.iconId ?? null,
+      image: record.image,
+      iconId: record.iconId ?? null,
       runsOn: runs.filter((r) => r.state !== 'ended').length,
       lastRun: runs.length > 0 ? lastRunOf(runs[0]) : null,
     });
@@ -60,9 +71,9 @@ export async function getRunnerDetail(name) {
   };
 }
 
-/** `GET /api/runners/:name/runs/:run`: the run's record, its runner's name, and its log's size. */
+/** `GET /api/runners/:name/runs/:run`: the run's record, its runner's name, and its log's size. A broken runner's runs are read too. */
 export async function getRunDetail(runnerName, runName) {
-  await readRunner(runnerName);
+  await assertRunnerExists(runnerName);
   const run = await readRun(runnerName, runName);
   return { ...run, runner: runnerName, logSizeBytes: await runLogSize(runnerName, runName) };
 }
@@ -70,15 +81,19 @@ export async function getRunDetail(runnerName, runName) {
 /**
  * The runners as the overview shows them (docs/specs/API-HOST.md, Overview):
  * each one's image, and its runs that are on, newest first, with the
- * addresses they answer at.
+ * addresses they answer at; a broken one as in the list.
  */
 export async function listRunnersForOverview() {
   const out = [];
-  for (const name of await listRunnerNames()) {
-    const [runner, runs] = await Promise.all([readRunner(name), listRuns(name)]);
+  for (const { name, record, unreadable } of await readRunners()) {
+    if (unreadable) {
+      out.push({ name, ...brokenFields(unreadable) });
+      continue;
+    }
+    const runs = await listRuns(name);
     out.push({
       name,
-      image: runner.image,
+      image: record.image,
       runsOn: runs.filter((r) => r.state !== 'ended').map((r) => ({
         name: r.name,
         label: r.label ?? null,
@@ -92,32 +107,41 @@ export async function listRunnersForOverview() {
   return out;
 }
 
+/** Every runner's record, for what has to know what each of them uses: a broken one throws why it is, naming it. */
+async function readEveryRunner() {
+  const runners = await readRunners();
+  const broken = runners.find((r) => r.unreadable);
+  if (broken) throw broken.unreadable;
+  return runners;
+}
+
 /**
  * Which runners use an image, as one read of them: a function of an image name
  * exactly as containerd lists it, answering the names of the runners whose
- * image it is. A read that fails throws.
+ * image it is. A read that fails, a broken runner's with it, throws.
  */
 export async function readRunnerImageUsers() {
-  const refs = [];
-  for (const name of await listRunnerNames()) refs.push({ name, image: (await readRunner(name)).image });
-  return (imageName) => refs.filter((r) => r.image === imageName).map((r) => r.name);
+  const runners = await readEveryRunner();
+  return (imageName) => runners.filter((r) => r.record.image === imageName).map((r) => r.name);
 }
 
-/** The names of the runners whose runs join the bridge `bridgeName`. A read that fails throws. */
+/** The names of the runners whose runs join the bridge `bridgeName`. A read that fails, a broken runner's with it, throws. */
 export async function listRunnersOnBridge(bridgeName) {
-  const names = [];
-  for (const name of await listRunnerNames()) {
-    if ((await readRunner(name)).network?.interface === bridgeName) names.push(name);
-  }
-  return names;
+  return (await readEveryRunner()).filter((r) => r.record.network?.interface === bridgeName).map((r) => r.name);
 }
 
 /**
  * Refuse to delete an image a runner names, as one a container uses is
- * refused (CONTAINER_IMAGE_IN_USE): its next run would find none.
+ * refused (CONTAINER_IMAGE_IN_USE): its next run would find none. Refused too
+ * when that cannot be read.
  */
 export async function assertNoRunnerUsesImage(imageName) {
-  const users = (await readRunnerImageUsers())(imageName);
+  let users;
+  try {
+    users = (await readRunnerImageUsers())(imageName);
+  } catch (err) {
+    throw inUseCheckFailed(`image "${imageName}"`, err);
+  }
   if (users.length > 0) {
     const list = users.join(', ');
     throw createAppError('CONTAINER_IMAGE_IN_USE', `Image is in use by runner(s): ${list}`, list);

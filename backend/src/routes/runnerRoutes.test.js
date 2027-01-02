@@ -20,6 +20,7 @@ import Fastify from 'fastify';
 
 import { JOB_KIND } from '../../../shared/wireNames.js';
 import { createAppError } from '../lib/appErrors.js';
+import { asRecordUnreadable } from '../lib/base/index.js';
 import { logFileReadStream } from '../lib/containerManager/index.js';
 
 const READ_TOKEN = 'wisp_read_runner-test-read-token';
@@ -352,16 +353,21 @@ test('a run\'s stats stream sends its figures each interval, and ends after one 
   assert.equal(sampled, 2);
 });
 
-test('a stats stream opened on an ended run sends one event and ends; one whose run goes ends with its error', async () => {
+test('a stats stream opened on an ended run sends one event and ends; one whose run goes, or whose record breaks, ends with its error', async () => {
   samples = [stat('ended')];
   sampled = 0;
   const ended = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/stats', headers: as(READ_TOKEN) });
   assert.deepEqual(events(ended.body), [stat('ended')]);
-  samples = [createAppError('RUNNER_RUN_NOT_FOUND', 'Runner "hello" holds no run "brave-otter"')];
-  sampled = 0;
-  const gone = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/stats', headers: as(READ_TOKEN) });
-  assert.equal(events(gone.body)[0].error, 'RUNNER_RUN_NOT_FOUND');
-  assert.equal(sampled, 1);
+  for (const error of [
+    createAppError('RUNNER_RUN_NOT_FOUND', 'Runner "hello" holds no run "brave-otter"'),
+    asRecordUnreadable(createAppError('PARSE_ERROR', 'The record of run "brave-otter" of "hello" is not valid JSON')),
+  ]) {
+    samples = [error];
+    sampled = 0;
+    const gone = await app.inject({ method: 'GET', url: '/api/runners/hello/runs/brave-otter/stats', headers: as(READ_TOKEN) });
+    assert.equal(events(gone.body)[0].error, error.code);
+    assert.equal(sampled, 1);
+  }
 });
 
 test('a stats interval outside 2000–60000 ms is refused before the stream opens', async () => {

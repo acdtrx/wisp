@@ -1,7 +1,7 @@
 {
   "route": "GET /api/overview",
   "status": 200,
-  "note": "A running container, a stopped one with its last lease, an app container, a broken one, a running VM with its guest's address and one that is off.",
+  "note": "A running container, a stopped one with its last lease, an app container, a broken one, a running VM with its guest's address and one that is off, a runner with a run on and a broken one.",
   "body": {
     "wispVersion": "3.0.0",
     "serverName": "Lab",
@@ -62,6 +62,16 @@
     "vms": [
       { "name": "ubuntu", "state": "running", "vcpus": 4, "memoryMiB": 4096, "profile": "linux", "ip": "192.168.1.10", "guestHostname": "ubuntu" },
       { "name": "old", "state": "shutoff", "vcpus": 2, "memoryMiB": 2048, "profile": null, "ip": null, "guestHostname": null }
+    ],
+    "runners": [
+      {
+        "name": "bench",
+        "image": "localhost/bench:12",
+        "runsOn": [
+          { "name": "brave-otter", "label": null, "state": "running", "startedAt": "2026-12-21T10:00:00.000Z", "ip": "192.168.1.87", "mdnsHostname": "bench-brave-otter.local" }
+        ]
+      },
+      { "name": "damaged", "state": "broken", "error": "The record of runner \"damaged\" is not valid JSON" }
     ]
   }
 }

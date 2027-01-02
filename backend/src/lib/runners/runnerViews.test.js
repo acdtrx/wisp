@@ -47,8 +47,8 @@ test('the runners that use an image are those its delete is refused for', async 
 
 test('a runner that cannot be read leaves it untold, and refuses the delete', async () => {
   create('broken', '{');
-  await assert.rejects(readRunnerImageUsers(), { code: 'INTERNAL_ERROR' });
-  await assert.rejects(assertNoRunnerUsesImage('localhost/app:1'), { code: 'INTERNAL_ERROR' });
+  await assert.rejects(readRunnerImageUsers(), { code: 'PARSE_ERROR' });
+  await assert.rejects(assertNoRunnerUsesImage('localhost/app:1'), { code: 'PARSE_ERROR' });
 });
 
 test("the runners' images are announced on a create, a delete or an image update, not on a run's state", () => {

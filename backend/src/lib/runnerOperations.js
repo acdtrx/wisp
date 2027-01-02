@@ -17,9 +17,9 @@ import { log as processLog } from './log.js';
 import { acquireRunnerSharedHold, runnerCommandsSettled } from './runnerOperationLock.js';
 import { followRunnerDelete } from './workloadFollowUps.js';
 import {
-  announceRunner, assertTakingRunCommands, changedRunnerRecord, createRun, endRunsOf, killRun,
+  announceRunner, assertRunnerExists, assertRunnerNameFree, assertTakingRunCommands, changedRunnerRecord, createRun, endRunsOf, killRun,
   makeInputStagingDir, makeRunnerDir, newRunnerRecord, normalizeEnv, normalizeFolders, readRun, readRunner, removeRunsPastRetention,
-  removeTree, RunInput, runnerDir, runnerDirExists, stopRun, updateRunner, writeRunner,
+  removeTree, RunInput, runnerDir, stopRun, updateRunner, writeRunner,
 } from './runners/index.js';
 import { JOB_KIND } from '../../../shared/wireNames.js';
 
@@ -42,7 +42,7 @@ export function startRunnerCreateJob({ body, log }) {
       if (!body.image.trim()) throw createAppError('INVALID_CONTAINER_IMAGE_REF', 'Image reference is required');
       normalizeFolders(body.folders);
       normalizeEnv(body.env);
-      if (await runnerDirExists(name)) throw createAppError('RUNNER_EXISTS', `A runner "${name}" exists`);
+      await assertRunnerNameFree(name);
     },
     log,
     run: async (report) => {
@@ -144,18 +144,18 @@ export async function startRunnerRun({ name, label, env, receive }) {
  * Stop a run (SIGTERM, then SIGKILL after the grace its record carries), or
  * with `kill` kill it now. Answers once the signal is sent; the end is in the
  * run's record. RUNNER_RUN_NOT_ON once the run has ended, SHUTTING_DOWN once
- * Wisp is stopping.
+ * Wisp is stopping. A broken runner's runs are stopped as any other's.
  * @param {{ name: string, run: string, kill?: boolean }} args
  */
 export async function stopRunnerRun({ name, run, kill = false }) {
   assertTakingRunCommands();
   const release = acquireRunnerSharedHold(name);
   try {
-    const runner = await readRunner(name);
+    await assertRunnerExists(name);
     await readRun(name, run);
     assertContainerdConnected();
-    if (kill) await killRun(runner, run);
-    else await stopRun(runner, run);
+    if (kill) await killRun(name, run);
+    else await stopRun(name, run);
   } finally {
     release();
   }
@@ -165,7 +165,8 @@ export async function stopRunnerRun({ name, run, kill = false }) {
  * Delete a runner as a job (kind `runner-delete`): every run of it that is
  * on is killed and its end waited for, then its directory goes with every
  * record, log and kept folder, and its section assignment (RUNNERS.md, The
- * runner). `done`: `{ name }`.
+ * runner). It reads no record, so a broken runner goes as any other, and so do
+ * its runs. `done`: `{ name }`.
  * @param {{ name: string, log: object }} args
  */
 export function startRunnerDeleteJob({ name, log }) {
@@ -174,7 +175,7 @@ export function startRunnerDeleteJob({ name, log }) {
     title: titleForRunnerDelete(name),
     subject: runnerSubject(name),
     check: async () => {
-      await readRunner(name);
+      await assertRunnerExists(name);
       assertContainerdConnected();
     },
     log,

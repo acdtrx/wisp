@@ -1,7 +1,7 @@
 /** A run's live figures (GET …/runs/:run/stats; docs/specs/API-RUNNERS.md, Runs). */
 import { readOneOffTaskStats } from '../containerManager/index.js';
 import { taskIdForMac } from './macPool.js';
-import { readRun, readRunner } from './runnerStore.js';
+import { assertRunnerExists, readRun } from './runnerStore.js';
 
 /**
  * Run `run` of `runner` as its stats stream sends it: its state, and while it is
@@ -9,7 +9,7 @@ import { readRun, readRunner } from './runnerStore.js';
  * state those three are null. The memory limit is the one it started with.
  */
 export async function sampleRunStats(runner, run) {
-  await readRunner(runner);
+  await assertRunnerExists(runner);
   const record = await readRun(runner, run);
   const memoryLimitMiB = record.memoryLimitMiB ?? null;
   if (record.state !== 'running' || !record.network?.mac) {

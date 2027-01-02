@@ -9,6 +9,7 @@ import {
   readRunLogHistory, followRunLog, runLogReadStream, openRunFile, openRunFolder, sampleRunStats,
 } from '../lib/runners/index.js';
 import { createAppError } from '../lib/appErrors.js';
+import { isRecordUnreadable } from '../lib/base/index.js';
 import { readFieldsThenFiles } from '../lib/multipartUpload.js';
 import { watchRequestBody } from '../lib/requestBodyWatch.js';
 import {
@@ -184,11 +185,14 @@ const lastRunSchema = {
   additionalProperties: false,
 };
 
+/** A broken runner's row has `name`, `type`, `state` and `error` alone; any other has neither of the last two. */
 const runnerListItemSchema = {
   type: 'object',
   properties: {
     name: { type: 'string' },
     type: { type: 'string' },
+    state: { type: 'string' },
+    error: { type: 'string' },
     image: { type: 'string' },
     iconId: nullableString,
     runsOn: { type: 'integer' },
@@ -421,6 +425,10 @@ export default async function runnerRoutes(fastify) {
             reply.raw.end();
           } catch { /* the client disconnected: nothing is left to send */ }
         },
+        onBroken: (err) => {
+          writeSSEError(reply.raw, err);
+          reply.raw.end();
+        },
       });
       onSSEClose(reply, () => handle.stop());
     },
@@ -455,8 +463,8 @@ export default async function runnerRoutes(fastify) {
         } catch (err) {
           if (ended) return;
           writeSSEError(reply.raw, err);
-          // A run removed by its retention, or its runner deleted: nothing is left to follow.
-          if (err?.code === 'RUNNER_RUN_NOT_FOUND' || err?.code === 'RUNNER_NOT_FOUND') end();
+          // A run removed by its retention, its runner deleted, or a record that broke: nothing is left to follow.
+          if (err?.code === 'RUNNER_RUN_NOT_FOUND' || err?.code === 'RUNNER_NOT_FOUND' || isRecordUnreadable(err)) end();
           return;
         }
         if (ended) return;

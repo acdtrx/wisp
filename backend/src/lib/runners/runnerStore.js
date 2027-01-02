@@ -8,11 +8,14 @@
  * owner-only: runner.json holds secret env values.
  */
 import { randomBytes } from 'node:crypto';
-import { chmod, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { writeJsonAtomic } from '../base/index.js';
+import {
+  createBrokenRecordLog, isRecordUnreadable, readJsonRecord, recordUnreadableReason, writeJsonAtomic,
+} from '../base/index.js';
 import { createAppError } from '../appErrors.js';
+import { log } from '../log.js';
 import { isRunName, isRunnerName } from './runnerNames.js';
 
 let root = '/var/lib/wisp/runners';
@@ -59,24 +62,38 @@ function enqueue(key, op) {
   return run;
 }
 
-async function readJson(path) {
-  return JSON.parse(await readFile(path, 'utf8'));
+const runnerRecordPath = (name) => join(runnerDir(name), 'runner.json');
+const runRecordPath = (runner, run) => join(runDir(runner, run), 'run.json');
+
+const noRunner = (name) => createAppError('RUNNER_NOT_FOUND', `No runner "${name}"`);
+
+/** The runner's record; RUNNER_NOT_FOUND when there is none, readJsonRecord's errors when it is broken. */
+export async function readRunner(name) {
+  const record = isRunnerName(name) ? await readJsonRecord(runnerRecordPath(name), `record of runner "${name}"`, createAppError) : null;
+  if (!record) throw noRunner(name);
+  return record;
 }
 
-/** The runner's record; RUNNER_NOT_FOUND when there is none. */
-export async function readRunner(name) {
-  if (!isRunnerName(name)) throw createAppError('RUNNER_NOT_FOUND', `No runner "${name}"`);
+/** Whether there is a runner by that name, its record readable or not. */
+async function runnerExists(name) {
+  if (!isRunnerName(name)) return false;
   try {
-    return await readJson(join(runnerDir(name), 'runner.json'));
+    await stat(runnerRecordPath(name));
   } catch (err) {
-    if (err.code === 'ENOENT') throw createAppError('RUNNER_NOT_FOUND', `No runner "${name}"`);
-    throw createAppError('INTERNAL_ERROR', `Cannot read the record of runner "${name}"`, err.message);
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return false;
+    // Anything else keeps it from being looked at: it is there, and its read says why it is broken.
   }
+  return true;
+}
+
+/** RUNNER_NOT_FOUND unless there is a runner by that name: all that its delete and its runs need of it, so a broken one passes. */
+export async function assertRunnerExists(name) {
+  if (!(await runnerExists(name))) throw noRunner(name);
 }
 
 /** Write a runner's record, in its queue. */
 export function writeRunner(name, record) {
-  return enqueue(`runner:${name}`, () => writeJsonAtomic(join(runnerDir(name), 'runner.json'), record, { mode: RECORD_MODE }));
+  return enqueue(`runner:${name}`, () => writeJsonAtomic(runnerRecordPath(name), record, { mode: RECORD_MODE }));
 }
 
 /**
@@ -86,9 +103,33 @@ export function writeRunner(name, record) {
 export function updateRunner(name, change) {
   return enqueue(`runner:${name}`, async () => {
     const next = await change(await readRunner(name));
-    await writeJsonAtomic(join(runnerDir(name), 'runner.json'), next, { mode: RECORD_MODE });
+    await writeJsonAtomic(runnerRecordPath(name), next, { mode: RECORD_MODE });
     return next;
   });
+}
+
+/** The refusal of a name that is taken; a broken runner has to be deleted first. */
+async function runnerNameTaken(name) {
+  try {
+    await readRunner(name);
+  } catch (err) {
+    if (isRecordUnreadable(err)) {
+      return createAppError('RUNNER_EXISTS', `Runner "${name}" exists and its record cannot be read: delete it first, or pick another name`);
+    }
+    if (err.code !== 'RUNNER_NOT_FOUND') throw err;
+  }
+  return createAppError('RUNNER_EXISTS', `A runner "${name}" exists`);
+}
+
+/** Refuse, as RUNNER_EXISTS, a name that has a directory. */
+export async function assertRunnerNameFree(name) {
+  try {
+    await lstat(runnerDir(name));
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  throw await runnerNameTaken(name);
 }
 
 /**
@@ -100,21 +141,10 @@ export async function makeRunnerDir(name) {
   try {
     await mkdir(runnerDir(name), 0o700);
   } catch (err) {
-    if (err.code === 'EEXIST') throw createAppError('RUNNER_EXISTS', `A runner "${name}" exists`);
+    if (err.code === 'EEXIST') throw await runnerNameTaken(name);
     throw err;
   }
   await mkdir(join(runnerDir(name), 'runs'), 0o700);
-}
-
-/** Whether a runner by that name has a directory. */
-export async function runnerDirExists(name) {
-  try {
-    await readdir(runnerDir(name));
-    return true;
-  } catch (err) {
-    if (err.code === 'ENOENT') return false;
-    throw err;
-  }
 }
 
 const INPUT_STAGING_PREFIX = '.input-';
@@ -133,7 +163,7 @@ export async function removeInputLeftovers(runner) {
   }
 }
 
-/** The names of the runners: each directory under the root holding a runner.json. */
+/** The names of the runners, broken ones too: each directory under the root holding a runner.json. */
 export async function listRunnerNames() {
   let entries;
   try {
@@ -144,26 +174,46 @@ export async function listRunnerNames() {
   }
   const names = [];
   for (const entry of entries) {
-    if (!entry.isDirectory() || !isRunnerName(entry.name)) continue;
-    try {
-      await readFile(join(root, entry.name, 'runner.json'));
-      names.push(entry.name);
-    } catch (err) {
-      if (err.code !== 'ENOENT') throw createAppError('INTERNAL_ERROR', `Cannot read the record of runner "${entry.name}"`, err.message);
-    }
+    if (entry.isDirectory() && await runnerExists(entry.name)) names.push(entry.name);
   }
   return names.sort();
 }
 
-/** The run's record; RUNNER_RUN_NOT_FOUND when the runner holds none by that name. */
-export async function readRun(runner, run) {
-  if (!isRunName(run)) throw createAppError('RUNNER_RUN_NOT_FOUND', `Runner "${runner}" holds no run "${run}"`);
-  try {
-    return await readJson(join(runDir(runner, run), 'run.json'));
-  } catch (err) {
-    if (err.code === 'ENOENT') throw createAppError('RUNNER_RUN_NOT_FOUND', `Runner "${runner}" holds no run "${run}"`);
-    throw createAppError('INTERNAL_ERROR', `Cannot read the record of run "${run}" of "${runner}"`, err.message);
+const tellBrokenRunners = createBrokenRecordLog((runner, err) => {
+  log().warn({ runner, err }, '[runners] a runner\'s record cannot be read: it is listed as broken and passed over (logged once until that changes)');
+});
+
+const tellBrokenRuns = createBrokenRecordLog((run, err, runner) => {
+  log().warn({ runner, run, err }, '[runners] a run\'s record cannot be read: it is left out of its runner\'s runs (logged once until that changes)');
+});
+
+/**
+ * Every runner with its record, by name; a broken one with the error its read threw
+ * (`unreadable`) in its place. The one read of all the runners' records.
+ * @returns {Promise<Array<{ name: string, record: object } | { name: string, unreadable: Error }>>}
+ */
+export async function readRunners() {
+  const runners = [];
+  const broken = new Map();
+  for (const name of await listRunnerNames()) {
+    try {
+      runners.push({ name, record: await readRunner(name) });
+    } catch (err) {
+      if (err.code === 'RUNNER_NOT_FOUND') continue; // deleted since the names were read
+      if (!isRecordUnreadable(err)) throw err;
+      runners.push({ name, unreadable: err });
+      broken.set(name, recordUnreadableReason(err));
+    }
   }
+  tellBrokenRunners(broken);
+  return runners;
+}
+
+/** The run's record; RUNNER_RUN_NOT_FOUND when the runner holds none by that name, readJsonRecord's errors when it is broken. */
+export async function readRun(runner, run) {
+  const record = isRunName(run) ? await readJsonRecord(runRecordPath(runner, run), `record of run "${run}" of "${runner}"`, createAppError) : null;
+  if (!record) throw createAppError('RUNNER_RUN_NOT_FOUND', `Runner "${runner}" holds no run "${run}"`);
+  return record;
 }
 
 function runKey(runner, run) {
@@ -172,7 +222,7 @@ function runKey(runner, run) {
 
 /** Write a run's record, in its queue. */
 export function writeRun(runner, run, record) {
-  return enqueue(runKey(runner, run), () => writeJsonAtomic(join(runDir(runner, run), 'run.json'), record, { mode: RECORD_MODE }));
+  return enqueue(runKey(runner, run), () => writeJsonAtomic(runRecordPath(runner, run), record, { mode: RECORD_MODE }));
 }
 
 /**
@@ -182,7 +232,7 @@ export function writeRun(runner, run, record) {
 export function updateRun(runner, run, change) {
   return enqueue(runKey(runner, run), async () => {
     const next = await change(await readRun(runner, run));
-    await writeJsonAtomic(join(runDir(runner, run), 'run.json'), next, { mode: RECORD_MODE });
+    await writeJsonAtomic(runRecordPath(runner, run), next, { mode: RECORD_MODE });
     return next;
   });
 }
@@ -216,17 +266,22 @@ export async function listRunNames(runner) {
 
 /**
  * The records of the runner's runs, newest first. A directory without a
- * record yet (a start between its mkdir and its first write) is not listed.
+ * record yet (a start between its mkdir and its first write) is not listed,
+ * and neither is a run whose record is broken.
  */
 export async function listRuns(runner) {
   const runs = [];
+  const broken = new Map();
   for (const name of await listRunNames(runner)) {
     try {
       runs.push(await readRun(runner, name));
     } catch (err) {
-      if (err.code !== 'RUNNER_RUN_NOT_FOUND') throw err;
+      if (err.code === 'RUNNER_RUN_NOT_FOUND') continue;
+      if (!isRecordUnreadable(err)) throw err;
+      broken.set(name, recordUnreadableReason(err));
     }
   }
+  tellBrokenRuns(broken, runner);
   return runs.sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
 }
 

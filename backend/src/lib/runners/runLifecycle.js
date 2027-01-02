@@ -124,6 +124,11 @@ function heldMacs() {
   return macs;
 }
 
+/** Whether a run that is on holds the address of task `id`. */
+function isAddressHeld(id) {
+  return [...heldMacs()].some((mac) => taskIdForMac(mac) === id);
+}
+
 /** The handles of a runner's runs that are on. */
 export function runHandlesOf(runner) {
   return [...handles.values()].filter((h) => h.runner === runner);
@@ -238,6 +243,12 @@ async function makeFolders(handle, record, input) {
   await input.discard();
 }
 
+/** Whether the task `id` has a process: it is there, was started and has not ended. */
+async function isTaskOn(id) {
+  const task = await getOneOffTask(id);
+  return task !== null && task.status !== 'STOPPED' && task.status !== 'CREATED';
+}
+
 /**
  * Whether the containerd container `id`, with its `labels`, is what an ended
  * run left: a run's, its task not running (gone, stopped, or made and never
@@ -247,8 +258,7 @@ async function makeFolders(handle, record, input) {
  */
 async function isLeftoverOfEndedRun(id, labels) {
   if (!labels?.[RUNNER_LABEL] || !labels[RUN_LABEL]) return false;
-  const task = await getOneOffTask(id);
-  if (task && task.status !== 'STOPPED' && task.status !== 'CREATED') return false;
+  if (await isTaskOn(id)) return false;
   try {
     return (await readRun(labels[RUNNER_LABEL], labels[RUN_LABEL])).state === 'ended';
   } catch (err) {
@@ -518,7 +528,7 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
     log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] withdrawing a run\'s .local name failed');
   }
   // Before the record ends: a run seen ended holds only what it keeps, and all of that can be fetched.
-  const record = await readRun(handle.runner, handle.run).catch(() => null /* the runner was deleted meanwhile */);
+  const record = await readRun(handle.runner, handle.run).catch(() => null /* the runner was deleted meanwhile, or the record is broken: its folders go with its runner */);
   if (record) await settleFolders(handle.runner, handle.run, record.folders);
   try {
     await updateRun(handle.runner, handle.run, (r) => {
@@ -622,13 +632,13 @@ function handleOn(runner, run) {
  * nothing. RUNNER_RUN_NOT_ON once its end has begun.
  */
 export async function stopRun(runner, run) {
-  const handle = handleOn(runner.name, run);
+  const handle = handleOn(runner, run);
   if (handle.stopAt !== null || handle.killAt !== null) return;
   handle.stopAt = Date.now();
   const requestedAt = new Date(handle.stopAt).toISOString();
   // A run whose end was recorded meanwhile keeps its record as it ended.
-  await updateRun(runner.name, run, (r) => (r.state === 'ended' ? r : { ...r, stopRequestedAt: requestedAt }));
-  announceRunner(runner.name, { list: false });
+  await updateRun(runner, run, (r) => (r.state === 'ended' ? r : { ...r, stopRequestedAt: requestedAt }));
+  announceRunner(runner, { list: false });
   if (handle.phase === 'starting') {
     handle.abort.abort(new Error('The run was stopped while it started'));
     return;
@@ -641,7 +651,7 @@ export async function stopRun(runner, run) {
  * and ends `killed`. RUNNER_RUN_NOT_ON once its end has begun.
  */
 export async function killRun(runner, run) {
-  const handle = handleOn(runner.name, run);
+  const handle = handleOn(runner, run);
   killHandle(handle);
   if (handle.phase === 'running') await signalRun(handle, 'SIGKILL');
 }
@@ -658,7 +668,7 @@ function killHandle(handle) {
 
 /**
  * Kill every run of `runner` that is on, as its delete does, and resolve once
- * each has ended.
+ * each has ended: those Wisp follows, then any containerd holds besides.
  */
 export async function endRunsOf(runner) {
   const own = runHandlesOf(runner);
@@ -671,6 +681,35 @@ export async function endRunsOf(runner) {
     }
   }
   await Promise.all(own.map((h) => h.ended));
+  await endUnfollowedRunsOf(runner);
+}
+
+/** How long to wait for a start to leave an address it found taken. */
+const ADDRESS_RETRY_MS = 100;
+
+/**
+ * End what containerd holds of `runner`'s runs once those Wisp follows have ended, found
+ * by their labels: a run whose record could not be read when Wisp started is on, and has
+ * no handle. Throws when one is still on after its kill; what else of it could not be
+ * removed is left to the sweep of Wisp's next start.
+ */
+async function endUnfollowedRunsOf(runner) {
+  for (const { id, labels } of await listOneOffTasks()) {
+    if (labels[RUNNER_LABEL] !== runner) continue;
+    const isStillHere = async () => (await getOneOffTaskLabels(id))?.[RUNNER_LABEL] === runner;
+    // Another runner's start can be at the address: it finds the container there, and goes on to the next one.
+    while (isAddressHeld(id) && await isStillHere()) await sleep(ADDRESS_RETRY_MS);
+    await sweepAddress(id, async () => {
+      if (!(await isStillHere())) return;
+      log().info({ task: id, runner, run: labels[RUN_LABEL] }, '[runners] ending a run of a deleted runner that Wisp does not follow');
+      await removeOneOffTask(id).catch((err) => {
+        log().warn({ err: err?.message || err, task: id, runner, run: labels[RUN_LABEL] }, '[runners] removing a run of a deleted runner failed');
+      });
+      if (await isTaskOn(id)) {
+        throw createAppError('CONTAINERD_ERROR', `The run "${labels[RUN_LABEL]}" of "${runner}" is still on after it was killed: delete the runner again`);
+      }
+    });
+  }
 }
 
 // ── At Wisp's start and stop ───────────────────────────────────────────
@@ -808,7 +847,7 @@ export async function sweepRunLeftovers({ signal }) {
  * No run takes the address until this is done.
  */
 async function sweepAddress(id, sweep) {
-  if ([...heldMacs()].some((mac) => taskIdForMac(mac) === id)) return;
+  if (isAddressHeld(id)) return;
   sweeping.add(id);
   try {
     await sweep();

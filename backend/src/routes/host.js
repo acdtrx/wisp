@@ -121,6 +121,8 @@ const overviewSchema = {
         type: 'object',
         properties: {
           name: { type: 'string' },
+          state: { type: 'string' }, // a broken one's alone, with `error` and its name
+          error: { type: 'string' },
           image: { type: 'string' },
           runsOn: {
             type: 'array',
