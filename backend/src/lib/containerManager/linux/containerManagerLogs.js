@@ -11,6 +11,7 @@ import { readFile, readdir, mkdir, stat, open, unlink } from 'node:fs/promises';
 
 import { writeJsonAtomic } from '../../base/index.js';
 import { containerError, containerState } from './containerManagerConnection.js';
+import { announceContainerChange } from './containerManagerChange.js';
 import {
   getContainerRunsDir, getRunLogPath, getRunMetaPath, RUN_ID_REGEX,
 } from './containerPaths.js';
@@ -184,7 +185,7 @@ export async function createNewRun(name, { imageDigest = null } = {}) {
 }
 
 /**
- * Mark a run finished: set endedAt + exitCode. No-op if runId is missing or already finalized.
+ * Mark a run finished: set endedAt + exitCode, and announce the container's change. No-op if runId is missing or already finalized.
  * @param {{ exitCode?: number | null, endedAt?: Date | null }} [end] - `endedAt`: when the
  *   process ended; now when that is not known
  */
@@ -199,6 +200,7 @@ export async function finalizeRun(name, runId, { exitCode = null, endedAt = null
     exitCode: typeof exitCode === 'number' ? exitCode : null,
   };
   await writeRunMeta(name, runId, updated);
+  announceContainerChange(name);
 }
 
 /**

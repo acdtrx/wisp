@@ -34,6 +34,7 @@ mock.module(url('./containerManagerConfigIo.js'), {
   exports: {
     writeContainerConfig: async () => {},
     notifyContainerConfigWrite: () => {},
+    subscribeContainerConfigWrite: () => () => {},
     readContainerConfig: async (name) => {
       if (!containers.has(name)) throw containerError('CONTAINER_NOT_FOUND', `Container "${name}" not found`);
       return { name, autostart: containers.get(name).autostart };

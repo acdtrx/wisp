@@ -50,6 +50,7 @@ mock.module(url('./containerManagerList.js'), {
     listContainers: async () => [...tasks].map(([name, task]) => ({ name, state: task?.status.toLowerCase() ?? 'stopped' })),
   },
 });
+const { subscribeContainerChange } = await import('./containerManagerChange.js');
 const { closeEndedRunsAtBackendBoot } = await import('./containerManagerBoot.js');
 
 containerState.clients = {
@@ -76,6 +77,10 @@ const lastRun = async (name) => {
 };
 const OPEN = { endedAt: null, exitCode: null };
 
+/** What an open page is told to read again, and the run as it is then. */
+const told = [];
+subscribeContainerChange((name) => { told.push(lastRun(name).then((run) => [name, run])); });
+
 /** A container with an open run. */
 async function container(name, task, restartPolicy = 'never') {
   mkdirSync(join(root, name));
@@ -91,6 +96,7 @@ beforeEach(() => {
   rmSync(root, { recursive: true, force: true });
   mkdirSync(root);
   tasks.clear();
+  told.length = 0;
 });
 
 test('a process that ends while an operation holds its container: the run closes when that ends, with the moment of the exit, and its restart is scheduled at once', async () => {
@@ -100,9 +106,11 @@ test('a process that ends while an operation holds its container: the run closes
   assert.equal(getScheduledRestart('c')?.attempt, 1);
   cancelPendingRestart('c');
   assert.deepEqual(await lastRun('c'), OPEN);
+  assert.deepEqual(told, []);
   release();
   await settled('c');
   assert.deepEqual(await lastRun('c'), { endedAt: ENDED.toISOString(), exitCode: 3 });
+  assert.deepEqual(await Promise.all(told), [['c', { endedAt: ENDED.toISOString(), exitCode: 3 }]]);
 });
 
 test('the run stays open when the operation that held the container started it again', async () => {
@@ -143,4 +151,5 @@ test('Wisp\'s start closes the runs whose process ended meanwhile, one a command
   release();
   await settled('held');
   assert.deepEqual(await lastRun('held'), closed);
+  assert.deepEqual((await Promise.all(told)).map(([name]) => name), ['ended', 'host-restarted', 'held']);
 });

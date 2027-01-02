@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installBrowser } from '../testing/fakeBrowser.js';
+import { CHANGE_KIND } from '../../../shared/wireNames.js';
 
 installBrowser();
 const { RECORD, RECORD_KINDS } = await import('./records.js');
@@ -23,4 +24,11 @@ test('every kind named by a workload can be gone, by its subject\'s own not-foun
   for (const [name, kind] of Object.entries(RECORD_KINDS)) {
     if (kind.goneCodes) assert.ok(!kind.singleton, `${name}: a singleton is never gone`);
   }
+});
+
+test('a container\'s runs are read again when its change is announced, as the end of a run is, and when its state changes', () => {
+  const [change, list] = RECORD_KINDS[RECORD.CONTAINER_RUNS].cues;
+  assert.deepEqual(change, { change: CHANGE_KIND.CONTAINER, byId: true });
+  const state = (value) => list.key([{ name: 'c', state: value }], 'c');
+  assert.notEqual(state('running'), state('stopped'));
 });

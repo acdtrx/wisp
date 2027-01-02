@@ -90,8 +90,9 @@ export const RECORD_KINDS = {
   [RECORD.CONTAINER_RUNS]: {
     fetch: (name, o) => containersApi.listContainerRuns(name, o),
     goneCodes: CONTAINER_GONE,
-    // A run starts and ends with the container's state, which the list carries.
-    cues: [{ topic: TOPIC.CONTAINERS, key: (list, name) => (Array.isArray(list) ? list.find((c) => c.name === name)?.state ?? null : undefined) }],
+    // A run starts with the container's state, which the list carries. Its end is
+    // announced when it is written, which can be long after the state changed.
+    cues: [changeOf(CHANGE_KIND.CONTAINER), { topic: TOPIC.CONTAINERS, key: (list, name) => (Array.isArray(list) ? list.find((c) => c.name === name)?.state ?? null : undefined) }],
   },
   /* `[container, mount]`; read once each time its editor opens, which keeps the text as
    * read (an editor is a snapshot): no cue reads it again. */
