@@ -148,9 +148,6 @@ each app's label, description and default image, and four modules rename
 backup, a save or a mount operation leaves the run without an end time, and its last
 line unshown, until the next start.
 
-**Reload failure detail may echo secrets.** `APP_RELOAD_FAILED` carries the app's own
-error lines to the UI and MCP, where an app that prints a token would show it.
-
 **Containers on macOS through Apple's `container` CLI.** A macOS implementation of
 containerManager on that CLI, with host port publishing and Bonjour names in place of
 LAN addresses, would make the Containers tab work on a Mac.

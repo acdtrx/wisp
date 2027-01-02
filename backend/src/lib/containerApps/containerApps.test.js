@@ -8,6 +8,8 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { errorBody } from '../appErrors.js';
+
 /** The stand-in container: its record, its task, its files and what was run in it. */
 let box;
 
@@ -146,6 +148,50 @@ test('a refused reload rolls the files back', async () => {
   box.reloadAnswer = { exitCode: 1, stdout: '', stderr: 'Error: loading certificate: bad' };
   await assert.rejects(applyAppConfig('caddy', { hosts: HOSTS }, { certificate: CERT }), { code: 'APP_RELOAD_FAILED' });
   assert.equal(box.files['tls-cert'].content, '');
+});
+
+/** The Tiny Samba config with one user per `[name, password]`. */
+const sambaConfig = (users) => ({
+  server: { workgroup: 'WORKGROUP', netbiosName: 'NAS', dataUid: 1000, minProtocol: 'SMB2' },
+  users: users.map(([name, password]) => ({ name, password })),
+  shares: [],
+});
+
+/** A save the running app refuses, printing `output`: what the save fails with. */
+async function refusedWith(app, appConfig, output, options) {
+  box.reloadAnswer = { exitCode: 1, stdout: '', stderr: output };
+  let refusal;
+  await assert.rejects(applyAppConfig(app, appConfig, options), (err) => { refusal = err; return err.code === 'APP_RELOAD_FAILED'; });
+  return refusal;
+}
+
+test('a refused reload says what the app said, with no secret of the old config or of the new one', async () => {
+  box = { config: { name: 'tiny-samba', env: {}, mounts: [], metadata: { app: 'tiny-samba', appConfig: {} } }, running: false, files: {}, execs: [], flagWrites: 0 };
+  await applyAppConfig('tiny-samba', sambaConfig([['ana', 'old-pa"ss'], ['bob', 'abc']]));
+  box.running = true;
+  box.config.env = { SMB_TOKEN: { value: 'env-token-1', secret: true }, MODE: { value: 'verbose', secret: false } };
+  // Unchanged by the save, so that it reloads.
+  const derive = APP_REGISTRY['tiny-samba'].module.generateDerivedConfig;
+  mock.method(APP_REGISTRY['tiny-samba'].module, 'generateDerivedConfig', (c) => ({ ...derive(c), env: box.config.env }));
+  const refusal = await refusedWith('tiny-samba', sambaConfig([['ana', 'new-pass-1'], ['bob', 'abc']]), [
+    'Error: user ana: new-pass-1 refused, was old-pa"ss (verbose, token env-token-1)',
+    '{"level":"error","msg":"line \\"ana\\": old-pa\\"ss"}',
+    'Error: workgroup abc',
+  ].join('\n'));
+  mock.restoreAll();
+  for (const text of [refusal.raw, errorBody(refusal).detail]) {
+    assert.doesNotMatch(text, /new-pass-1|old-pa|env-token-1/);
+    assert.match(text, /Error: user ana: <secret> refused, was <secret> \(verbose, token <secret>\)/);
+    assert.match(text, /workgroup abc/, 'a value of a few characters is left: it is as likely a word');
+  }
+});
+
+test('a secret file the app prints is masked before its output is cut to length', async () => {
+  box = caddyBox({ certificate: CERT });
+  const key = `-----BEGIN PRIVATE KEY-----\n${Array.from({ length: 30 }, (_, i) => `${i}`.padStart(64, 'k')).join('\n')}\n-----END PRIVATE KEY-----\n`;
+  const refusal = await refusedWith('caddy', { hosts: HOSTS }, `cannot parse: ${key}${'x'.repeat(200)} kept`, { certificate: { ...CERT, key } });
+  assert.doesNotMatch(refusal.raw, /kkk/);
+  assert.match(refusal.raw, /^cannot parse: <secret>.* kept$/s);
 });
 
 /** A running container of an app with no reload command, as its last save left it. */

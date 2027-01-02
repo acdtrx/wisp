@@ -29,6 +29,7 @@ import {
   getAppEntry,
   isKnownApp,
 } from './appRegistry.js';
+import { fileSecrets, maskSecrets, maskedOutStrings } from './secretText.js';
 
 export { APP_REGISTRY, getAppModule, getAppEntry, isKnownApp };
 
@@ -42,9 +43,11 @@ const RELOAD_DETAIL_MAX = 1000;
  * prints the error that actually matters. Taking the *first* N characters therefore shows
  * the noise and truncates the diagnosis. Prefer the lines that look like errors, and when
  * falling back to raw output keep the tail, where the failure lives.
+ *
+ * `secrets` are masked before anything is cut, so that no part of one is left.
  */
-function reloadFailureDetail(result) {
-  const raw = (result.stderr || result.stdout || '').trim();
+function reloadFailureDetail(result, secrets) {
+  const raw = maskSecrets((result.stderr || result.stdout || '').trim(), secrets);
   if (!raw) return `exit ${result.exitCode}`;
 
   // Structured loggers put level/severity in the line; a bare `Error: …` has none.
@@ -116,6 +119,20 @@ async function storeAppSecretFlags(config) {
       await updateContainerMount(config.name, m.name, { secret: true });
     }
   }
+}
+
+/**
+ * Every secret value of an app container in one state of it: its secret env values, the
+ * strings of `appConfigs` the module masks, and its secret files' `contents` (by mount
+ * name). Text the app wrote is masked with them (`maskSecrets`).
+ */
+function secretsOf({ appModule, env, appConfigs, contents }) {
+  const secretFiles = appModule.getSecretMountNames?.(appConfigs.at(-1)) ?? [];
+  return [
+    ...Object.values(env ?? {}).filter((entry) => entry?.secret).map((entry) => entry.value ?? ''),
+    ...(appModule.maskSecrets ? appConfigs.flatMap((c) => maskedOutStrings(c, appModule.maskSecrets(c))) : []),
+    ...secretFiles.flatMap((mountName) => fileSecrets(contents?.[mountName] ?? '')),
+  ];
 }
 
 /** putMountFileTextContent options for one of an app's generated files. */
@@ -473,7 +490,12 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
   try {
     const result = await execCommandInContainer(name, reloadCmd, { timeoutMs: 15000 });
     if (result.exitCode !== 0) {
-      throw createAppError('APP_RELOAD_FAILED', `Reload failed (exit ${result.exitCode})`, reloadFailureDetail(result));
+      // The app may print what it was given: the config it refused, and the one it runs.
+      const secrets = [
+        ...secretsOf({ appModule, env: derived.env, appConfigs: [validated, finalAppConfig], contents: derived.mountContents }),
+        ...secretsOf({ appModule, env: config.env, appConfigs: [oldAppConfig], contents: prevFileContents }),
+      ];
+      throw createAppError('APP_RELOAD_FAILED', `Reload failed (exit ${result.exitCode})`, reloadFailureDetail(result, secrets));
     }
     if (stillNeedsRestart) {
       await setContainerPendingRestart(name, true);
