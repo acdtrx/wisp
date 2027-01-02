@@ -1,8 +1,17 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { createAppError } from './appErrors.js';
-import { backupAttemptRecord, statusMoved, statusForgotten } from './backupStatus.js';
+
+/* Set before config.js loads. */
+const dir = mkdtempSync(path.join(tmpdir(), 'wisp-backup-status-'));
+process.env.WISP_CONFIG_PATH = path.join(dir, 'wisp-config.json');
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+const { backupAttemptRecord, recordBackupAttempt, statusMoved, statusForgotten } = await import('./backupStatus.js');
 
 const AT = '2026-11-20T03:00:00.000Z';
 
@@ -62,4 +71,10 @@ test('a delete forgets the record, and a workload with none answers the map itse
   assert.deepEqual(statusForgotten(before, 'container', 'web').containers, {});
   assert.deepEqual(statusForgotten(before, 'container', 'web').vms, before.vms);
   assert.equal(statusForgotten(before, 'vm', 'nope'), before);
+});
+
+test('the attempts are written beside the config file, wherever WISP_CONFIG_PATH puts it', async () => {
+  await recordBackupAttempt({ type: 'vm', name: 'v', ok: true, origin: 'manual', destinationIds: ['local'] });
+  const written = JSON.parse(readFileSync(path.join(dir, 'backup-status.json'), 'utf8'));
+  assert.equal(written.vms.v.ok, true);
 });

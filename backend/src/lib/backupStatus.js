@@ -1,5 +1,5 @@
 /**
- * Each workload's last backup attempt, in `config/backup-status.json`
+ * Each workload's last backup attempt, in `backup-status.json` beside the config file
  * (docs/specs/BACKUPS.md, Backup attempt status). A failed backup leaves
  * nothing on disk, so only this file tells of it.
  *
@@ -8,20 +8,17 @@
  * the statuses again, on which open tabs refresh their lists.
  */
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 import { writeJsonAtomic } from './base/index.js';
 import { errorBody } from './appErrors.js';
+import { CONFIG_PATH } from './config.js';
 import { subscribeVMBackupDeleted } from './vmManager/index.js';
 import { subscribeContainerBackupDeleted } from './containerManager/index.js';
 import { createEmitter } from './base/index.js';
 import { log } from './log.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-// Repo-root config/ (beside wisp-config.json), which an install and an update
-// keep — not backend/config/, which belongs to the release's tree.
-const STATUS_PATH = resolve(__dirname, '../../../config/backup-status.json');
+const STATUS_PATH = join(dirname(CONFIG_PATH), 'backup-status.json');
 
 let cache = null;
 let writeChain = Promise.resolve();

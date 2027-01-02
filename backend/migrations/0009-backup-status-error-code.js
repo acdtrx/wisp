@@ -6,9 +6,7 @@
  * message as its `detail` and `INTERNAL_ERROR` as its `error`: the code of a
  * failure nothing coded, which is all such a record can say. One with no
  * message gets `INTERNAL_ERROR` too, its `detail` saying the cause was not
- * recorded: the key `error` always holds a code (lib/backupStatus.js). The
- * file is the install's own `config/backup-status.json` (lib/backupStatus.js
- * keeps it there, whatever WISP_CONFIG_PATH says).
+ * recorded: the key `error` always holds a code (lib/backupStatus.js).
  *
  * Left alone: a missing file (no attempt recorded yet), one that is not a JSON
  * object (the backend reads it as empty and replaces it at the next attempt),
@@ -37,7 +35,7 @@ function isPlainObject(v) {
 }
 
 export async function run(ctx) {
-  const path = join(ctx.paths.installDir, 'config', 'backup-status.json');
+  const path = join(ctx.paths.configDir, 'backup-status.json');
   let text;
   try {
     text = await readFile(path, 'utf8');
