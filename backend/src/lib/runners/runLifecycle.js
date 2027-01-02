@@ -689,12 +689,12 @@ function killHandle(handle) {
   }
 }
 
-/** How long a runner's delete waits for the runs it killed to end: well past the longest wait between two looks at a run. */
+/** How long a runner's delete waits for a process it killed to end: well past the longest wait between two looks at a run. */
 const KILLED_END_WAIT_MS = 120_000;
 
 const stillOn = (runner, run) => createAppError('CONTAINERD_ERROR', `The run "${run}" of "${runner}" is still on after it was killed: delete the runner again`);
 
-/** Resolve once the killed run has ended; throw when its end has not begun within the wait. One that has begun comes to its end by itself. */
+/** Resolve once the run whose process was killed has ended; throw when its end has not begun within the wait. One that has begun comes to its end by itself. */
 async function killedRunEnded(handle) {
   const waited = new AbortController();
   await Promise.race([handle.ended, sleep(KILLED_END_WAIT_MS, waited.signal)]);
@@ -706,19 +706,23 @@ async function killedRunEnded(handle) {
 /**
  * Kill every run of `runner` that is on, as its delete does, and resolve once
  * each has ended: those Wisp follows, then any containerd holds besides. Throws
- * when one is still on after its kill; it is followed as before.
+ * when a process is still on after its kill; its run is followed as before.
  */
 export async function endRunsOf(runner) {
   const own = runHandlesOf(runner);
+  const withProcess = new Set();
   for (const handle of own) {
     killHandle(handle);
     if (handle.phase === 'running') {
+      withProcess.add(handle);
       await signalRun(handle, 'SIGKILL').catch((err) => {
         log().warn({ err: err?.message || err, runner, run: handle.run }, '[runners] killing a run of a deleted runner failed');
       });
     }
   }
-  await Promise.all(own.map(killedRunEnded));
+  // A start that was cut ends by itself, after the step it is in, however long that one
+  // takes (a large input being unpacked): only a process is waited for with a limit.
+  await Promise.all(own.map((handle) => (withProcess.has(handle) ? killedRunEnded(handle) : handle.ended)));
   await endUnfollowedRunsOf(runner);
 }
 

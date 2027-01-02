@@ -36,6 +36,8 @@ routes behave is in [API-RUNNERS.md](API-RUNNERS.md).
   its record says what that was.
 - Deleting a runner kills its runs that are on, waits for their end, then removes every
   record, log and kept folder. It is the only way to remove a runner's history at once.
+  A process still on two minutes after its kill fails the delete, which leaves that run
+  as it is and can be run again.
 - **One runner whose `runner.json` cannot be read does not take the others with it**: it
   is listed as `broken`, with the reason, and every other runner is as it is. The reason
   says that the record is not valid JSON, with the line and column when they are known,
