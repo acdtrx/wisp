@@ -17,7 +17,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
   name.
 - A container whose `container.json` cannot be read owns no backup until it is repaired:
   its backups are listed as nobody's, and can be restored as new, under its own name once
-  it is deleted. It cannot be backed up, and no restore goes over it.
+  it is deleted. It cannot be backed up, and no restore goes over it. The Backups page
+  says of their card that the container's record is unreadable, not that it is deleted.
 - **The manifest makes it complete.** `manifest.json` is written last; a folder without
   one is an interrupted backup, neither listed nor restorable.
 - **A listed VM backup is not always restorable**: a restore takes only one whose
