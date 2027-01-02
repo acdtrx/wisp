@@ -30,7 +30,7 @@ import { isImageOfContainer, normalizeImageRef } from './containerImageRef.js';
 import { readContainerConfig, subscribeContainerConfigWrite } from './containerManagerConfigIo.js';
 import { handleTaskExitEvent } from './containerManagerRestartPolicy.js';
 import { getScheduledRestart, subscribeScheduledRestartChange } from './containerManagerRestartState.js';
-import { createEmitter } from '../../base/index.js';
+import { createBrokenRecordLog, createEmitter } from '../../base/index.js';
 
 /**
  * Derived `updateAvailable`: true when the container is running/paused AND
@@ -105,18 +105,13 @@ async function readContainerDirNames() {
   }
 }
 
-/** name → why its record cannot be read, as last logged: the records are read often, so each is logged once while it lasts. */
-const loggedBroken = new Map();
+const tellBroken = createBrokenRecordLog((container, err) => {
+  containerState.logger?.warn?.({ container, err }, '[containerManager] a container\'s record cannot be read: it is listed as broken and passed over (logged once until that changes)');
+});
 
 /** Every read of all the records tells it the rows it has, the broken ones among them. */
 function logBroken(rows) {
-  const broken = new Map(rows.filter((c) => c.state === 'broken').map((c) => [c.name, c.error]));
-  for (const [name, error] of broken) {
-    if (loggedBroken.get(name) === error) continue;
-    containerState.logger?.warn?.({ container: name, err: error }, '[containerManager] a container\'s record cannot be read: it is listed as broken and passed over (logged once until that changes)');
-  }
-  loggedBroken.clear();
-  for (const [name, error] of broken) loggedBroken.set(name, error);
+  tellBroken(new Map(rows.filter((c) => c.state === 'broken').map((c) => [c.name, c.error])));
 }
 
 /**

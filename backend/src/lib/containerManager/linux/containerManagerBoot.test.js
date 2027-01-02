@@ -7,7 +7,8 @@
 import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { asRecordUnreadable, containerError } from '../containerManagerShared.js';
+import { asRecordUnreadable } from '../../base/index.js';
+import { containerError } from '../containerManagerShared.js';
 import { setOperationLock } from './containerOperationGuard.js';
 import { containerState } from './containerManagerConnection.js';
 import { noteContainerStart, noteIntentionalStop } from './containerManagerRestartState.js';

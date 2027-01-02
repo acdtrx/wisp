@@ -3,6 +3,7 @@
  * darwin implementations: the manager's error factory and its wrapping twin, and
  * what a container whose record cannot be read is.
  */
+import { isRecordUnreadable, recordUnreadableReason } from '../base/index.js';
 
 /** Set by every Wisp error factory (lib/appErrors.js, which this manager cannot import). */
 const WISP_ERROR = Symbol.for('wisp.error');
@@ -40,24 +41,10 @@ export function wrapContainerError(code, message, ...inners) {
   return containerError(code, messages.length ? `${message}: ${messages.join('; ')}` : message, raws.join('; '));
 }
 
-/** Set on the errors of a `container.json` that is there and cannot be read. */
-const RECORD_UNREADABLE = Symbol('record-unreadable');
-
-/** `err`, marked as the reason a container's record cannot be read. */
-export function asRecordUnreadable(err) {
-  Object.defineProperty(err, RECORD_UNREADABLE, { value: true });
-  return err;
-}
-
-/**
- * The one test of a broken container: `err`, which a read of its record threw, says that
- * the record is there and cannot be read. A record that is missing is no container.
- */
-export function isContainerRecordUnreadable(err) {
-  return err?.[RECORD_UNREADABLE] === true;
-}
+/** The one test of a broken container, by the error a read of its record threw. A record that is missing is no container. */
+export { isRecordUnreadable as isContainerRecordUnreadable };
 
 /** A broken container's row in the list: all that is known of it (docs/specs/API-CONTAINERS.md, Reading). */
 export function brokenContainerRow(name, err) {
-  return { name, type: 'container', state: 'broken', error: err.raw ? `${err.message}: ${err.raw}` : err.message };
+  return { name, type: 'container', state: 'broken', error: recordUnreadableReason(err) };
 }
