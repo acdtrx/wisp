@@ -7,6 +7,7 @@
  */
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,19 +17,27 @@ import { createAppError } from './appErrors.js';
 let answer;
 
 mock.module(new URL('./outbound/index.js', import.meta.url).href, {
-  exports: { ssrfSafeFetch: async (_url, init) => answer(init) },
+  exports: { ssrfSafeFetch: async (url, init) => answer(init, url) },
 });
 mock.module(new URL('./downloads/index.js', import.meta.url).href, {
-  exports: { writeResponseToFile: async () => 0 },
+  exports: {
+    writeResponseToFile: async (res, destPath) => {
+      const body = Buffer.from(await res.arrayBuffer());
+      writeFileSync(destPath, body);
+      return body.length;
+    },
+  },
 });
 mock.module(new URL('./settings.js', import.meta.url).href, {
   exports: { getSettings: async () => ({ updateChannel: 'stable' }) },
 });
 mock.module(new URL('./storage/index.js', import.meta.url).href, {
-  exports: { createStallWatchdog() {}, stallMinutes() {}, killProcessGroup() {} },
+  exports: { createStallWatchdog: () => ({ poke() {}, stop() {}, fired: false }), stallMinutes() {}, killProcessGroup() {} },
 });
 
-const { checkForUpdate, getCachedStatus, checkStagedVersion, removeStagedTrees } = await import('./wispUpdate.js');
+const {
+  checkForUpdate, getCachedStatus, checkStagedVersion, removeStagedTrees, removeReleaseArchives, downloadAndStage,
+} = await import('./wispUpdate.js');
 
 const tooLarge = (maxBodyBytes) => createAppError('DOWNLOAD_FAILED', `The answer is larger than ${maxBodyBytes} bytes`);
 
@@ -85,6 +94,49 @@ test('removing the staged trees takes every version\'s and leaves the rest of th
     assert.deepEqual(readdirSync(dir), ['target']);
     await removeStagedTrees(dir);
     assert.deepEqual(readdirSync(dir), ['target']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the tarballs and checksums go, of every version, and the staged trees stay', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wisp-updates-'));
+  try {
+    mkdirSync(path.join(dir, 'staging-3.0.0'));
+    for (const file of ['target', 'wisp-3.0.0.tar.gz', 'wisp-3.1.0-beta.1.tar.gz', 'wisp-3.1.0-beta.1.tar.gz.sha256']) {
+      writeFileSync(path.join(dir, file), 'x');
+    }
+    await removeReleaseArchives(dir);
+    assert.deepEqual(readdirSync(dir).sort(), ['staging-3.0.0', 'target']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a download that fails leaves nothing it wrote', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'wisp-updates-'));
+  const tarball = 'not a tarball';
+  const sha256 = createHash('sha256').update(tarball).digest('hex');
+  const release = {
+    tag_name: 'v999.0.0',
+    assets: ['wisp-999.0.0.tar.gz', 'wisp-999.0.0.tar.gz.sha256'].map((name) => ({ name, browser_download_url: `https://releases.test/${name}` })),
+  };
+  /** The release as GitHub gives it, its checksum file answered by `checksum`. */
+  const releaseWith = (checksum) => (_init, url) => {
+    if (url.endsWith('/releases/latest')) return Response.json(release);
+    return url.endsWith('.sha256') ? checksum() : new Response(tarball);
+  };
+  try {
+    for (const [step, checksum, error] of [
+      ['the checksum download', () => new Response('', { status: 503 }), { code: 'DOWNLOAD_FAILED' }],
+      ['the verification', () => new Response(`${'0'.repeat(64)}  wisp-999.0.0.tar.gz\n`), { code: 'HASH_FAILED' }],
+      ['the unpacking', () => new Response(`${sha256}  wisp-999.0.0.tar.gz\n`), /tar|Unpacking/],
+    ]) {
+      answer = releaseWith(checksum);
+      await checkForUpdate();
+      await assert.rejects(downloadAndStage(null, undefined, { root: dir }), error, step);
+      assert.deepEqual(readdirSync(dir), [], step);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

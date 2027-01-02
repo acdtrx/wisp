@@ -48,6 +48,7 @@
 - **A backup to an adopted drive mounts it, or is refused** — with the drive not mounted the backup started and then failed on its folder, or could land on the host's own disk. A drive is now treated as a share is: the backup, the nightly run's and a restore's included, mounts it, and when it cannot, the drive being away included, answers `BACKUP_MOUNT_FAILED` at once, naming the drive and what to do.
 - **A nightly backup goes on without a share or a drive it cannot mount** — one such destination ended the whole run, and no container got its copy on the others. It is now left out, with one line in the journal, and the run ends only when none is left.
 - **A container's run ends when its process does** — a container that exited during a backup, an upload, a save or any other operation on it, or while Wisp was down or had lost containerd, kept its last run open until its next start. The run is now closed as soon as that operation ends, or when containerd next answers Wisp, with the exit code and the moment the process ended, and an open Logs tab shows it at once.
+- **A failed or cut update download leaves no file** — a release whose download or unpacking failed, or was cut by a stop of Wisp, left its tarball in `/var/lib/wisp/updates` until the same version was downloaded again. What a download wrote now goes when it fails, and a tarball a stop left goes at Wisp's next start.
 
 ## 2026-12-25
 

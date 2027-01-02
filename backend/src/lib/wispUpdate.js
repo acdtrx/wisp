@@ -35,6 +35,8 @@ const INSTALL_DIR = resolve(__dirname, '../../..');
 const STAGING_ROOT = '/var/lib/wisp/updates';
 /** The updater takes a staged tree by this name only (backend/scripts/wisp-updater, STAGING_PREFIX). */
 const STAGED_TREE_PREFIX = 'staging-';
+/** A downloaded release and its checksum file. */
+const RELEASE_ARCHIVE_RE = /^wisp-.+\.tar\.gz(\.sha256)?$/;
 
 const DEFAULT_REPO = 'acdtrx/wisp';
 function getRepo() {
@@ -400,58 +402,78 @@ export async function removeStagedTrees(root) {
   }
 }
 
+/** Remove every downloaded tarball and checksum file under `root`. Returns their names. */
+export async function removeReleaseArchives(root) {
+  const archives = (await readdir(root)).filter((name) => RELEASE_ARCHIVE_RE.test(name));
+  for (const name of archives) await rm(join(root, name), { force: true });
+  return archives;
+}
+
+/**
+ * At the start, before a download can begin: remove what one that a stop of
+ * Wisp cut left. Staged trees stay (removeStagedTrees says for how long).
+ */
+export async function removeCutDownloads(log) {
+  try {
+    const files = await removeReleaseArchives(STAGING_ROOT);
+    if (files.length > 0) log.warn({ files }, 'Removed the files of a release download that was cut');
+  } catch (err) {
+    if (err.code !== 'ENOENT') log.warn({ err: err.message, dir: STAGING_ROOT }, 'Could not remove the files of a cut release download');
+  }
+}
+
 /**
  * Download the latest release tarball + sha256, verify, extract to a staging
- * dir under STAGING_ROOT. Returns the staging dir absolute path.
+ * dir under `root`. Returns the staging dir absolute path. The tarball and its
+ * checksum are gone when it ends, however it ends, and the tree too when it fails.
  *
  * Progress callback receives one of:
  *   { step: 'download', received, total }
  *   { step: 'verify' }
  *   { step: 'extract' }
  */
-export async function downloadAndStage(onProgress, signal) {
+export async function downloadAndStage(onProgress, signal, { root = STAGING_ROOT } = {}) {
   if (!cache.asset || !cache.sha256Asset) {
     throw createAppError('UPDATE_CHECK_UNAVAILABLE', 'No update available — run check first');
   }
   const version = cache.latest;
-  await mkdir(STAGING_ROOT, { recursive: true });
-  const stagingDir = join(STAGING_ROOT, `${STAGED_TREE_PREFIX}${version}`);
-  const tarballPath = join(STAGING_ROOT, `wisp-${version}.tar.gz`);
-  const shaPath = join(STAGING_ROOT, `wisp-${version}.tar.gz.sha256`);
+  await mkdir(root, { recursive: true });
+  const stagingDir = join(root, `${STAGED_TREE_PREFIX}${version}`);
+  const tarballPath = join(root, `wisp-${version}.tar.gz`);
+  const shaPath = `${tarballPath}.sha256`;
 
-  await removeStagedTrees(STAGING_ROOT);
-  await rm(tarballPath, { force: true });
-  await rm(shaPath, { force: true });
+  await removeStagedTrees(root);
+  await removeReleaseArchives(root);
 
-  if (onProgress) onProgress({ step: 'download', received: 0, total: cache.asset.size || null });
-  await downloadToFile(cache.asset.url, tarballPath, (p) => {
-    if (onProgress) onProgress({ step: 'download', received: p.received, total: p.total });
-  }, signal);
+  try {
+    if (onProgress) onProgress({ step: 'download', received: 0, total: cache.asset.size || null });
+    await downloadToFile(cache.asset.url, tarballPath, (p) => {
+      if (onProgress) onProgress({ step: 'download', received: p.received, total: p.total });
+    }, signal);
 
-  /* Tiny file — fetch via fetch, parse "<hash>  filename" format from sha256sum. */
-  await downloadToFile(cache.sha256Asset.url, shaPath, null, signal);
+    /* Tiny file — fetch via fetch, parse "<hash>  filename" format from sha256sum. */
+    await downloadToFile(cache.sha256Asset.url, shaPath, null, signal);
 
-  if (onProgress) onProgress({ step: 'verify' });
-  const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0];
-  const actual = await fileSha256(tarballPath);
-  if (!/^[0-9a-f]{64}$/i.test(expected) || actual.toLowerCase() !== expected.toLowerCase()) {
-    await rm(tarballPath, { force: true });
-    await rm(shaPath, { force: true });
-    throw createAppError('HASH_FAILED', 'Tarball checksum mismatch', `expected ${expected}, got ${actual}`);
+    if (onProgress) onProgress({ step: 'verify' });
+    const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0];
+    const actual = await fileSha256(tarballPath);
+    if (!/^[0-9a-f]{64}$/i.test(expected) || actual.toLowerCase() !== expected.toLowerCase()) {
+      throw createAppError('HASH_FAILED', 'Tarball checksum mismatch', `expected ${expected}, got ${actual}`);
+    }
+
+    if (onProgress) onProgress({ step: 'extract' });
+    await mkdir(stagingDir, { recursive: true });
+    /* Tarball top-level dir is `wisp/`; --strip-components=1 puts contents at stagingDir root. */
+    await extractTarball(tarballPath, stagingDir);
+
+    checkStagedVersion(stagingDir, version);
+    return stagingDir;
+  } catch (err) {
+    await rm(stagingDir, { recursive: true, force: true });
+    throw err;
+  } finally {
+    await removeReleaseArchives(root);
   }
-
-  if (onProgress) onProgress({ step: 'extract' });
-  await mkdir(stagingDir, { recursive: true });
-  /* Tarball top-level dir is `wisp/`; --strip-components=1 puts contents at stagingDir root. */
-  await extractTarball(tarballPath, stagingDir);
-
-  checkStagedVersion(stagingDir, version);
-
-  /* Tarball + sha file aren't needed past verification. Helper consumes the dir. */
-  await rm(tarballPath, { force: true });
-  await rm(shaPath, { force: true });
-
-  return stagingDir;
 }
 
 /**

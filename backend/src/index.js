@@ -31,7 +31,9 @@ import { startHourlyUpdateChecks, stopHourlyUpdateChecks } from './lib/updateChe
 import { startCertificateChecks, stopCertificateChecks } from './lib/hostCertificate.js';
 import { checkCertificateStore } from './lib/hostCertificateStore.js';
 import { cancelInterruptibleJobs, refuseNewJobs } from './lib/jobs/index.js';
-import { startUpdateChecker as startWispUpdateChecker, stopUpdateChecker as stopWispUpdateChecker } from './lib/wispUpdate.js';
+import {
+  removeCutDownloads, startUpdateChecker as startWispUpdateChecker, stopUpdateChecker as stopWispUpdateChecker,
+} from './lib/wispUpdate.js';
 import { endAllSSE } from './lib/sse.js';
 import { start as startDiskMonitor, stop as stopDiskMonitor } from './lib/storage/index.js';
 import { connect as connectMdns, disconnect as disconnectMdns } from './lib/mdns/index.js';
@@ -183,6 +185,7 @@ async function main() {
   checkRouteAccess(built.routeAccess.list(), { strict: isDev, log: app.log });
 
   await cleanPartialJsonArtifacts(app.log);
+  await removeCutDownloads(app.log);
 
   await connectManagers(app.log);
   // The forwarder answers the host's own .local name from the bridge new
