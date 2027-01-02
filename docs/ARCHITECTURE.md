@@ -158,7 +158,8 @@ the stream to the client subscribes like any other consumer.
 - `host`, `networking`, `mdns` and `storage` import only each other's facades, `lib/base/`
   and the shared error factory.
 - `lib/base/` imports nothing of Wisp's, and every module may import it: the change
-  emitter, the runner of privileged helpers and the atomic write.
+  emitter, the runner of privileged helpers, the atomic write, and the read of a record
+  with what a broken one is.
 - No route takes a workload's lock.
 
 No check holds these:
