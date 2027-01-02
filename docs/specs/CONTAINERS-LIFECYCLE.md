@@ -38,6 +38,8 @@ containers when it starts. The routes: [API-CONTAINERS.md](API-CONTAINERS.md).
   job fails with `CONTAINER_DELETE_INCOMPLETE`.
 - **Keeping the files** leaves only `files/` in the directory, and nothing when that is
   empty. The container leaves every list.
+- A broken container's bridge is not known: its lease is given back on the host's default
+  bridge, and the log says so.
 - Its `.local` name, its section and its last backup attempt go with it, files kept or
   not.
 - A file a container running as root wrote as another user than its mount's owner can be

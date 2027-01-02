@@ -50,8 +50,9 @@ the events stream are [API.md](API.md)'s. This file holds what those do not show
   `null` unless it runs; neither is a 0. `mdnsHostname` is there while Wisp publishes the
   name.
 - **A broken container's row in the list** has its name, the state `broken` and `error`,
-  the reason its record cannot be read. Its detail is that error, and only
-  `DELETE /api/containers/:name` works on it
+  the reason its record cannot be read. Its detail is that error, `PARSE_ERROR` for a
+  damaged record and `INTERNAL_ERROR` for one that cannot be opened, and the one command
+  that works on it is `DELETE /api/containers/:name`
   ([CONTAINERS.md](CONTAINERS.md#lists-and-state)).
 - The list carries what the sidebar and the Backups page show. A container's section is
   not in it: that is `GET /api/sections`.
