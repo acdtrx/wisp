@@ -5,10 +5,6 @@ Remove an entry in the change that resolves it.
 
 ## Install, setup, updates, helpers
 
-**A download cut by a stop leaves its tarball.** A release whose download or unpacking a
-stop of Wisp cut short stays as `wisp-<version>.tar.gz` in `/var/lib/wisp/updates` until
-that same version is downloaded again.
-
 **There is no complete uninstall.** Nothing removes what an install put on a host (the
 units, the helpers and their sudo rules, the container DNS stub's netplan file, the CNI
 plugins and `cni-dhcp.service`), and nothing says what an uninstall would keep.
@@ -47,10 +43,6 @@ restart together, as after an unattended upgrade, every `.local` name Wisp publi
 stay dead until Wisp next removes an interface; committing again a group that is still
 registering after about 10 s is the first fix to try.
 
-**A timed-out avahi registration is never retried.** A name whose registration ran out
-of time while avahi hung stays unpublished until the container's address changes, its
-Local DNS is toggled or avahi restarts.
-
 **avahi `deny-interfaces` for `veth*` and `vnet*`.** Avahi publishes the host's name on
 every container and VM interface, which only a change to `avahi-daemon.conf` itself
 would stop.
@@ -82,10 +74,6 @@ until setup runs again, and an image attached from the library stays root's.
 the hostname is the VM's name: no stored hostname, and a rename rebuilds the seed
 without running first boot setup again; a VM's name may hold characters a hostname may
 not.
-
-**A late USB hot-unplug is never re-read.** A device the guest releases after the detach
-has returned stays listed until a reload, because nothing listens for libvirt's
-`DeviceRemoved`.
 
 **Live VM memory growth.** A running VM's memory cannot grow past its size at boot;
 headroom above it, driven by the virtio balloon or virtio-mem, would allow it without a
@@ -158,9 +146,6 @@ copy it into the backup and back.
 
 ## Host, storage, stats
 
-**The first figures after a pause in watching are an average over it.** A page opened an
-hour after the last one closed shows, for one tick, rates averaged over that hour.
-
 **A hung CIFS mount blocks Node's filesystem calls.** About four reads held by a share
 that does not answer (a backup destination, the mount sizes, a mount's content, a
 container start's source check) stall all of Wisp's file access.
@@ -182,17 +167,11 @@ lists workloads shares it.
 streams hold all the connections a browser allows one server over plain HTTP, and every
 other request waits until a stream closes.
 
-**A card's lock says why only on hover.** The reason is a tooltip, which a phone never
-shows.
-
 ## Backend robustness and outbound requests
 
 **Other wraps pass an inner Wisp error's message as its raw cause.** Some wraps, such as
 the restore's copy failure in `vmManagerBackup.js`, hand on an inner Wisp message as a
 tool's text, so it is redacted like one.
-
-**Watchdogs fire up to 15 s late.** `createStallWatchdog` checks every quarter of its
-limit, at most every 15 s, so a 60 s limit can end at 75 s.
 
 ## Checks, tests, development
 
