@@ -56,7 +56,7 @@ async function countFlaggedContainers(updated, onProgress) {
   if (updated.size === 0) return 0;
   let containers;
   try {
-    containers = await readReadableContainers('image update check');
+    containers = await readReadableContainers();
   } catch (err) {
     for (const ref of updated.keys()) onProgress?.({ step: 'skipped', ref, cause: err });
     return 0;

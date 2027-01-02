@@ -316,7 +316,7 @@ test('without libvirt the VM backups\' list is its error: whose they are is not 
   assert.equal(existsSync(path.join(dest, 'vms', 'win', stamp(1), 'manifest.json')), true);
 });
 
-test('a container whose record cannot be read owns no backup, with a log line, and the others keep theirs', async () => {
+test('a container whose record cannot be read owns no backup, with one log line however often the list is read, and the others keep theirs', async () => {
   await renamedAndReplaced();
   await runJob('/api/containers/web/backup', {});
   const record = path.join(containersPath, 'site', 'container.json');
@@ -324,9 +324,9 @@ test('a container whose record cannot be read owns no backup, with a log line, a
   writeFileSync(record, '{"name":');
   warnings.length = 0;
   assert.deepEqual(await owners(), { [`web/${stamp(1)}`]: null, [`site/${stamp(2)}`]: null, [`web/${stamp(3)}`]: 'web' });
-  assert.deepEqual(warnings, [['site', 'A container\'s record could not be read: it is left out']]);
   editManifest('containers', 'site', stamp(2), withoutId);
   assert.equal((await owners())[`site/${stamp(2)}`], null);
+  assert.deepEqual(warnings.map(([name]) => name), ['site']);
   writeFileSync(record, saved);
   assert.deepEqual(await owners(), { [`web/${stamp(1)}`]: 'site', [`site/${stamp(2)}`]: 'site', [`web/${stamp(3)}`]: 'web' });
 });

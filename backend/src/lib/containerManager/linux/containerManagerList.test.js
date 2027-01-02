@@ -162,16 +162,19 @@ test('a record that breaks by hand is listed as broken once its detail was asked
   assert.deepEqual(await listContainers(), [broken]);
 });
 
-test('a broken container is logged once while it lasts, however often the list is read', async () => {
+test('a broken container is logged once while it lasts, however often and by whatever the records are read', async () => {
   const lines = [];
   containerState.logger = { warn: (fields) => lines.push([fields.container, fields.err]) };
   create('told');
   create('d');
   const { error } = breakRecord('told');
-  for (let i = 0; i < 3; i += 1) await listContainers();
+  for (let i = 0; i < 3; i += 1) {
+    assert.deepEqual((await listReadableContainers()).map((c) => c.name), ['d']);
+    await listContainers();
+  }
   assert.deepEqual(lines, [['told', error]]);
   create('told');
-  await listContainers();
+  await listReadableContainers();
   breakRecord('told');
   await refreshContainerListCache();
   containerState.logger = null;

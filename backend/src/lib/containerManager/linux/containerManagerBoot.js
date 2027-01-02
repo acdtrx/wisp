@@ -24,7 +24,7 @@ import { startContainer } from './containerManagerStart.js';
 export async function closeEndedRuns({ log, signal }) {
   let list;
   try {
-    list = await readReadableContainers('closing of ended runs');
+    list = await readReadableContainers();
   } catch (err) {
     log.warn({ err }, 'Closing ended runs: the containers could not be read');
     return;

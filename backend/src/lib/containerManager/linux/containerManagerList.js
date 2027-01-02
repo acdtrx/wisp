@@ -105,11 +105,12 @@ async function readContainerDirNames() {
   }
 }
 
-/** name → why its record cannot be read, as last logged: the list is read often, so each is logged once while it lasts. */
+/** name → why its record cannot be read, as last logged: the records are read often, so each is logged once while it lasts. */
 const loggedBroken = new Map();
 
-function logBroken(list) {
-  const broken = new Map(list.filter((c) => c.state === 'broken').map((c) => [c.name, c.error]));
+/** Every read of all the records tells it the rows it has, the broken ones among them. */
+function logBroken(rows) {
+  const broken = new Map(rows.filter((c) => c.state === 'broken').map((c) => [c.name, c.error]));
   for (const [name, error] of broken) {
     if (loggedBroken.get(name) === error) continue;
     containerState.logger?.warn?.({ container: name, err: error }, '[containerManager] a container\'s record cannot be read: it is listed as broken and passed over (logged once until that changes)');
@@ -368,27 +369,29 @@ export async function listContainers() {
 
 /**
  * Every container whose record can be read, with the record, from the records alone: no
- * containerd needed. One that cannot be read is logged and left out, where
- * `listContainers` has it as broken.
- * @param {string} reader - what reads them all and passes that one over, for the log
+ * containerd needed. One that cannot be read is left out, where `listContainers` has it
+ * as broken, and logged as there: once while it lasts.
  * @returns {Promise<Array<{ name: string, config: object }>>}
  */
-export async function readReadableContainers(reader) {
+export async function readReadableContainers() {
   const found = [];
+  const broken = [];
   for (const name of await readContainerDirNames()) {
     try {
       found.push({ name, config: await readContainerConfig(name) });
     } catch (err) {
       if (err.code === 'CONTAINER_NOT_FOUND') continue; // no record: not a container
-      containerState.logger?.warn?.({ err, container: name, reader }, 'A container\'s record could not be read: it is left out');
+      if (!isContainerRecordUnreadable(err)) throw err;
+      broken.push(brokenContainerRow(name, err));
     }
   }
+  logBroken(broken);
   return found;
 }
 
 /** The name and `uuid` of each of `readReadableContainers`. */
 export async function listReadableContainers() {
-  return (await readReadableContainers('container uuids')).map(({ name, config }) => ({ name, uuid: config.uuid ?? null }));
+  return (await readReadableContainers()).map(({ name, config }) => ({ name, uuid: config.uuid ?? null }));
 }
 
 /**
@@ -418,8 +421,9 @@ export async function findContainersUsingStorageMount(mountId) {
 
 /**
  * Which containers use an image, as one read of them: a function of an image
- * name exactly as containerd lists it, answering the containers' names. Reads the container list and each config; a read
- * that fails, a broken container's with it, throws.
+ * name exactly as containerd lists it, answering the containers' names. Reads the
+ * container list and each config; a read that fails, a broken container's with it,
+ * throws.
  */
 export async function readContainerImageUsers() {
   const refs = [];
