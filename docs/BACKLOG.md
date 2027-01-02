@@ -150,10 +150,10 @@ LAN addresses, would make the Containers tab work on a Mac.
 
 ## Backups
 
-**A nightly backup run that its destination ended shows nowhere on the page.** A share or
-a drive that cannot be mounted ends the run with one log line and no attempt recorded, so
-the Backups tab stays as it was; the user wants it shown, which needs the last run's
-outcome kept (when it ran, and what ended it) beside the attempts in
+**A destination a nightly backup run left out shows nowhere on the page.** A share or a
+drive that cannot be mounted is left out with one log line and no attempt recorded, so the
+Backups tab stays as it was; the user wants it shown, which needs the last run's outcome
+kept (when it ran, and which destination it left out and why) beside the attempts in
 `config/backup-status.json`.
 
 **Restore in place can't repair a container whose `container.json` is missing or

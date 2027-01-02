@@ -79,8 +79,9 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 - An SMB share or an adopted drive that is not mounted is mounted by the backup. One that
   cannot be, a drive that is away included, is `BACKUP_MOUNT_FAILED`, answered by the
   request: no job starts.
-- A local folder that is missing or not writable fails the job (`BACKUP_DEST_NOT_WRITABLE`
-  or `BACKUP_DEST_NOT_FOUND`), which is recorded as a failed attempt.
+- A destination's folder that is missing or not writable, a drive mounted read-only
+  included, fails the job (`BACKUP_DEST_NOT_WRITABLE` or `BACKUP_DEST_NOT_FOUND`), which is
+  recorded as a failed attempt.
 - A listing covers the destinations usable now: an unmounted mount is left out.
 - A UEFI VM's `VARS.fd` passes through the `wisp-nvram` helper, which works under
   `/var/lib/wisp/` and `/mnt/wisp/` only. With `vmsPath` or the destination elsewhere,
@@ -121,7 +122,8 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 - A time that passes while Wisp is down or the schedule is off is skipped, with no
   catch-up.
 - A container that is busy or gone is skipped. A backup that fails is logged and the run
-  goes on. A share or a drive that cannot be mounted ends the run.
+  goes on. A share or a drive that cannot be mounted is left out of the run, which
+  goes on with the other destinations, and ends when none is left.
 - **Retention** follows each finished destination, per container, over the backups that
   belong to it, under whatever name they were taken. It keeps the newest
   scheduled backup of each of the last `retainDays` days, then the newest of each of the

@@ -114,7 +114,7 @@ stop](#stop-kill-and-restart).
 In this order, before the port opens:
 
 1. The configured host mounts are mounted, since a container's mounts may be on them.
-2. The run of a container whose process ended while Wisp was down is closed.
+2. The run of a container whose process ended unseen is closed.
 3. A paused container is resumed: its backup was cut short.
 4. Each container with `autostart` that is not running is started. A failure is logged and
    does not stop the others.
@@ -123,6 +123,7 @@ In this order, before the port opens:
 A container keeps running while Wisp restarts.
 
 **When containerd does not answer at the start**, the port opens without steps 2 to 4,
-and they run once, when containerd first answers. They do not run at a later reconnect,
-so a container stopped by hand stays stopped when containerd restarts. Nothing that was
+and they run once, when containerd first answers. Steps 3 and 4 do not run at a later
+reconnect, so a container stopped by hand stays stopped when containerd restarts; step 2
+does, for a process that ended while containerd was away. Nothing that was
 begun since Wisp started is undone by them.
