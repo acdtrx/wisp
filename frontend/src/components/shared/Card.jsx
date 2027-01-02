@@ -1,8 +1,8 @@
 import { useRef } from 'react';
-import { Lock } from 'lucide-react';
+import { HelpCircle, Lock } from 'lucide-react';
 
 import CommandErrors from './CommandErrors.jsx';
-import HelpIcon from './HelpIcon.jsx';
+import TextPopoverIcon from './TextPopoverIcon.jsx';
 import { usePageIndexEntry } from './pageIndex.js';
 
 /**
@@ -41,12 +41,8 @@ export default function Card({
             </span>
           )}
           <span className="truncate">{title}</span>
-          {help && <HelpIcon text={help} className="-ml-1" />}
-          {lockReason && (
-            <span className="inline-flex shrink-0" title={lockReason} aria-label={lockReason} role="img">
-              <Lock size={11} aria-hidden />
-            </span>
-          )}
+          {help && <TextPopoverIcon icon={HelpCircle} label="Help" text={help} className="-ml-1" />}
+          {lockReason && <TextPopoverIcon icon={Lock} label="Locked" text={lockReason} className="-ml-1" />}
         </h2>
         {actions}
       </header>

@@ -51,6 +51,7 @@
 - **A failed or cut update download leaves no file** — a release whose download or unpacking failed, or was cut by a stop of Wisp, left its tarball in `/var/lib/wisp/updates` until the same version was downloaded again. What a download wrote now goes when it fails, and a tarball a stop left goes at Wisp's next start.
 - **A `.local` name avahi did not take in time is tried again** — a name or an announcement whose registration ran into the time limit stayed unpublished until the container's next start or address change, or a restart of avahi. It is now tried again every half minute, until it holds or is withdrawn.
 - **A USB device the guest gives up late leaves the list** — a guest can release a device some time after its detach was accepted, and an open page went on showing it until a reload. The list is now read again when the guest has let it go.
+- **A card's lock says why on a tap** — the lock by the title of a VM's or a container's card gave its reason on hover alone, which a touch device never shows. A tap, a click or the keyboard now opens it, as the help icon's text.
 
 ## 2026-12-25
 

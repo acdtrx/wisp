@@ -1,15 +1,15 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle } from 'lucide-react';
 
 import { usePopover } from '../../lib/popover.js';
 import IconButton from './IconButton.jsx';
 
 /**
- * A help text behind an icon: hovering shows it as the button's `title`, and a tap, a
- * click or the keyboard opens it in a popover, since a touch device never shows a title.
+ * A text behind an icon (a help, a lock's reason), named by `label`: hovering shows it as
+ * the button's `title`, and a tap, a click or the keyboard opens it in a popover, since a
+ * touch device never shows a title.
  */
-export default function HelpIcon({ text, className = '' }) {
+export default function TextPopoverIcon({ icon, label, text, className = '' }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef(null);
   const popRef = useRef(null);
@@ -21,8 +21,8 @@ export default function HelpIcon({ text, className = '' }) {
     <>
       <IconButton
         ref={anchorRef}
-        icon={HelpCircle}
-        label="Help"
+        icon={icon}
+        label={label}
         title={text}
         size="sm"
         className={className}
@@ -34,7 +34,7 @@ export default function HelpIcon({ text, className = '' }) {
         <div
           ref={popRef}
           role="dialog"
-          aria-label="Help"
+          aria-label={label}
           aria-describedby={textId}
           tabIndex={-1}
           style={popStyle}
