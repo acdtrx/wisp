@@ -60,10 +60,12 @@ export async function backUpWorkload({ subject, origin, destinations, backupOne,
  * @param {() => Promise<void>} opts.check
  * @param {BackupOne} opts.backupOne
  * @param {(dest: BackupDestination) => Promise<void>} [opts.afterEach]
+ * @param {(destinationId: string, err: Error) => void} [opts.onUnmountable] - given: a
+ *   destination that cannot be mounted is left out, where it refuses the backup otherwise
  * @param {import('fastify').FastifyBaseLogger} opts.log
  */
 export function startWorkloadBackupJob({
-  kind, title, subject, origin, destinationIds, check, backupOne, afterEach, log,
+  kind, title, subject, origin, destinationIds, check, backupOne, afterEach, onUnmountable, log,
 }) {
   let destinations;
   return startJob({
@@ -72,7 +74,7 @@ export function startWorkloadBackupJob({
     subject,
     check: async () => {
       await check();
-      destinations = await resolveBackupDestinations(destinationIds);
+      destinations = await resolveBackupDestinations(destinationIds, { onUnmountable });
     },
     log,
     run: (report) => backUpWorkload({ subject, origin, destinations, backupOne, afterEach, report }),

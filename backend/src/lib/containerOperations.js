@@ -648,10 +648,10 @@ export function startContainerMountDataDeleteJob({ name, mountName, log }) {
 /**
  * Back the container up (running ones are paused for the archive) through the
  * one backup orchestration: `manual` from the API, `scheduled` from the
- * scheduler, which prunes after each destination (`afterEach`). `done`:
- * `{ timestamp }`.
+ * scheduler, which prunes after each destination (`afterEach`) and goes on
+ * without one that cannot be mounted (`onUnmountable`). `done`: `{ timestamp }`.
  */
-export function startContainerBackupJob({ name, origin, destinationIds, afterEach, log }) {
+export function startContainerBackupJob({ name, origin, destinationIds, afterEach, onUnmountable, log }) {
   return startWorkloadBackupJob({
     kind: JOB_KIND.CONTAINER_BACKUP,
     title: titleForContainerBackup(name),
@@ -661,6 +661,7 @@ export function startContainerBackupJob({ name, origin, destinationIds, afterEac
     check: () => assertContainerState(name, 'exists'),
     backupOne: containerBackupTo(name, origin),
     afterEach,
+    onUnmountable,
     log,
   });
 }

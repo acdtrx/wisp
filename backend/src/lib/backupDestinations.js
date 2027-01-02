@@ -40,12 +40,14 @@ async function ensureMounted(mount) {
  * Resolve destination ids to backup roots, from the settings as they are now.
  *
  * @param {string[] | undefined} destinationIds - `'local'` and/or the configured backupMountId; none means `['local']`
+ * @param {{ onUnmountable?: (id: string, err: Error) => void }} [opts] - given: a mount that
+ *   cannot be mounted is told to it, with its BACKUP_MOUNT_FAILED, and left out
  * @returns {Promise<Array<{ id: string, path: string, label: string }>>}
  * @throws BACKUP_DEST_UNKNOWN (422) - id is neither 'local' nor the configured backup mount
  * @throws BACKUP_MOUNT_FAILED (503) - the share or the drive is not mounted and could not be
  * @throws BACKUP_DEST_NONE (422) - nothing resolved to a usable root
  */
-export async function resolveBackupDestinations(destinationIds) {
+export async function resolveBackupDestinations(destinationIds, { onUnmountable } = {}) {
   const settings = await getSettings();
   const rawMounts = await getRawMounts();
   const ids = Array.isArray(destinationIds) && destinationIds.length > 0 ? destinationIds : ['local'];
@@ -64,7 +66,13 @@ export async function resolveBackupDestinations(destinationIds) {
       }
       const mountPath = dest.mountPath;
       if (!mountPath) continue;
-      await ensureMounted(dest);
+      try {
+        await ensureMounted(dest);
+      } catch (err) {
+        if (!onUnmountable || err.code !== 'BACKUP_MOUNT_FAILED') throw err;
+        onUnmountable(id, err);
+        continue;
+      }
       destinations.push({
         id,
         path: mountPath,

@@ -120,6 +120,12 @@ async function backupAutoBackupContainers(trigger, log) {
   let skipped = 0;
   /** The manifests the run has read: each retention lists its destination again, and reads only the new ones. */
   const manifests = new Map();
+  /** The run's destinations: one that cannot be mounted is out for the rest of it. */
+  let { destinationIds } = schedule;
+  const onUnmountable = (id, err) => {
+    destinationIds = destinationIds.filter((other) => other !== id);
+    log.warn({ trigger, destination: id, err: err.message, detail: err.raw }, 'Backup scheduler: destination could not be mounted, left out of the run');
+  };
 
   for (const name of names) {
     let ack;
@@ -127,8 +133,9 @@ async function backupAutoBackupContainers(trigger, log) {
       ack = await startContainerBackupJob({
         name,
         origin: 'scheduled',
-        destinationIds: schedule.destinationIds,
+        destinationIds,
         afterEach: (dest) => pruneScheduledBackups(name, dest, { allowedRoots, manifests, log }),
+        onUnmountable,
         log,
       });
     } catch (err) {
@@ -137,9 +144,8 @@ async function backupAutoBackupContainers(trigger, log) {
         skipped += 1;
         continue;
       }
-      /* Destination trouble (unmountable share, nothing configured) refuses
-       * every container alike: the run ends before any is paused, and the
-       * next boundary is tomorrow. */
+      /* No destination is left, or one is not configured: it refuses every
+       * container alike, so the run ends, and the next boundary is tomorrow. */
       log.warn({ trigger, container: name, code: err?.code, err: err?.message, detail: err?.raw }, 'Backup scheduler: backup could not start, ending run');
       break;
     }

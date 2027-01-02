@@ -71,3 +71,12 @@ test('a share is mounted for its owner only, and refused by name when it does no
   await assert.rejects(resolveBackupDestinations(['nas']), (err) => err.code === 'BACKUP_MOUNT_FAILED'
     && /^Share "NAS" could not be mounted/.test(errorBody(err).detail));
 });
+
+test('who goes on without a mount that cannot be mounted is told of it, and gets the other destinations', async () => {
+  host.fails = createAppError('DISK_MOUNT_UNAVAILABLE', 'Disk mount failed: no such filesystem');
+  const told = [];
+  const onUnmountable = (id, err) => told.push([id, err.code]);
+  assert.deepEqual((await resolveBackupDestinations(['usb', 'local'], { onUnmountable })).map((d) => d.id), ['local']);
+  assert.deepEqual(told, [['usb', 'BACKUP_MOUNT_FAILED']]);
+  await assert.rejects(resolveBackupDestinations(['usb'], { onUnmountable }), { code: 'BACKUP_DEST_NONE' });
+});

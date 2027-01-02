@@ -7,6 +7,8 @@
 import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { createAppError } from './appErrors.js';
+
 const calls = [];
 const impl = {};
 
@@ -149,4 +151,56 @@ test('a run reads each manifest at a destination once, and prunes each container
   // At each destination: six of each container, two more, and the one the run made of each.
   assert.equal(manifestReads.length, 2 * (4 * 6 + 2 + 4));
   assert.equal(new Set(manifestReads).size, manifestReads.length);
+});
+
+/** A run over containers `a` and `b` to `destinationIds`, where the mount `usb` cannot be mounted once `unplugged()` is true. */
+async function runWithUsb(destinationIds, unplugged) {
+  calls.length = 0;
+  impl.getSettings = async () => ({ backupSchedule: { destinationIds, retainDays: 7, retainWeeks: 4 } });
+  impl.listContainers = async () => [{ name: 'a' }, { name: 'b' }];
+  impl.getContainerConfig = async () => ({ autoBackup: true });
+  impl.assertContainerState = async () => {};
+  impl.resolveBackupDestinations = async (ids, { onUnmountable }) => {
+    const found = ids.filter((id) => {
+      if (id !== 'usb' || !unplugged()) return true;
+      onUnmountable(id, createAppError('BACKUP_MOUNT_FAILED', 'Drive "USB" is not connected'));
+      return false;
+    });
+    if (found.length === 0) throw createAppError('BACKUP_DEST_NONE', 'No backup destination');
+    return found.map((id) => ({ id, path: `/${id}`, label: id }));
+  };
+  impl.backupToEachDestination = backupToEach;
+  impl.createContainerBackup = async () => ({ timestamp: stamp(0) });
+  impl.listContainerBackups = async () => [];
+  impl.listReadableContainers = async () => [];
+  const log = fakeLog();
+  await runScheduledBackups({ trigger: 'test', log });
+  return {
+    backups: calls.filter(([name]) => name === 'createContainerBackup').map(([, container, path]) => `${container} ${path}`),
+    pruned: calls.filter(([name]) => name === 'listContainerBackups').map(([, [dest]]) => dest.id),
+    recorded: calls.filter(([name]) => name === 'recordBackupAttempt').map(([, attempt]) => [attempt.name, attempt.ok, attempt.destinationIds]),
+    leftOut: log.lines.filter(([, , message]) => message.includes('left out of the run')).map(([level, fields]) => [level, fields.destination, fields.err]),
+    last: log.lines.at(-1),
+  };
+}
+const LEFT_OUT = [['warn', 'usb', 'Drive "USB" is not connected']];
+
+test('a destination that cannot be mounted is left out, said once; every container is backed up to the others, with their retention', async () => {
+  const run = await runWithUsb(['usb', 'local'], () => true);
+  assert.deepEqual(run.backups, ['a /local', 'b /local']);
+  assert.deepEqual(run.pruned, ['local', 'local']);
+  assert.deepEqual(run.recorded, [['a', true, ['local']], ['b', true, ['local']]]);
+  assert.deepEqual(run.leftOut, LEFT_OUT);
+});
+
+test('one that goes away during the run is left out from then on', async () => {
+  const run = await runWithUsb(['local', 'usb'], () => calls.some(([name, container]) => name === 'createContainerBackup' && container === 'a'));
+  assert.deepEqual(run.backups, ['a /local', 'a /usb', 'b /local']);
+  assert.deepEqual(run.leftOut, LEFT_OUT);
+});
+
+test('with no other destination the run ends, and nothing is recorded', async () => {
+  const run = await runWithUsb(['usb'], () => true);
+  assert.deepEqual([run.backups, run.recorded, run.leftOut], [[], [], LEFT_OUT]);
+  assert.deepEqual(run.last, ['info', { trigger: 'test', backedUp: 0, failed: 0, skipped: 0 }, 'Backup scheduler: run finished']);
 });
