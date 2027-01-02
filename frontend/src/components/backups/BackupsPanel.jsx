@@ -32,6 +32,7 @@ import { useBackupsStore } from '../../store/backupsStore.js';
 import PageBody from '../shared/PageBody.jsx';
 import Button from '../shared/Button.jsx';
 import IconButton from '../shared/IconButton.jsx';
+import { isBroken } from '../../utils/brokenContainer.js';
 import { containerBackupOff } from '../../utils/workloadLocks.js';
 import { groupBackups } from './backupGroups.js';
 
@@ -264,6 +265,7 @@ export default function BackupsPanel() {
     /* Any job on the workload (a start, a delete…) holds it: its commands would be refused. */
     const busyJob = workloadBusyJob(jobs, subjectOf(group));
     const stopped = isWorkloadStopped(group);
+    const broken = group.kind === 'container' && isBroken(group);
     const { dotClass, text: statusText } = groupStatusLine(group, !!schedule?.enabled);
     const containerOff = group.kind === 'container' ? containerBackupOff(group.state) : null;
     const backupDisabled = !group.live || !!busyJob || (group.kind === 'vm' ? !stopped : containerOff != null);
@@ -288,7 +290,7 @@ export default function BackupsPanel() {
           <span className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-[10px] font-medium ${group.kind === 'container' ? 'bg-accent-soft text-accent-text' : 'bg-surface-border text-text-secondary'}`}>
             {group.kind === 'container' ? 'container' : 'vm'}
           </span>
-          {group.kind === 'container' && group.live && group.state !== 'broken' && (
+          {group.kind === 'container' && group.live && !broken && (
             group.autoBackup ? (
               <span
                 className="inline-flex items-center rounded-sm bg-status-running-soft px-1.5 py-0.5 text-[10px] font-medium text-status-running"
@@ -305,6 +307,11 @@ export default function BackupsPanel() {
           {!group.live && (
             <span className="inline-flex items-center rounded-sm bg-status-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-status-warning">
               workload deleted
+            </span>
+          )}
+          {broken && (
+            <span className="inline-flex items-center rounded-sm bg-status-stopped-soft px-1.5 py-0.5 text-[10px] font-medium text-status-stopped">
+              record unreadable
             </span>
           )}
 
@@ -366,11 +373,13 @@ export default function BackupsPanel() {
                       const inPlaceDisabled = !group.live || !stopped || !!busyJob || rowBusy || inPlaceRunning(group);
                       const inPlaceTitle = !group.live
                         ? 'Workload no longer exists — restore as new instead'
-                        : !stopped
-                          ? 'Stop the container first'
-                          : busyJob
-                            ? workloadBusyReason(busyJob)
-                            : 'Restore in place (overwrite current state)';
+                        : broken
+                          ? 'Its record cannot be read — delete the container, then restore as new'
+                          : !stopped
+                            ? 'Stop the container first'
+                            : busyJob
+                              ? workloadBusyReason(busyJob)
+                              : 'Restore in place (overwrite current state)';
                       return (
                         <tr key={k} className={dataTableInteractiveRowClass}>
                           <DataTableTd>

@@ -29,8 +29,8 @@ syncBuiltinESMExports(); // the named import the manager uses is the stand-in to
 const { containerState } = await import('./containerManagerConnection.js');
 const { setContainerManagerConfig } = await import('./containerPaths.js');
 const { subscribeContainerConfigWrite } = await import('./containerManagerConfigIo.js');
-const { createContainer } = await import('./containerManagerCreate.js');
-const { restoreContainerBackup } = await import('./containerManagerBackup.js');
+const { assertContainerNameAvailable, createContainer } = await import('./containerManagerCreate.js');
+const { planContainerBackupRestore, restoreContainerBackup } = await import('./containerManagerBackup.js');
 
 const NOT_FOUND = 5;
 const UNKNOWN = 2;
@@ -111,4 +111,32 @@ test('a restore as new that fails announces its container again too, and draws a
   assert.equal(macs.get('copy'), '52:54:00:00:00:02');
   assert.deepEqual(announced[0], ['copy', true]);
   assert.deepEqual(announced.at(-1), ['copy', false]);
+});
+
+test('the refusal of a taken name says what holds it: a container, a broken one to delete first, a directory a delete left', async () => {
+  writeRecord('web', '52:54:00:00:00:01');
+  mkdirSync(join(root, 'hurt'));
+  writeFileSync(join(root, 'hurt', 'container.json'), '{');
+  mkdirSync(join(root, 'kept', 'files'), { recursive: true });
+  const refusal = {
+    web: /^Container "web" already exists$/,
+    hurt: /^Container "hurt" exists and its record cannot be read: delete it first/,
+  };
+  const leftover = { kept: /^Container directory for "kept" already exists$/ };
+  const held = { ...refusing, get: (request, metadata, options, answer) => answer(null, { container: { id: request.id } }) };
+  // Without the container in containerd, and with it.
+  for (const [client, refusals] of [[refusing, { ...refusal, ...leftover }], [held, refusal]]) {
+    containerState.clients.containers = client;
+    try {
+      for (const [name, message] of Object.entries(refusals)) {
+        const taken = { code: 'CONTAINER_EXISTS', message };
+        await assert.rejects(assertContainerNameAvailable(name), taken);
+        await assert.rejects(createContainer({ name, image: 'localhost/app:1' }), taken);
+        await assert.rejects(planContainerBackupRestore(join(base, 'no-backup'), name), taken);
+      }
+    } finally {
+      containerState.clients.containers = refusing;
+    }
+  }
+  await assertContainerNameAvailable('free');
 });

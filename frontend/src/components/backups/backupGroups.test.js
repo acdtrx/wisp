@@ -45,3 +45,18 @@ test('a VM and a container of one name have a card each', () => {
   });
   assert.deepEqual(groups.map((g) => [g.kind, g.live, g.backups.length]), [['vm', true, 1], ['container', false, 1]]);
 });
+
+test('a broken container\'s card is a live one\'s, and holds the backups of the folder with its name, which the server says are nobody\'s', () => {
+  const groups = groupBackups({
+    ...none,
+    containers: [{ name: 'web', state: 'broken', error: 'not valid JSON' }, { name: 'api', state: 'stopped' }],
+    vmBackups: [vmRow(containerRow('web', 't4', null))],
+    containerBackups: [containerRow('web', 't1', null), containerRow('api', 't2', null), containerRow('web', 't3', 'api')],
+  });
+  assert.deepEqual(groups.map((g) => [g.kind, g.name, g.live, g.state, g.backups.map((b) => b.timestamp)]), [
+    ['container', 'api', true, 'stopped', ['t3']],
+    ['container', 'web', true, 'broken', ['t1']],
+    ['container', 'api', false, 'unknown', ['t2']],
+    ['vm', 'web', false, 'unknown', ['t4']],
+  ]);
+});

@@ -16,7 +16,8 @@ import { getDefaultBridge } from '../../networking/index.js';
 import { resolveDeviceSpecs } from './containerDeviceNode.js';
 import { getImageDigest } from './containerManagerImages.js';
 import { ensureImage } from './containerManagerImageEnsure.js';
-import { notifyContainerConfigWrite, writeContainerConfig } from './containerManagerConfigIo.js';
+import { isContainerRecordUnreadable } from '../containerManagerShared.js';
+import { notifyContainerConfigWrite, readContainerConfig, writeContainerConfig } from './containerManagerConfigIo.js';
 import { validateAndNormalizeMounts } from './containerManagerMounts.js';
 import { validateAndNormalizeDevices } from './containerManagerDevices.js';
 import { getImageConfig } from './containerManagerPull.js';
@@ -26,29 +27,59 @@ import { SNAPSHOTTER, prepareSnapshot, getSnapshotMounts } from './containerMana
 export const RUNTIME_NAME = 'io.containerd.runc.v2';
 
 /**
+ * The refusal of a name that is taken, saying what holds it: a container, a broken one,
+ * which has to be deleted first, or a directory a deleted one left. containerd knows
+ * nothing of the last (`defined` false).
+ */
+async function containerNameTaken(name, defined) {
+  try {
+    await readContainerConfig(name);
+  } catch (err) {
+    if (isContainerRecordUnreadable(err)) {
+      return containerError('CONTAINER_EXISTS', `Container "${name}" exists and its record cannot be read: delete it first, or pick another name`);
+    }
+    if (err.code !== 'CONTAINER_NOT_FOUND') throw err;
+    if (!defined) {
+      // No absolute path in the detail: the route redacts paths, and MCP shows it as is.
+      return containerError(
+        'CONTAINER_EXISTS',
+        `Container directory for "${name}" already exists`,
+        `The directory "${name}" under the containers path is left over from a deleted container (kept files?) — move or remove it, or pick another name`,
+      );
+    }
+  }
+  return containerError('CONTAINER_EXISTS', `Container "${name}" already exists`);
+}
+
+async function directoryExists(name) {
+  try {
+    await stat(getContainerDir(name));
+    return true;
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    return false;
+  }
+}
+
+async function isDefinedInContainerd(name) {
+  try {
+    await callUnary(getClient('containers'), 'get', { id: name });
+    return true;
+  } catch (err) {
+    if (err.code !== 'CONTAINER_NOT_FOUND') throw err;
+    return false;
+  }
+}
+
+/**
  * The name checks a create makes first, quick and without side effects:
  * INVALID_CONTAINER_NAME, and CONTAINER_EXISTS when containerd or the
  * containers directory already has the name.
  */
 export async function assertContainerNameAvailable(name) {
   validateContainerName(name);
-  try {
-    await callUnary(getClient('containers'), 'get', { id: name });
-    throw containerError('CONTAINER_EXISTS', `Container "${name}" already exists`);
-  } catch (err) {
-    if (err.code !== 'CONTAINER_NOT_FOUND') throw err;
-  }
-  try {
-    await stat(getContainerDir(name));
-    // No absolute path in the detail: the route redacts paths, and MCP shows it as is.
-    throw containerError(
-      'CONTAINER_EXISTS',
-      `Container directory for "${name}" already exists`,
-      `The directory "${name}" under the containers path is left over from a deleted container (kept files?) — move or remove it, or pick another name`,
-    );
-  } catch (err) {
-    if (err.code !== 'ENOENT') throw err;
-  }
+  const defined = await isDefinedInContainerd(name);
+  if (defined || await directoryExists(name)) throw await containerNameTaken(name, defined);
 }
 
 /**
@@ -63,13 +94,7 @@ export async function createContainer(spec, onStep) {
 
   onStep?.({ step: 'validating' });
 
-  // Check if container already exists
-  try {
-    await callUnary(getClient('containers'), 'get', { id: name });
-    throw containerError('CONTAINER_EXISTS', `Container "${name}" already exists`);
-  } catch (err) {
-    if (err.code !== 'CONTAINER_NOT_FOUND') throw err;
-  }
+  if (await isDefinedInContainerd(name)) throw await containerNameTaken(name, true);
 
   // Claim the container directory. A non-recursive mkdir refuses an existing one —
   // typically files/ kept by a delete without "delete files" — so create never adopts,
@@ -84,13 +109,7 @@ export async function createContainer(spec, onStep) {
     // its mount points, never this directory.
     await mkdir(containerDir, 0o700);
   } catch (err) {
-    if (err?.code === 'EEXIST') {
-      throw containerError(
-        'CONTAINER_EXISTS',
-        `Container directory for "${name}" already exists`,
-        `${containerDir} is left over from a deleted container (kept files?) — move or remove it, or pick another name`,
-      );
-    }
+    if (err?.code === 'EEXIST') throw await containerNameTaken(name, false);
     throw err;
   }
 
