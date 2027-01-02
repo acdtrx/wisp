@@ -78,6 +78,13 @@ async function readSettingsFile() {
   return parseWispConfigText(raw);
 }
 
+/** Whether a mount is a drive nothing can be written to: one set read-only, and every NTFS one. */
+function isReadOnlyDrive(mount) {
+  return mount.type === 'disk' && (mount.readOnly === true || mount.fsType === 'ntfs3');
+}
+
+const driveName = (mount) => `Drive "${mount.label?.trim() || mount.mountPath}"`;
+
 function mountForApi(d) {
   const base = {
     id: d.id,
@@ -96,7 +103,7 @@ function mountForApi(d) {
   } else if (d.type === 'disk') {
     base.uuid = d.uuid;
     base.fsType = d.fsType || undefined;
-    base.readOnly = d.readOnly === true;
+    base.readOnly = isReadOnlyDrive(d);
   }
   return base;
 }
@@ -270,8 +277,12 @@ function buildUpdatedSettings(fromFile, updates) {
       next.backupMountId = null;
     } else {
       const id = typeof updates.backupMountId === 'string' ? updates.backupMountId.trim() : '';
-      if (!next.mounts.some((m) => m.id === id)) {
+      const mount = next.mounts.find((m) => m.id === id);
+      if (!mount) {
         throw createAppError('INVALID_SETTINGS', `No mount with id "${updates.backupMountId}"`);
+      }
+      if (isReadOnlyDrive(mount) && id !== fromFile.backupMountId) {
+        throw createAppError('INVALID_SETTINGS', `${driveName(mount)} is read-only, and a backup is written to its destination: pick a drive that can be written to`);
       }
       next.backupMountId = id;
     }
@@ -534,6 +545,9 @@ export async function updateMount(mountId, body) {
       if (body.fsType !== undefined) cur.fsType = checkFsType(body.fsType);
       if (body.readOnly !== undefined) {
         cur.readOnly = body.readOnly === true;
+      }
+      if (fromFile.backupMountId === mountId && isReadOnlyDrive(cur) && !isReadOnlyDrive(list[idx])) {
+        throw createAppError('MOUNT_INVALID', `${driveName(cur)} is the backups' second destination, which is written to: pick another destination in Host → Host Mgmt before making it read-only`);
       }
     }
     list[idx] = cur;

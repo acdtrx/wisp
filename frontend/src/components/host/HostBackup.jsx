@@ -61,7 +61,10 @@ export default function HostBackup() {
                       >
                         <select id="backup-mount" value={form.backupMountId} onChange={(e) => setField('backupMountId', e.target.value)} className="input-field">
                           <option value="">None</option>
-                          {mounts.map((m) => <option key={m.id} value={m.id}>{mountText(m)}</option>)}
+                          {mounts.map((m) => {
+                            const refused = m.readOnly && m.id !== settings.backupMountId;
+                            return <option key={m.id} value={m.id} disabled={refused}>{mountText(m)}{refused ? ' · read-only' : ''}</option>;
+                          })}
                         </select>
                       </FormField>
                     </>

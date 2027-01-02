@@ -50,3 +50,30 @@ test('the strict read refuses a settings file with two mounts on one path, namin
     (err) => err.code === 'CONFIG_INVALID' && /mounts\[1\]\.mountPath/.test(err.message) && /"a" and "Backups" both use \/mnt\/wisp\/media/.test(err.message));
   assert.doesNotThrow(() => parseWispConfig(two('/mnt/wisp/other')));
 });
+
+const drive = (id, more = {}) => ({ id, type: 'disk', label: id, uuid: `uuid-${id}`, fsType: 'ext4', mountPath: `/mnt/wisp/${id}`, ...more });
+
+test('a read-only drive, an NTFS one included, is refused as the backups\' second destination', async () => {
+  await settings.addMount(drive('usb'));
+  await settings.addMount(drive('locked', { readOnly: true }));
+  await settings.addMount(drive('win', { fsType: 'ntfs3' }));
+  for (const id of ['locked', 'win']) {
+    await assert.rejects(settings.updateSettings({ backupMountId: id }),
+      (err) => err.code === 'INVALID_SETTINGS' && err.message.startsWith(`Drive "${id}" is read-only`));
+  }
+  await settings.updateSettings({ backupMountId: 'usb' });
+  const saved = await settings.getSettings();
+  assert.equal(saved.backupMountId, 'usb');
+  assert.deepEqual(saved.mounts.map((m) => [m.id, m.readOnly]), [['usb', false], ['locked', true], ['win', true]]);
+});
+
+test('the drive that takes the backups cannot be made read-only; another one can', async () => {
+  await settings.addMount(drive('usb'));
+  await settings.addMount(drive('other'));
+  await settings.updateSettings({ backupMountId: 'usb' });
+  await assert.rejects(settings.updateMount('usb', { readOnly: true }), (err) => err.code === 'MOUNT_INVALID' && /second destination/.test(err.message));
+  await assert.rejects(settings.updateMount('usb', { fsType: 'ntfs3' }), (err) => err.code === 'MOUNT_INVALID');
+  await settings.updateMount('usb', { label: 'Backups' });
+  await settings.updateMount('other', { readOnly: true });
+  assert.deepEqual(stored().map((m) => [m.id, m.readOnly]), [['usb', false], ['other', true]]);
+});

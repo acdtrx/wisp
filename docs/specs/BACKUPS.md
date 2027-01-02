@@ -76,13 +76,14 @@ written by `vmManagerBackup.js` and `containerManagerBackup.js`.
 ## Destinations
 
 - The local folder (`backupLocalPath`, id `local`) and at most one configured mount
-  (`backupMountId`), an SMB share or an adopted drive.
+  (`backupMountId`), an SMB share or an adopted drive that can be written to
+  ([STORAGE.md](STORAGE.md#what-uses-a-mount)).
 - An SMB share or an adopted drive that is not mounted is mounted by the backup. One that
   cannot be, a drive that is away included, is `BACKUP_MOUNT_FAILED`, answered by the
   request: no job starts.
-- A destination's folder that is missing or not writable, a drive mounted read-only
-  included, fails the job (`BACKUP_DEST_NOT_WRITABLE` or `BACKUP_DEST_NOT_FOUND`), which is
-  recorded as a failed attempt.
+- A destination's folder that is missing or not writable fails the job
+  (`BACKUP_DEST_NOT_WRITABLE` or `BACKUP_DEST_NOT_FOUND`), which is recorded as a failed
+  attempt.
 - A listing covers the destinations usable now: an unmounted mount is left out.
 - A UEFI VM's `VARS.fd` passes through the `wisp-nvram` helper, which works under
   `/var/lib/wisp/` and `/mnt/wisp/` only. With `vmsPath` or the destination elsewhere,

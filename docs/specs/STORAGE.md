@@ -12,7 +12,8 @@ in `backend/src/lib/configSchema.js`, their routes in [API-HOST.md](API-HOST.md)
   or with a trailing slash, is brought to that form.
 - An SMB user name or password with a comma or a line break is refused when the share is
   mounted.
-- A drive is known by its filesystem's UUID. An `ntfs3` drive is always read-only.
+- A drive is known by its filesystem's UUID. An `ntfs3` drive is always read-only, and its
+  `readOnly` reads true.
 - `autoMount`, on by default, mounts a share at the start and a drive when it is there.
 
 ## Detected drives
@@ -75,7 +76,9 @@ server came up later arrives. A drive waits for its insertion.
 ## What uses a mount
 
 - A backup destination: `backupMountId` names one mount, a share or a drive
-  ([BACKUPS.md](BACKUPS.md#destinations)).
+  ([BACKUPS.md](BACKUPS.md#destinations)). A read-only drive, which every `ntfs3` one is,
+  is refused as one (`INVALID_SETTINGS`), and the drive that is one cannot be made
+  read-only (`MOUNT_INVALID`).
 - A container's mount, by `sourceId` and a folder in it
   ([CONTAINERS-CONFIG.md](CONTAINERS-CONFIG.md)).
 
