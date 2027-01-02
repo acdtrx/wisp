@@ -10,6 +10,7 @@
 import { appPublishedLinks } from './containerApps/index.js';
 import { gatherDeployment } from './deploymentOverview.js';
 import { getHomepage, UNGROUPED_GROUP_ID } from './homepage.js';
+import { sanitizeHostname } from './mdns/index.js';
 
 const HTTP_SERVICE_TYPES = new Map([
   ['_http._tcp', 'http'],
@@ -88,6 +89,8 @@ function buildWorkloadIndex(deployment) {
     };
     add(summary.name, workload);
     if (config?.localDns) add(config.mdnsHostname || `${summary.name}.local`, workload);
+    // Whether a broken one publishes its `.local` name is not known; a link to that name is its own.
+    if (summary.state === 'broken') add(`${sanitizeHostname(summary.name)}.local`, workload);
     // A stopped container's persisted IP is a stale DHCP lease — matching on it
     // could point a tile at whatever holds that address now.
     if (summary.state === 'running' && config?.network?.ip) add(config.network.ip, workload);
