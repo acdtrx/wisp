@@ -30,9 +30,9 @@ function readCpuTimes() {
   return { idle: idleSum, total: totalSum, perCore };
 }
 
-/** Percent of the CPU time between two reads that was not idle; 0 with no earlier read. */
+/** Percent of the CPU time between two reads that was not idle; null with fewer than two. */
 function cpuUsage(prev, current) {
-  if (!prev || !current) return 0;
+  if (!prev || !current) return null;
   const deltaTotal = current.total - prev.total;
   const deltaIdle = current.idle - prev.idle;
   if (deltaTotal <= 0) return 0;
@@ -145,12 +145,12 @@ function getMemoryStats() {
   };
 }
 
-/** The counters the host's rates come from: here the CPU's alone. */
+/** The counters the host's rates come from, here the CPU's alone, and when they were read. */
 export function readHostCounters() {
-  return { cpu: readCpuTimes() };
+  return { at: Date.now(), cpu: readCpuTimes() };
 }
 
-/** The host's figures: CPU use between two reads of the counters (`prev` null: 0), the rest as it is now. */
+/** The host's figures: CPU use between two reads of the counters (`prev` null: none), the rest as it is now. */
 export function hostStatsSince(prev, { cpu }) {
   const la = loadavg();
   const loadAvg = Array.isArray(la) && la.length >= 3

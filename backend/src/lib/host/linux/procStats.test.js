@@ -54,10 +54,10 @@ test('a counter that cannot be read, or no earlier read, gives no figure of its 
   files = hostFiles({ cores: [[100, 900]], readMB: 10, rxMB: 40 });
   const first = hostStatsSince(null, readHostCounters());
   assert.deepEqual([first.cpu, first.cpuPowerWatts, first.disk, first.net], [
-    { percent: 0, perCore: [0] }, null, { readMBs: 0, writeMBs: 0 }, { rxMBs: 0, txMBs: 0 },
+    { percent: null, perCore: [null] }, null, { readMBs: null, writeMBs: null }, { rxMBs: null, txMBs: null },
   ]);
   const before = readHostCounters();
   files = {};
   const unread = hostStatsSince(before, readHostCounters());
-  assert.deepEqual([unread.cpu, unread.cpuPowerWatts, unread.disk], [{ percent: 0, perCore: [] }, null, { readMBs: 0, writeMBs: 0 }]);
+  assert.deepEqual([unread.cpu, unread.cpuPowerWatts, unread.disk], [{ percent: null, perCore: [] }, null, { readMBs: null, writeMBs: null }]);
 });

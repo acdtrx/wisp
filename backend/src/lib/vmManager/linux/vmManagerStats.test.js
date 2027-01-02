@@ -214,7 +214,7 @@ test('an unknown VM is VM_NOT_FOUND', async () => {
   await assert.rejects(getVMDetail('gone'), { code: 'VM_NOT_FOUND' });
 });
 
-test('the first sample of a running VM has no rates; the next has those of the time between, a real 0 too', async () => {
+test('the first sample of a running VM, or after a pause in watching, has no rates; the next has those of the time between, a real 0 too', async () => {
   mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const name = define({ guestAgent: false });
   const counters = (cpuSec, rd, tx) => ({
@@ -234,4 +234,8 @@ test('the first sample of a running VM has no rates; the next has those of the t
   assert.deepEqual([next.cpu, next.disk, next.net], [
     { percent: 20 }, { readMBs: 2, writeMBs: 0 }, { rxMBs: 0, txMBs: 0.2 },
   ]);
+
+  mock.timers.tick(3_600_000); // a pause in watching: never the hour's average
+  const back = await getVMStats(name);
+  assert.deepEqual([back.cpu, back.disk, back.net], [first.cpu, first.disk, first.net]);
 });

@@ -12,6 +12,7 @@ import {
   attachDomainSubscription,
   detachDomainSubscription,
 } from './vmManagerConnection.js';
+import { sampleForRate } from '../../base/index.js';
 import { parseVMFromXML } from './vmManagerXml.js';
 import {
   STATE_NAMES, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_AGENT, VIR_DOMAIN_STATE_RUNNING, VM_STATS_MASK, isShutOff,
@@ -208,7 +209,7 @@ function offlineStats(stateCode) {
 /**
  * One tick of the VM's stats stream. Off, its figures are null. Running, its
  * CPU, disk and network rates are since the last sample: each null on the
- * first one after the VM started or Wisp did.
+ * first one after the VM started or Wisp did, or after a pause in watching.
  */
 export async function getVMStats(name) {
   // Fast path for non-running VMs: trust the event-driven cache and skip libvirt
@@ -235,12 +236,12 @@ export async function getVMStats(name) {
 
   const cachedVcpus = getCachedVcpus(name);
   const now = Date.now();
-  const prev = connectionState.prevVMStats.get(path);
+  const prev = sampleForRate(connectionState.prevVMStats.get(path), now);
 
   const allStats = unwrapDict(await iface.GetStats(VM_STATS_MASK, 0));
 
   // A rate is between two samples: with none before, it is null, never 0.
-  const elapsedMs = prev ? now - prev.timestamp : 0;
+  const elapsedMs = prev ? now - prev.at : 0;
   let cpuPercent = null;
   let cpuTime = Number(allStats['cpu.time'] || 0);
   if (!cpuTime) {
@@ -277,7 +278,7 @@ export async function getVMStats(name) {
   const disk = { readMBs: rateMBs(diskRd, prev?.diskRd), writeMBs: rateMBs(diskWr, prev?.diskWr) };
   const net = { rxMBs: rateMBs(netRx, prev?.netRx), txMBs: rateMBs(netTx, prev?.netTx) };
 
-  connectionState.prevVMStats.set(path, { cpuTime, timestamp: now, diskRd, diskWr, netRx, netTx });
+  connectionState.prevVMStats.set(path, { cpuTime, at: now, diskRd, diskWr, netRx, netTx });
 
   if (!connectionState.vmStartTimes.has(path)) connectionState.vmStartTimes.set(path, now);
 

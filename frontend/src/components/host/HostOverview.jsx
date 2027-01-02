@@ -365,10 +365,10 @@ export default function HostOverview() {
   const motherboardAcpiZone = thermalZones.find((z) => isAcpiPlatformThermalZone(z) && z.tempC != null) ?? null;
   const perfCores = (coreTypes?.performance || [])
     .map((index) => ({ index, percent: perCore[index] }))
-    .filter((entry) => Number.isFinite(entry.percent));
+    .filter((entry) => entry.index < perCore.length);
   const effCores = (coreTypes?.efficiency || [])
     .map((index) => ({ index, percent: perCore[index] }))
-    .filter((entry) => Number.isFinite(entry.percent));
+    .filter((entry) => entry.index < perCore.length);
   const hasHybridSplit = perfCores.length > 0 && effCores.length > 0;
   const allCores = perCore.map((percent, index) => ({ index, percent }));
 

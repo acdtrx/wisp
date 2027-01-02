@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createHostStatsSampler } from './hostStatsSampler.js';
@@ -17,6 +17,19 @@ test("the stream's samples are each since the one before", () => {
   assert.deepEqual([host.sampleHostStats(), host.sampleHostStats(), host.sampleHostStats()].map((s) => [s.from, s.to]), [
     [null, 1], [1, 2], [2, 3],
   ]);
+});
+
+test('the first sample after a pause in watching is since none, and the next since it', () => {
+  mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const host = numberedHost();
+  host.sampleHostStats();
+  mock.timers.tick(60_000); // the longest a stream's samples can be apart
+  assert.equal(host.sampleHostStats().from, 1);
+  mock.timers.tick(3_600_000);
+  assert.equal(host.sampleHostStats().from, null);
+  mock.timers.tick(5_000);
+  assert.equal(host.sampleHostStats().from, 3);
+  mock.timers.reset();
 });
 
 test('a one-off measurement is between two reads of its own, the first one after a start included', async () => {

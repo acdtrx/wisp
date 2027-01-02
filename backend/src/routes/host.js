@@ -158,8 +158,8 @@ const hostStatsSchema = {
       properties: {
         allocated: nullableNumber,
         total: { type: 'number' },
-        usagePercent: { type: 'number' },
-        perCore: { type: 'array', items: { type: 'number' } },
+        usagePercent: nullableNumber,
+        perCore: { type: 'array', items: nullableNumber },
       },
       additionalProperties: false,
     },
@@ -202,12 +202,12 @@ const hostStatsSchema = {
     loadAvg: { type: ['array', 'null'], items: { type: 'number' } },
     disk: {
       type: 'object',
-      properties: { readMBs: { type: 'number' }, writeMBs: { type: 'number' } },
+      properties: { readMBs: nullableNumber, writeMBs: nullableNumber },
       additionalProperties: false,
     },
     net: {
       type: 'object',
-      properties: { rxMBs: { type: 'number' }, txMBs: { type: 'number' } },
+      properties: { rxMBs: nullableNumber, txMBs: nullableNumber },
       additionalProperties: false,
     },
     runningVMs: nullableNumber,

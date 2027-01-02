@@ -29,7 +29,7 @@ async function fromList(read) {
   }
 }
 
-/** The stream's payload: its rates since the stream's last sample. */
+/** The stream's payload: its rates since the stream's last sample, null on the first and after a pause in watching. */
 export async function sampleHostStatsForStream() {
   return buildPayload(sampleHostStats());
 }
@@ -37,6 +37,11 @@ export async function sampleHostStatsForStream() {
 /** A one-off reader's payload: its rates measured for it, over about 250 ms. */
 export async function measureHostStatsOnce() {
   return buildPayload(await measureHostStats());
+}
+
+/** `value` to `digits` decimals; null, a figure there is none of, stays null. */
+function rounded(value, digits) {
+  return value == null ? null : Math.round(value * 10 ** digits) / 10 ** digits;
 }
 
 async function buildPayload(host) {
@@ -54,22 +59,22 @@ async function buildPayload(host) {
     cpu: {
       allocated: vms ? vms.vcpus : null,
       total: hardware.cores,
-      usagePercent: Math.round(host.cpu.percent * 10) / 10,
-      perCore: (host.cpu.perCore || []).map((p) => Math.round(p * 10) / 10),
+      usagePercent: rounded(host.cpu.percent, 1),
+      perCore: (host.cpu.perCore || []).map((p) => rounded(p, 1)),
     },
-    cpuTemp: host.cpuTemp != null ? Math.round(host.cpuTemp * 10) / 10 : null,
+    cpuTemp: rounded(host.cpuTemp, 1),
     cpuTempThresholds: host.cpuTempThresholds
       ? {
-        maxC: host.cpuTempThresholds.maxC != null ? Math.round(host.cpuTempThresholds.maxC * 10) / 10 : null,
-        critC: host.cpuTempThresholds.critC != null ? Math.round(host.cpuTempThresholds.critC * 10) / 10 : null,
+        maxC: rounded(host.cpuTempThresholds.maxC, 1),
+        critC: rounded(host.cpuTempThresholds.critC, 1),
       }
       : null,
     thermalZones: (host.thermalZones || []).map((zone) => ({
       type: zone.type,
       label: zone.label,
-      tempC: zone.tempC != null ? Math.round(zone.tempC * 10) / 10 : null,
-      maxC: zone.maxC != null ? Math.round(zone.maxC * 10) / 10 : null,
-      critC: zone.critC != null ? Math.round(zone.critC * 10) / 10 : null,
+      tempC: rounded(zone.tempC, 1),
+      maxC: rounded(zone.maxC, 1),
+      critC: rounded(zone.critC, 1),
       pciAddress: zone.pciAddress ?? null,
     })),
     cpuPowerWatts: host.cpuPowerWatts,
@@ -85,12 +90,12 @@ async function buildPayload(host) {
     },
     loadAvg: host.loadAvg,
     disk: {
-      readMBs: Math.round(host.disk.readMBs * 100) / 100,
-      writeMBs: Math.round(host.disk.writeMBs * 100) / 100,
+      readMBs: rounded(host.disk.readMBs, 2),
+      writeMBs: rounded(host.disk.writeMBs, 2),
     },
     net: {
-      rxMBs: Math.round(host.net.rxMBs * 100) / 100,
-      txMBs: Math.round(host.net.txMBs * 100) / 100,
+      rxMBs: rounded(host.net.rxMBs, 2),
+      txMBs: rounded(host.net.txMBs, 2),
     },
     runningVMs: vms ? vms.count : null,
     runningContainers,

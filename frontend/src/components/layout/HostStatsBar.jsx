@@ -43,12 +43,14 @@ export default function HostStatsBar({ embedded = false }) {
     );
   }
 
+  /* With no rate yet (the first figures after a pause in watching) the CPU's meter
+   * stays, empty, and keeps its place. */
   const pills = (
     <>
       <StatPill
         label="CPU"
         value={`${stats.cpu.allocated ?? '—'}/${stats.cpu.total} cores`}
-        percent={stats.cpu.usagePercent}
+        percent={stats.cpu.usagePercent ?? 0}
       />
       <StatPill
         label="RAM"

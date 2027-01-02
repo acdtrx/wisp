@@ -70,6 +70,18 @@ test('a running container has its figures, its CPU from the second sample on', a
   assert.equal((await getContainerStats('c')).cpuPercent, 0, 'an idle container is a real 0');
 });
 
+test('the first CPU figure after a pause in watching is null, and the next is since it', async () => {
+  mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  containerd.task = { status: 'RUNNING', pid: 4242 };
+  containerd.metrics = { cpu: { usageUsec: 5_000_000 } };
+  await getContainerStats('c-pause');
+  mock.timers.tick(3_600_000);
+  assert.equal((await getContainerStats('c-pause')).cpuPercent, null);
+  mock.timers.tick(2_000);
+  containerd.metrics = { cpu: { usageUsec: 5_250_000 } };
+  assert.equal((await getContainerStats('c-pause')).cpuPercent, 12.5);
+});
+
 test('a running container whose start time is not known has no uptime', async () => {
   containerd.task = { status: 'RUNNING', pid: 4242 };
   assert.equal((await getContainerStats('c')).uptime, null);

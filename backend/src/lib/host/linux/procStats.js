@@ -38,16 +38,16 @@ function parseCpuStats() {
   return { all: parseCpuLine(all), perCore: lines.filter((l) => /^cpu\d+\s/.test(l)).map(parseCpuLine) };
 }
 
-/** Percent of the CPU time between two reads that was not idle; 0 with no earlier read. */
+/** Percent of the CPU time between two reads that was not idle; null with fewer than two. */
 function cpuUsage(prev, current) {
-  if (!prev || !current) return 0;
+  if (!prev || !current) return null;
   const deltaTotal = current.total - prev.total;
   const deltaIdle = current.idle - prev.idle;
   if (deltaTotal === 0) return 0;
   return ((deltaTotal - deltaIdle) / deltaTotal) * 100;
 }
 
-/** Each core's use, or an empty array if unavailable; zeros when the cores are not those of the earlier read. */
+/** Each core's use, or an empty array if unavailable; nulls when the cores are not those of the earlier read. */
 function cpuPerCoreUsage(prev, current) {
   const cores = current?.perCore ?? [];
   const sameCores = prev?.perCore.length === cores.length;
@@ -378,9 +378,9 @@ function parseNetStats() {
   return { rxBytes, txBytes };
 }
 
-/** MB/s of a byte counter between two reads; 0 with no earlier read. */
+/** MB/s of a byte counter between two reads; null with fewer than two. */
 function rateMBs(prevBytes, bytes, elapsedSec) {
-  if (prevBytes == null || bytes == null || elapsedSec <= 0) return 0;
+  if (prevBytes == null || bytes == null || elapsedSec <= 0) return null;
   return Math.max(0, (bytes - prevBytes) / (1024 * 1024) / elapsedSec);
 }
 
