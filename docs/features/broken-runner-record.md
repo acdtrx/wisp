@@ -24,7 +24,6 @@ The specs on this branch describe it. Read these places first:
 - `docs/specs/API-RUNNERS.md`, Runners: "A broken runner's row in the list".
 - `docs/specs/API-HOST.md`, Overview: the broken row.
 - `docs/specs/UI.md`, Left Panel: the runner's colour and the broken row's line.
-- `docs/specs/UI-HOST.md`: Home says "broken".
 - `docs/specs/UI-RUNNER.md`: "A broken runner's page".
 - `docs/specs/ERROR-HANDLING.md`: `RUNNER_EXISTS`.
 
@@ -34,8 +33,8 @@ In short:
   runner is as it is: in the list, on the `runners` topic, in the overview, on Home.
 - Its detail, an edit, an image update and a start answer the read's error: `PARSE_ERROR`
   (422) for a record that is not JSON, `INTERNAL_ERROR` (500) for one that cannot be
-  opened. The reason says the line and column, or the system's words (as "permission
-  denied (EACCES)"), and never a piece of the file. No log line carries a piece of it
+  opened. The reason says the line and column when the parser gives them, or the
+  system's words (as "permission denied (EACCES)"), and never a piece of the file. No log line carries a piece of it
   either.
 - Delete works on it as on any runner: it ends the runs that are on, and removes every
   record, log and kept folder. It cannot depend on reading `runner.json`, nor on reading
@@ -54,10 +53,12 @@ In short:
   while it lasts. Its own routes answer the read's error, by the same two codes. It is
   removed with its runner.
 - The page: a broken runner's row in the left panel is red, says "Record unreadable" and
-  has no Run action; its page is the broken page the spec describes, with Delete; Home
-  says "broken" where it shows it. Containers have all three already
-  (`BrokenContainerPage.jsx`, the left panel's container row, Home's tile): one shape for
-  both kinds is better than a second copy.
+  has no Run action; its page is the broken page the spec describes, with Delete.
+  Containers have both already: one shape for both kinds is better than a second copy.
+- A runner whose `runs/` folder cannot be read is broken the same way, and does not fail
+  the list.
+- A delete removes `runner.json` last, as a container's removes `container.json`: one
+  that failed halfway is still listed, and can be run again.
 - The CLI: `wisp runners list` shows a broken runner as `containers list` shows a broken
   container.
 

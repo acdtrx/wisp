@@ -38,14 +38,16 @@ routes behave is in [API-RUNNERS.md](API-RUNNERS.md).
   record, log and kept folder. It is the only way to remove a runner's history at once.
 - **One runner whose `runner.json` cannot be read does not take the others with it**: it
   is listed as `broken`, with the reason, and every other runner is as it is. The reason
-  says where the record stops being JSON, or what the system said, and never quotes the
-  file.
+  says that the record is not valid JSON, with the line and column when they are known,
+  or what the system said, and never quotes the file.
 - **A broken runner can be deleted, and nothing else.** Its detail, an edit, an image
   update and a start answer the error that keeps its record from being read. Its runs
   that are on go to their end and can be stopped, and each run's record, log and output
   can still be read. What Wisp does by itself for every runner passes it over with a log
-  line. A record repaired by hand makes it a runner again at the next read. A folder with
-  no `runner.json` is not a runner.
+  line. A record repaired by hand makes it a runner again at the next read. A runner
+  whose runs cannot be listed is broken the same way. A folder with no `runner.json` is
+  not a runner, and a delete removes `runner.json` last, so one that failed is still
+  listed and can be run again.
 - What has to know what every runner uses, the removal of a bridge or an image, is
   refused while one is broken, and names it.
 - **A run whose record cannot be read is in no list**, so its runner and the other runs
