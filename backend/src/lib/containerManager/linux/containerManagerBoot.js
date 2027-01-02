@@ -1,35 +1,45 @@
 /**
  * The container passes of Wisp's start: closing the runs whose process ended
  * meanwhile, resuming a task an interrupted backup left paused, and autostart.
- * They run once, when containerd first answers,
+ * They run when containerd first answers,
  * which can be after the port opened (lib/containerBootSteps.js): each container is
  * acted on under the embedder's operation lock. One a command holds is passed
  * over, but for its run, which is closed when that command ends. `signal` ends a pass between two containers.
  */
 import { readContainerConfig } from './containerManagerConfigIo.js';
 import { tryAcquireOperationLock } from './containerOperationGuard.js';
-import { listContainers } from './containerManagerList.js';
+import { listContainers, readReadableContainers } from './containerManagerList.js';
 import { getTaskState, resumeContainer } from './containerManagerLifecycle.js';
 import { wasStartedOrStopped } from './containerManagerRestartState.js';
 import { closeEndedRun } from './containerManagerRunEnd.js';
 import { startContainer } from './containerManagerStart.js';
 
 /**
- * Close the run of every container whose process ended while Wisp was not there
- * to see it. Best-effort: logs and continues per container.
+ * Close the run of every container whose process ended unseen: while Wisp was down
+ * or containerd was away. At each time containerd answers again, not at the start
+ * alone. Best-effort: logs and continues per container. With containerd gone again
+ * it ends, for the next time.
  * @param {{ log: object, signal: AbortSignal }} opts
  */
-export async function closeEndedRunsAtBackendBoot({ log, signal }) {
+export async function closeEndedRuns({ log, signal }) {
   let list;
   try {
-    list = await listContainers();
+    list = await readReadableContainers();
   } catch (err) {
-    log.warn({ err }, 'Closing ended runs: listContainers failed');
+    log.warn({ err }, 'Closing ended runs: the containers could not be read');
     return;
   }
-  for (const c of list) {
+  for (const { name } of list) {
     if (signal.aborted) return;
-    if (c.state !== 'running' && c.state !== 'paused') await closeEndedRun(c.name);
+    try {
+      const task = await getTaskState(name);
+      if (task && task.status !== 'STOPPED') continue; // on: its lock is left to the commands
+    } catch (err) {
+      if (err.code === 'NO_CONTAINERD') return;
+      log.warn({ err, container: name }, 'Closing ended runs: the state of a container could not be read');
+      continue;
+    }
+    await closeEndedRun(name);
   }
 }
 

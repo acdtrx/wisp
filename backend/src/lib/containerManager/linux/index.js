@@ -37,6 +37,7 @@ export {
 export {
   listContainers,
   listReadableContainers,
+  subscribeContainerdReconnect,
   getContainerConfig,
   getRunningContainerCount,
   findContainersUsingStorageMount,
@@ -58,7 +59,7 @@ export { isTaskOn } from './containerTask.js';
 export { startContainer, restartContainer } from './containerManagerStart.js';
 
 export {
-  closeEndedRunsAtBackendBoot, startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
+  closeEndedRuns, startAutostartContainersAtBackendBoot, resumeStalePausedContainersAtBackendBoot,
 } from './containerManagerBoot.js';
 
 export { assertContainerNameAvailable, createContainer } from './containerManagerCreate.js';

@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { createEmitter } from './base/index.js';
 
 const connect = createEmitter('connect', () => null);
+/** containerd was away, and its events stream is open again. */
+const reconnect = createEmitter('reconnect', () => null);
 let connected = false;
 /** The steps begun, in order. */
 const ran = [];
@@ -24,8 +26,9 @@ mock.module(new URL('./containerManager/index.js', import.meta.url).href, {
   exports: {
     isContainerdConnected: () => connected,
     subscribeContainerdConnect: connect.subscribe,
+    subscribeContainerdReconnect: reconnect.subscribe,
     removeImageImportNamesAtBackendBoot: step('image names'),
-    closeEndedRunsAtBackendBoot: step('ended runs'),
+    closeEndedRuns: step('ended runs'),
     resumeStalePausedContainersAtBackendBoot: step('resume'),
     startAutostartContainersAtBackendBoot: step('autostart'),
   },
@@ -43,7 +46,11 @@ function containerdAnswers() {
   connect.emit();
 }
 
+/** Each test's Wisp: stopped before the next one starts. */
+let stopping = new AbortController();
 beforeEach(() => {
+  stopping.abort();
+  stopping = new AbortController();
   connected = false;
   ran.length = 0;
   during = {};
@@ -51,7 +58,7 @@ beforeEach(() => {
 
 test('with containerd answering at the start, the steps are done in order before the start goes on, and no connect runs them again', async () => {
   connected = true;
-  await runContainerBootSteps({ log, signal: new AbortController().signal });
+  await runContainerBootSteps({ log, signal: stopping.signal });
   assert.deepEqual(ran, ALL);
   containerdAnswers();
   await settled();
@@ -59,7 +66,7 @@ test('with containerd answering at the start, the steps are done in order before
 });
 
 test('with containerd down at the start, the start goes on; the steps run once, at the first connect', async () => {
-  await runContainerBootSteps({ log, signal: new AbortController().signal });
+  await runContainerBootSteps({ log, signal: stopping.signal });
   assert.deepEqual(ran, []);
   containerdAnswers();
   await settled();
@@ -72,7 +79,7 @@ test('with containerd down at the start, the start goes on; the steps run once, 
 test('a second connect while the late steps run does not begin them again', async () => {
   const gate = Promise.withResolvers();
   during.resume = () => gate.promise;
-  await runContainerBootSteps({ log, signal: new AbortController().signal });
+  await runContainerBootSteps({ log, signal: stopping.signal });
   containerdAnswers();
   await settled();
   containerdAnswers();
@@ -84,7 +91,6 @@ test('a second connect while the late steps run does not begin them again', asyn
 });
 
 test('Wisp stopping ends the late steps after the one that runs, and a connect after it runs none', async () => {
-  const stopping = new AbortController();
   during.resume = () => stopping.abort();
   await runContainerBootSteps({ log, signal: stopping.signal });
   containerdAnswers();
@@ -99,4 +105,35 @@ test('Wisp stopping ends the late steps after the one that runs, and a connect a
   containerdAnswers();
   await settled();
   assert.deepEqual(ran, []);
+});
+
+test('each time containerd was away the ended runs are closed, and no other step runs again', async () => {
+  connected = true;
+  await runContainerBootSteps({ log, signal: stopping.signal });
+  ran.length = 0;
+  for (const times of [1, 2]) {
+    reconnect.emit();
+    await settled();
+    assert.equal(ran.length, times);
+  }
+  assert.deepEqual(ran, ['ended runs', 'ended runs']);
+  stopping.abort();
+  reconnect.emit();
+  await settled();
+  assert.equal(ran.length, 2);
+});
+
+test('with containerd away while the steps run, the ended runs are closed again once they are done', async () => {
+  connected = true;
+  const gate = Promise.withResolvers();
+  during.autostart = () => gate.promise;
+  const start = runContainerBootSteps({ log, signal: stopping.signal });
+  await settled();
+  reconnect.emit();
+  await settled();
+  assert.deepEqual(ran, ['image names', 'ended runs', 'resume', 'autostart']);
+  gate.resolve();
+  await start;
+  await settled();
+  assert.deepEqual(ran, [...ALL, 'ended runs']);
 });

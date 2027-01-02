@@ -52,6 +52,10 @@ export function subscribeContainerdConnect() {
   return () => {};
 }
 
+export function subscribeContainerdReconnect() {
+  return () => {};
+}
+
 function noContainerd() {
   return containerError('NO_CONTAINERD', 'Not connected to containerd');
 }
@@ -120,7 +124,7 @@ export async function startContainer() {
   throw noContainerd();
 }
 
-export async function closeEndedRunsAtBackendBoot() {
+export async function closeEndedRuns() {
   /* no-op: no containerd */
 }
 

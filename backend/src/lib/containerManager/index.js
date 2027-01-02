@@ -30,7 +30,7 @@ export const subscribeImagesChange = impl.subscribeImagesChange;
 
 export const assertContainerState = impl.assertContainerState;
 export const startContainer = impl.startContainer;
-export const closeEndedRunsAtBackendBoot = impl.closeEndedRunsAtBackendBoot;
+export const closeEndedRuns = impl.closeEndedRuns;
 export const startAutostartContainersAtBackendBoot = impl.startAutostartContainersAtBackendBoot;
 export const resumeStalePausedContainersAtBackendBoot = impl.resumeStalePausedContainersAtBackendBoot;
 export const stopContainer = impl.stopContainer;
@@ -47,6 +47,7 @@ export const ensureImage = impl.ensureImage;
 export const assertContainerdConnected = impl.assertContainerdConnected;
 export const isContainerdConnected = impl.isContainerdConnected;
 export const subscribeContainerdConnect = impl.subscribeContainerdConnect;
+export const subscribeContainerdReconnect = impl.subscribeContainerdReconnect;
 export const renameContainer = impl.renameContainer;
 
 export const createContainerBackup = impl.createContainerBackup;

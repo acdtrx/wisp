@@ -225,6 +225,13 @@ const EVENTS_RECONNECT_MAX_MS = 30000;
 let eventsReconnectDelayMs = EVENTS_RECONNECT_INITIAL_MS;
 let eventsReconnectTimer = null;
 
+/** Notified each time the events stream is opened again after it broke, which is how a
+ *  containerd that restarts shows (isContainerdConnected stays true): events were missed
+ *  meanwhile. containerd may still be away, and the stream then breaks again. No replay. */
+const containerdReconnect = createEmitter('[containerManager] reconnect', () => containerState.logger);
+
+export const subscribeContainerdReconnect = containerdReconnect.subscribe;
+
 function scheduleEventsReconnect() {
   if (eventsReconnectTimer || !containerState.clients || !containerState.watchEvents) return;
   const delay = eventsReconnectDelayMs;
@@ -245,6 +252,7 @@ function scheduleEventsReconnect() {
     // store (no image event reached us meanwhile).
     refreshContainerListCache();
     announceImagesChange();
+    containerdReconnect.emit();
   }, delay);
 }
 

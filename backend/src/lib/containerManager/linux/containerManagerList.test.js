@@ -7,6 +7,7 @@
 import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +19,8 @@ after(() => rmSync(root, { recursive: true, force: true }));
 /** The faked containerd: each task's status by name; `down` fails every lookup. */
 const containerd = { tasks: new Map(), down: false, lookups: 0 };
 const signals = {};
+/** The events streams opened, in order. */
+const streams = [];
 
 const url = (path) => new URL(path, import.meta.url).href;
 mock.module(url('./containerManagerConnection.js'), {
@@ -26,8 +29,8 @@ mock.module(url('./containerManagerConnection.js'), {
     wrapContainerError,
     containerState: { connected: true, watchEvents: true, clients: {}, logger: null, containerStartTimes: new Map() },
     getClient: () => ({}),
-    callStream: () => { throw new Error('no events stream in this test'); },
-    subscribeContainerdConnect: () => () => {},
+    callStream: () => { streams.push(Object.assign(new EventEmitter(), { cancel() {} })); return streams.at(-1); },
+    subscribeContainerdConnect: (h) => { signals.connect = h; return () => {}; },
     subscribeContainerdDisconnect: (h) => { signals.disconnect = h; return () => {}; },
     subscribeContainerdConnectFailed: () => () => {},
     retryConnect: async () => {},
@@ -72,7 +75,7 @@ mock.module(url('./containerManagerRestartPolicy.js'), {
 
 const {
   findContainersUsingImage, getContainerConfig, listContainers, readContainerImageUsers, refreshContainerListCache,
-  subscribeContainerListChange,
+  subscribeContainerListChange, subscribeContainerdReconnect,
 } = await import('./containerManagerList.js');
 
 /** Each announcement the subscribers got: a list's names and states, or null for an error. */
@@ -178,4 +181,18 @@ test('each announcement comes with the list before it: null after an error and a
   assert.deepEqual(told.map(([list, previous]) => [list?.sort() ?? null, previous?.sort() ?? null]), [
     [['c'], null], [['c', 'd'], ['c']], [null, ['c', 'd']], [['c', 'd'], null],
   ]);
+});
+
+test('an events stream that broke is opened again, and that says containerd was away; the first one does not', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let times = 0;
+  const off = subscribeContainerdReconnect(() => { times += 1; });
+  signals.connect();
+  const opened = streams.length;
+  assert.equal(times, 0);
+  streams.at(-1).emit('error', new Error('Connection dropped'));
+  assert.equal(times, 0);
+  t.mock.timers.tick(1000);
+  assert.deepEqual([streams.length, times], [opened + 1, 1]);
+  off();
 });

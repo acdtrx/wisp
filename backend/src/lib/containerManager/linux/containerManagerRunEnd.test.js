@@ -44,14 +44,8 @@ const { createNewRun, listContainerRuns } = await import('./containerManagerLogs
 const { cleanupTask } = await import('./containerManagerLifecycle.js');
 const { handleContainerExit } = await import('./containerManagerRestartPolicy.js');
 const { cancelPendingRestart, getScheduledRestart } = await import('./containerManagerRestartState.js');
-mock.module(url('./containerManagerList.js'), {
-  exports: {
-    readReadableContainers: async () => [],
-    listContainers: async () => [...tasks].map(([name, task]) => ({ name, state: task?.status.toLowerCase() ?? 'stopped' })),
-  },
-});
 const { subscribeContainerChange } = await import('./containerManagerChange.js');
-const { closeEndedRunsAtBackendBoot } = await import('./containerManagerBoot.js');
+const { closeEndedRuns } = await import('./containerManagerBoot.js');
 
 containerState.clients = {
   tasks: {
@@ -133,14 +127,16 @@ test('with the container free, the run closes at the exit; a task deleted by a c
   assert.deepEqual(await lastRun('d'), { endedAt: ENDED.toISOString(), exitCode: 2 });
 });
 
-test('Wisp\'s start closes the runs whose process ended meanwhile, one a command holds once that ends, and no running one', async () => {
+test('the runs whose process ended unseen are closed, one a command holds once that ends, and no running one; a damaged record stops none', async () => {
   const stopped = { pid: 7, status: 'STOPPED', exitStatus: 4, exitedAt: ended };
   await container('ended', stopped);
   await container('held', stopped);
   await container('running', { pid: 8, status: 'RUNNING' });
   await container('host-restarted', null);
+  mkdirSync(join(root, 'damaged'));
+  writeFileSync(join(root, 'damaged', 'container.json'), '{');
   const release = tryLock('held');
-  await closeEndedRunsAtBackendBoot({ log: { warn: assert.fail }, signal: new AbortController().signal });
+  await closeEndedRuns({ log: { warn: assert.fail }, signal: new AbortController().signal });
   const closed = { endedAt: ENDED.toISOString(), exitCode: 4 };
   assert.deepEqual(await lastRun('ended'), closed);
   assert.deepEqual(await lastRun('running'), OPEN);
@@ -151,5 +147,18 @@ test('Wisp\'s start closes the runs whose process ended meanwhile, one a command
   release();
   await settled('held');
   assert.deepEqual(await lastRun('held'), closed);
-  assert.deepEqual((await Promise.all(told)).map(([name]) => name), ['ended', 'host-restarted', 'held']);
+  assert.deepEqual((await Promise.all(told)).map(([name]) => name).sort(), ['ended', 'held', 'host-restarted']);
+});
+
+test('with containerd away again, the runs stay open for its next answer', async () => {
+  await container('c', { pid: 7, status: 'STOPPED', exitStatus: 0, exitedAt: ended });
+  const { tasks: client } = containerState.clients;
+  const UNAVAILABLE = 14;
+  containerState.clients.tasks = { get: (request, metadata, options, reply) => reply(Object.assign(new Error('gone'), { code: UNAVAILABLE })) };
+  const pass = () => closeEndedRuns({ log: { warn: assert.fail }, signal: new AbortController().signal });
+  await pass();
+  assert.deepEqual(await lastRun('c'), OPEN);
+  containerState.clients.tasks = client;
+  await pass();
+  assert.deepEqual(await lastRun('c'), { endedAt: ENDED.toISOString(), exitCode: 0 });
 });
