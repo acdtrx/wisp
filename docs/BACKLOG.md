@@ -256,9 +256,6 @@ Read from the code while the docs were checked against it, and reproduced by no 
 **A backup to an adopted drive that is not mounted is not refused up front.** Where the
 mount point is writable the backup could land on the host's own disk.
 
-**An unknown app's page offers saves the server refuses.** The page shows the Environment
-group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metadata.app`.
-
 **Light theme: the running colour on the sidebar is 4.40:1.** `status-running` on
 `surface-sidebar` is under the 4.5:1 that `FRONTEND-RULES.md` asks for, and the comment in
 `index.css` that calls muted text the floor is wrong with it.

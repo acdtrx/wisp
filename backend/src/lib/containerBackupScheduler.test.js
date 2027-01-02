@@ -31,8 +31,8 @@ mockModule('./containerManager/index.js', [
   'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'listReadableContainers', 'deleteContainerBackup',
 ]);
 mockModule('./containerApps/index.js', [
-  'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertMountNotAppManaged',
-  'assertMountListNotAppManaged', 'assertDevicesNotAppManaged',
+  'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertEnvNotAppManaged', 'assertMountNotAppManaged',
+  'assertMountListNotAppManaged', 'assertDevicesNotAppManaged', 'prepareMountEdit',
 ]);
 mockModule('./settings.js', ['getSettings', 'listConfiguredBackupRoots']);
 mockModule('./backupDestinations.js', ['resolveBackupDestinations', 'backupToEachDestination']);

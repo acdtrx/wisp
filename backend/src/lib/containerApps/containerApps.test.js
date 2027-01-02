@@ -35,7 +35,7 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
         env,
         mounts: changes.mounts ?? box.config.mounts,
         devices: changes.devices ?? box.config.devices,
-        metadata: changes.metadata ?? box.config.metadata,
+        metadata: 'metadata' in changes ? changes.metadata : box.config.metadata,
       };
       const requiresRestart = box.running && restartSignature(box.config) !== before;
       if (requiresRestart) box.config.pendingRestart = { since: 'persist' };
@@ -55,6 +55,7 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
       return { content: box.files[mount].content };
     },
     getMountFileSize: async (_name, mount) => box.files[mount]?.content.length ?? null,
+    getMountFileMode: async (_name, mount) => (box.files[mount] ? box.files[mount].mode ?? 0o644 : null),
     execCommandInContainer: async (_name, cmd) => {
       box.execs.push(cmd);
       return box.reloadAnswer;
@@ -62,11 +63,22 @@ mock.module(new URL('../containerManager/index.js', import.meta.url).href, {
     deleteRemovedMountData: async () => {},
     createContainer: async () => ({ name: 'caddy' }),
     deleteContainer: async () => {},
-    updateContainerMount: async () => {},
+    updateContainerMount: async (_name, mount, changes) => {
+      box.config.mounts = box.config.mounts.map((m) => {
+        if (m.name !== mount) return m;
+        // Un-marking a secret empties its file and gives it the plain mode back.
+        if (m.secret && changes.secret === false) box.files[mount] = { content: '', mode: 0o644 };
+        return { ...m, ...changes };
+      });
+      return { requiresRestart: false };
+    },
   },
 });
 
-const { APP_REGISTRY, applyAppConfig, appPublishedLinks, assertDevicesNotAppManaged } = await import('./index.js');
+const {
+  APP_REGISTRY, applyAppConfig, appPublishedLinks, assertDevicesNotAppManaged, assertMountContentReadable, eject, maskContainerConfigSecrets,
+} = await import('./index.js');
+const { editContainerConfig, editContainerMountRow } = await import('../containerOperations.js');
 const { caddyAppModule } = await import('./caddy.js');
 
 const CERT = {
@@ -196,6 +208,58 @@ test('devices are refused on an app that derives them, and on no other container
   assert.deepEqual(refused, ['jellyfin']);
   assert.doesNotThrow(() => assertDevicesNotAppManaged({ metadata: {} }));
   assert.doesNotThrow(() => assertDevicesNotAppManaged({ metadata: { app: 'no-such-app' } }));
+});
+
+/** A stopped container of an app this Wisp does not have, its secret file written as every app's is. */
+function unknownAppBox() {
+  return {
+    config: {
+      name: 'box',
+      env: { TOKEN: { value: 'env-secret', secret: true }, MODE: { value: 'fast' } },
+      mounts: [
+        { type: 'file', name: 'passwords', containerPath: '/etc/passwords' },
+        { type: 'file', name: 'settings', containerPath: '/etc/settings' },
+      ],
+      metadata: { app: 'no-such-app', appConfig: { users: [{ name: 'ana', password: 'app-secret' }] } },
+    },
+    running: false,
+    files: { passwords: { content: 'file-secret', mode: 0o600 }, settings: { content: 'color: blue', mode: null } },
+    execs: [],
+    flagWrites: 0,
+  };
+}
+
+test("an unknown app's container shows no app config, and its secret files stay write-only", async () => {
+  box = unknownAppBox();
+  const shown = await maskContainerConfigSecrets(box.config);
+  assert.deepEqual(shown.metadata, { app: 'no-such-app' });
+  assert.doesNotMatch(JSON.stringify(shown), /app-secret|env-secret/);
+  assert.deepEqual(shown.mounts.map((m) => [m.name, m.secret, m.isSet]), [['passwords', true, true], ['settings', undefined, undefined]]);
+  await assert.rejects(async () => assertMountContentReadable(box.config, 'passwords'), { code: 'CONTAINER_MOUNT_SECRET' });
+  await assertMountContentReadable(box.config, 'settings');
+});
+
+test("an unknown app's container has its env and its mounts edited, as a plain one", async () => {
+  box = unknownAppBox();
+  await editContainerConfig({ name: 'box', changes: { envPatch: { MODE: { value: 'slow' } } }, log: console });
+  assert.deepEqual(box.config.env.MODE, { value: 'slow' });
+  const mounts = [...box.config.mounts.map((m) => ({ ...m, secret: m.name === 'passwords' })), { type: 'directory', name: 'data', containerPath: '/data' }];
+  await editContainerConfig({ name: 'box', changes: { mounts }, log: console });
+  assert.deepEqual(box.config.mounts.map((m) => m.name), ['passwords', 'settings', 'data']);
+});
+
+test("an unknown app's secret file is un-marked as any is: emptied, then readable", async () => {
+  box = unknownAppBox();
+  await editContainerMountRow('box', 'passwords', { secret: false });
+  assert.equal(box.files.passwords.content, '');
+  await assertMountContentReadable(box.config, 'passwords');
+});
+
+test("an unknown app's ejected container keeps its secret files secret", async () => {
+  box = unknownAppBox();
+  await eject('box');
+  assert.equal(box.config.metadata, null);
+  assert.deepEqual(box.config.mounts.map((m) => m.secret), [true, undefined]);
 });
 
 test('an app that derives devices says so', async () => {

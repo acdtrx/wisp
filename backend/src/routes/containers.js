@@ -851,7 +851,7 @@ export default async function containerRoutes(fastify) {
     },
     handler: async (request) => {
       const { name, mountName } = request.params;
-      assertMountContentReadable(await getContainerConfig(name), mountName);
+      await assertMountContentReadable(await getContainerConfig(name), mountName);
       return getMountFileTextContent(name, mountName);
     },
   });

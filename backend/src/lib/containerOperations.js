@@ -57,9 +57,11 @@ import {
   eject,
   maskContainerConfigSecrets,
   getAppModule,
+  assertEnvNotAppManaged,
   assertMountNotAppManaged,
   assertMountListNotAppManaged,
   assertDevicesNotAppManaged,
+  prepareMountEdit,
 } from './containerApps/index.js';
 import {
   startJob,
@@ -373,13 +375,13 @@ export async function editContainerConfig({ name, changes, log }) {
   const { name: requestedName, ...rest } = changes;
   const renameTo = 'name' in changes && requestedName !== name ? requestedName : null;
   const apply = async () => {
-    const setsEnvOrMounts = 'env' in rest || 'envPatch' in rest || 'mounts' in rest;
-    if (setsEnvOrMounts || 'devices' in rest) {
+    const setsEnv = 'env' in rest || 'envPatch' in rest;
+    if (setsEnv || 'mounts' in rest || 'devices' in rest) {
       const config = await getContainerConfig(name);
-      if (setsEnvOrMounts && config?.metadata?.app) {
-        throw createAppError('APP_CONFIG_ONLY', 'Use appConfig to configure app containers, or eject to generic first');
-      }
+      if (setsEnv) assertEnvNotAppManaged(config);
+      if ('mounts' in rest) assertMountListNotAppManaged(config);
       if ('devices' in rest) assertDevicesNotAppManaged(config);
+      if ('mounts' in rest) await prepareMountEdit(config);
     }
     let current = name;
     if (renameTo) {
@@ -508,6 +510,7 @@ export function editContainerMountRow(name, mountName, changes, { scope = null }
     const config = await getContainerConfig(name);
     assertMountNotAppManaged(config, mountName);
     assertAgentMayTouchMount(config, mountName, scope);
+    await prepareMountEdit(config);
     return updateContainerMount(name, mountName, changes);
   });
 }

@@ -17,6 +17,7 @@ import {
   getMountFileTextContent,
   putMountFileTextContent,
   getMountFileSize,
+  getMountFileMode,
   execCommandInContainer,
 } from '../containerManager/index.js';
 import { createAppError } from '../appErrors.js';
@@ -56,17 +57,15 @@ function reloadFailureDetail(result) {
 }
 
 /**
- * Mask app secrets in a container config response. Routes call this before
- * sending container details out over the wire.
+ * The record's `metadata` as answers show it: the app's config masked by its module.
+ * Without a module nothing says which of its values are secret, so it is left out.
  */
-export function maskAppSecrets(config) {
-  const appType = config?.metadata?.app;
-  if (!appType) return config;
-  const appModule = getAppModule(appType);
-  if (!appModule?.maskSecrets) return config;
-  const masked = { ...config, metadata: { ...config.metadata } };
-  masked.metadata.appConfig = appModule.maskSecrets(config.metadata.appConfig);
-  return masked;
+function maskAppMetadata(metadata) {
+  if (!metadata) return metadata;
+  const { appConfig, ...shown } = metadata;
+  const appModule = getAppModule(metadata.app);
+  if (!appModule || appConfig === undefined) return shown;
+  return { ...shown, appConfig: appModule.maskSecrets ? appModule.maskSecrets(appConfig) : appConfig };
 }
 
 /**
@@ -87,6 +86,38 @@ export function appSecretMountNames(config) {
  */
 const SECRET_FILE_MODE = 0o600;
 
+/**
+ * Names of the file mounts whose content is a secret of the container's app, which the
+ * record does not say: those its module declares, or, for an app with no module, those
+ * whose file is owner-only on disk, the mode every app's secret file is written at.
+ */
+async function appSecretFiles(config) {
+  const app = config?.metadata?.app;
+  if (!app) return new Set();
+  if (getAppModule(app)) return appSecretMountNames(config);
+  const names = new Set();
+  for (const mount of Array.isArray(config.mounts) ? config.mounts : []) {
+    if (mount?.type !== 'file') continue;
+    const mode = await getMountFileMode(config.name, mount.name);
+    if (mode !== null && (mode & 0o077) === 0) names.add(mount.name);
+  }
+  return names;
+}
+
+/**
+ * Mark the app's secret files `secret: true` in the record, where they then stay
+ * write-only as any container's do: when the app is ejected, and before an edit of the
+ * mounts of an app with no module, so that un-marking one empties it.
+ */
+async function storeAppSecretFlags(config) {
+  const appSecrets = await appSecretFiles(config);
+  for (const m of Array.isArray(config.mounts) ? config.mounts : []) {
+    if (appSecrets.has(m.name) && m.secret !== true) {
+      await updateContainerMount(config.name, m.name, { secret: true });
+    }
+  }
+}
+
 /** putMountFileTextContent options for one of an app's generated files. */
 function mountFileWriteOptions(appSecrets, mountName) {
   return appSecrets.has(mountName) ? { mode: SECRET_FILE_MODE } : {};
@@ -94,8 +125,8 @@ function mountFileWriteOptions(appSecrets, mountName) {
 
 /**
  * Whether a mount's content is write-only: a file mount stored with `secret: true`
- * (generic containers — the user's flag) or declared secret by the container's app
- * module. Same rule on every surface: the content route refuses it, payloads show
+ * (generic containers — the user's flag) or one of its app's secret files
+ * (`appSecretFiles`). Same rule on every surface: the content route refuses it, payloads show
  * `secret: true` with set/size metadata only.
  */
 function isMountContentSecret(mount, appSecrets) {
@@ -109,7 +140,7 @@ function isMountContentSecret(mount, appSecrets) {
  */
 async function describeMounts(config) {
   if (!Array.isArray(config.mounts)) return config.mounts;
-  const appSecrets = appSecretMountNames(config);
+  const appSecrets = await appSecretFiles(config);
   return Promise.all(config.mounts.map(async (m) => {
     if (!isMountContentSecret(m, appSecrets)) return m;
     const sizeBytes = await getMountFileSize(config.name, m.name);
@@ -120,13 +151,14 @@ async function describeMounts(config) {
 /**
  * Full outbound masking for a container config: env secrets become
  * `{ value: null, secret: true, isSet }`, secret file mounts are marked
- * (`describeMounts`), and the app's appConfig is masked via the app module.
+ * (`describeMounts`), and the app's appConfig is masked (`maskAppMetadata`).
  * Every surface that returns container details (REST routes, MCP tools) must
  * pass the config through here.
  */
 export async function maskContainerConfigSecrets(config) {
   if (!config) return config;
   const masked = { ...config, mounts: await describeMounts(config) };
+  if (config.metadata) masked.metadata = maskAppMetadata(config.metadata);
   if (config.env && typeof config.env === 'object') {
     const env = {};
     for (const [k, v] of Object.entries(config.env)) {
@@ -142,19 +174,19 @@ export async function maskContainerConfigSecrets(config) {
     }
     masked.env = env;
   }
-  return maskAppSecrets(masked);
+  return masked;
 }
 
 /**
  * Refuse reading a secret mount's content (`isMountContentSecret`) — for every
  * caller, session or token, admin or read. The manager refuses a stored
- * `secret: true` itself; this adds the mounts an app module declares secret,
+ * `secret: true` itself; this adds the app's own secret files (`appSecretFiles`),
  * which the manager knows nothing about. Unknown mount names fall through so
  * the manager's own 404 still applies.
  */
-export function assertMountContentReadable(config, mountName) {
+export async function assertMountContentReadable(config, mountName) {
   const mount = (Array.isArray(config?.mounts) ? config.mounts : []).find((m) => m?.name === mountName);
-  if (!mount || !isMountContentSecret(mount, appSecretMountNames(config))) return;
+  if (!mount || !isMountContentSecret(mount, await appSecretFiles(config))) return;
   throw createAppError(
     'CONTAINER_MOUNT_SECRET',
     `Mount "${mountName}" is secret`,
@@ -183,10 +215,21 @@ export function assertMountNotAppManaged(config, mountName) {
   );
 }
 
+/** Refuse an env change of an app container: its env is derived from appConfig. An app with no module owns nothing. */
+export function assertEnvNotAppManaged(config) {
+  const appType = config?.metadata?.app;
+  if (!getAppModule(appType)) return;
+  throw createAppError(
+    'APP_CONFIG_ONLY',
+    `The environment of this container is managed by the ${appType} app`,
+    'App env is derived from appConfig — configure the app, or eject to a generic container first',
+  );
+}
+
 /**
- * Refuse adding a mount to an app container (`APP_CONFIG_ONLY`): its mounts
- * are derived from appConfig, so the next app save would drop a hand-added one
- * and delete its Local data. A `metadata.app` with no registered module owns
+ * Refuse a mount added to an app container, or its list replaced (`APP_CONFIG_ONLY`):
+ * its mounts are derived from appConfig, so the next app save would drop a hand-added
+ * one and delete its Local data. A `metadata.app` with no registered module owns
  * nothing.
  */
 export function assertMountListNotAppManaged(config) {
@@ -212,6 +255,15 @@ export function assertDevicesNotAppManaged(config) {
     `Devices of this container are managed by the ${appType} app`,
     'App devices are derived from appConfig — configure the app, or eject to a generic container first',
   );
+}
+
+/**
+ * Before a caller's edit of mounts the asserts above let through: an app with no module
+ * has its secret files marked in the record first (`storeAppSecretFlags`).
+ */
+export async function prepareMountEdit(config) {
+  const app = config?.metadata?.app;
+  if (app && !getAppModule(app)) await storeAppSecretFlags(config);
 }
 
 /**
@@ -477,18 +529,13 @@ export async function applyAppConfig(name, newAppConfig, { certificate } = {}) {
  * previously written by the app are preserved. The user can keep using the
  * container as a regular configurable container from this point on.
  *
- * The mounts the app declared secret get a stored `secret: true` first, so
- * their content stays write-only once the module no longer speaks for them.
+ * The app's secret files get a stored `secret: true` first, so their content
+ * stays write-only once nothing speaks for them.
  */
 export async function eject(name) {
   const config = await getContainerConfig(name);
   if (!config?.metadata?.app) return;
-  const appSecrets = appSecretMountNames(config);
-  for (const m of Array.isArray(config.mounts) ? config.mounts : []) {
-    if (m.type === 'file' && appSecrets.has(m.name) && m.secret !== true) {
-      await updateContainerMount(name, m.name, { secret: true });
-    }
-  }
+  await storeAppSecretFlags(config);
   const nextMeta = { ...config.metadata };
   delete nextMeta.app;
   delete nextMeta.appConfig;

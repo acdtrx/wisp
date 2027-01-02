@@ -35,6 +35,7 @@
 - **A VM backup with a damaged manifest says so** — it was called a backup made by an older Wisp, with the advice to back the VM up again.
 - **The container MAC field's hint is right** — it said the DHCP lease follows the MAC address; the lease follows the container's name.
 - **MCP `deploy_container`'s example image** names `registry.example.com` in place of a private registry.
+- **A container of an app this Wisp does not have is edited as a plain one** — its page offers its environment and storage, and a save of the environment was refused with `APP_CONFIG_ONLY`, "eject first", where the page has no eject. Its stored app config, secrets included, was also answered as it is; it is now in no answer, and the files that app kept secret stay write-only.
 
 ## 2026-12-25
 

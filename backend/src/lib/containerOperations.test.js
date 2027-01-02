@@ -38,8 +38,8 @@ mockModule('./containerManager/index.js', [
   'getImageDigest', 'resolveContainerImageRef', 'isLocalImageRef', 'listContainerBackups', 'listReadableContainers',
 ]);
 mockModule('./containerApps/index.js', [
-  'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertMountNotAppManaged',
-  'assertMountListNotAppManaged', 'assertDevicesNotAppManaged',
+  'createAppContainer', 'applyAppConfig', 'eject', 'maskContainerConfigSecrets', 'getAppModule', 'assertEnvNotAppManaged', 'assertMountNotAppManaged',
+  'assertMountListNotAppManaged', 'assertDevicesNotAppManaged', 'prepareMountEdit',
 ]);
 mockModule('./hostCertificateStore.js', ['getHeldCertificate']);
 mockModule('./backupDestinations.js', ['resolveBackupDestinations', 'backupToEachDestination']);
@@ -91,7 +91,7 @@ beforeEach(() => {
 
 test('a rename sent with other changes renames, then its follow-ups, then the rest under the new name', async () => {
   await editContainerConfig({ name: 'a', changes: { name: 'b', envPatch: { K: { value: 'v' } } }, log });
-  assert.deepEqual(calls.slice(1), [
+  assert.deepEqual(calls.slice(2), [
     ['renameContainer', 'a', 'b'],
     ['renameWorkloadAssignment', 'container', 'a', 'b'],
     ['moveBackupStatus', { type: 'container', from: 'a', to: 'b' }],
@@ -108,7 +108,7 @@ test('a rename whose other changes fail answers their error, the rename and its 
     editContainerConfig({ name: 'a', changes: { name: 'b', envPatch: { K: { secret: true } } }, log }),
     (err) => err.code === 'CONFIG_ERROR',
   );
-  assert.deepEqual(names().slice(1), [
+  assert.deepEqual(names().slice(2), [
     'renameContainer', 'renameWorkloadAssignment', 'moveBackupStatus', 'unpublishContainer', 'publishContainer',
     'updateContainerConfig',
   ]);
