@@ -101,7 +101,8 @@ the state is `running`, is the one to use.
   restart or an update of Wisp, so the LAN's router sees a few addresses that stay. A run
   takes the first address no run that is on holds, and asks for its lease under it, so the
   address tends to get the same IP again.
-- **An address is a run's only while the run is on.** The next run most likely has the
+- **An address is a run's only while the run is on.** Its lease is given back to the
+  router at the run's end. The next run most likely has the
   same IP: a caller that holds a run's address checks the record before it trusts who
   answers. The record of an ended run keeps `ip` and `ip6`, as what it had, so the check
   is on the `state`, not on whether there is an address.

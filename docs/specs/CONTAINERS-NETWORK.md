@@ -15,8 +15,9 @@ setup puts on the host for it is in [DEPLOYMENT.md](DEPLOYMENT.md).
   the default route. For a VLAN, point it at a VLAN bridge; whether the host reaches it
   there depends on the host having an address on that VLAN.
 - **The address follows the container's name.** The DHCP daemon identifies a container by
-  its name, its network's and its interface's, not by its MAC, so the lease stays across
-  stops and starts.
+  its name, its network's and its interface's, not by its MAC. A stop and a delete give
+  the lease back to the router, and a start asks again under the same identity: a router
+  that keeps an address for a client it knows gives the same one.
 - **The bridge is checked before the network is set up**, because the CNI plugin would
   create a missing one as an orphan.
 - A namespace left from an earlier run is torn down first: its `eth0` would fail the new

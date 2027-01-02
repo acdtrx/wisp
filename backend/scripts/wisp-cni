@@ -8,6 +8,10 @@
 # CNI result, JSON on stdout (none for a del). A del needs no bridge: it finds the lease
 # by the container's name and the port in the container's namespace.
 #
+# A del gives the lease back first, through the DHCP plugin, and then has the bridge
+# plugin remove the port: the DHCP daemon sends the release from the port, and the
+# bridge plugin removes the port before it asks for the release.
+#
 # Every input is data this helper checks: the container's name, which also
 # names its network namespace (always Wisp's own, /var/run/netns/<container>),
 # the bridge and the MAC address. The network configuration is written here,
@@ -37,7 +41,9 @@ NAME="$2"
 NETNS="$NETNS_DIR/$NAME"
 
 PLUGIN="$CNI_BIN_DIR/bridge"
+IPAM_PLUGIN="$CNI_BIN_DIR/dhcp"
 [[ -f "$PLUGIN" && -x "$PLUGIN" ]] || fail "the CNI bridge plugin $PLUGIN is not installed: run setup"
+[[ "$1" != del || ( -f "$IPAM_PLUGIN" && -x "$IPAM_PLUGIN" ) ]] || fail "the CNI DHCP plugin $IPAM_PLUGIN is not installed: run setup"
 if [[ "$1" == add ]]; then
   [[ -d "/sys/class/net/$3/bridge" ]] || not_found "$3 is not a bridge on this host"
   [[ -e "$NETNS" ]] || not_found "no network namespace $NAME"
@@ -55,9 +61,15 @@ case "$1" in
 esac
 export CNI_COMMAND CNI_CONTAINERID="$NAME" CNI_NETNS="$NETNS" CNI_IFNAME=eth0 CNI_PATH="$CNI_BIN_DIR"
 
-rc=0
-capture "$CNI_SEC" "$PLUGIN" <<<"$NETCONF" || rc=$?
-(( rc == 124 )) && fail "the bridge plugin's $CNI_COMMAND did not finish within ${CNI_SEC} s"
-# A plugin's error is a JSON object on stdout, its log on stderr.
-(( rc == 0 )) || fail "the bridge plugin's $CNI_COMMAND failed (exit $rc): ${CAPTURED//$'\n'/ }${BOUNDED_ERR:+; $BOUNDED_ERR}"
+# plugin <its name in a message> <its file>: one CNI call, its result kept in CAPTURED.
+plugin() {
+  local rc=0
+  capture "$CNI_SEC" "$2" <<<"$NETCONF" || rc=$?
+  (( rc == 124 )) && fail "the $1 plugin's $CNI_COMMAND did not finish within ${CNI_SEC} s"
+  # A plugin's error is a JSON object on stdout, its log on stderr.
+  (( rc == 0 )) || fail "the $1 plugin's $CNI_COMMAND failed (exit $rc): ${CAPTURED//$'\n'/ }${BOUNDED_ERR:+; $BOUNDED_ERR}"
+}
+
+if [[ "$1" == del ]]; then plugin DHCP "$IPAM_PLUGIN"; fi
+plugin bridge "$PLUGIN"
 [[ -z "$CAPTURED" ]] || printf '%s\n' "$CAPTURED"
