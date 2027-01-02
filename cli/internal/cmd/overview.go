@@ -27,6 +27,7 @@ type overview struct {
 	Containers []struct {
 		Name            string  `json:"name"`
 		State           string  `json:"state"`
+		Error           string  `json:"error"` // why a broken one's record cannot be read
 		Image           string  `json:"image"`
 		UpdateAvailable bool    `json:"updateAvailable"`
 		IP              *string `json:"ip"`
@@ -103,13 +104,16 @@ func runOverview(ctx context.Context, c *call) error {
 			if ct.IP == nil && ct.LastKnownIP != nil {
 				notes = append(notes, "old address "+*ct.LastKnownIP+" (its last lease: another machine may hold it now)")
 			}
+			if ct.Error != "" {
+				notes = append(notes, ct.Error)
+			}
 			if ct.UpdateAvailable {
 				notes = append(notes, "image update available")
 			}
 			if ct.App != nil {
 				notes = append(notes, "app "+*ct.App)
 			}
-			t.row("  "+ct.Name, ct.State, orDash(ct.IP), orDash(ct.MDNSName), ct.Image, strings.Join(notes, ", "))
+			t.row("  "+ct.Name, ct.State, orDash(ct.IP), orDash(ct.MDNSName), orDash(&ct.Image), strings.Join(notes, ", "))
 		}
 		t.flush()
 	}

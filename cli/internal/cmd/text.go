@@ -62,7 +62,7 @@ func orNone(s *string) string {
 	return *s
 }
 
-// orDash is a table cell the API may send as null, or "—".
+// orDash is a table cell the API may send as null or not at all, or "—".
 func orDash(s *string) string {
 	if s == nil || *s == "" {
 		return "—"

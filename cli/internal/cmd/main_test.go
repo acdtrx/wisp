@@ -13,6 +13,17 @@ func containersRoute(f *fakeWisp) {
 	}
 }
 
+func TestABrokenContainerIsListedWithItsReason(t *testing.T) {
+	f, r := readWisp(t)
+	f.routes["GET /api/containers"] = func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"name":"damaged","type":"container","state":"broken","error":"not valid JSON: line 3 column 5"}]`))
+	}
+	r.do("containers", "list").wantCode(0)
+	if line(r.stdout.String(), "damaged", "broken", "—", "not valid JSON: line 3 column 5") == "" {
+		t.Fatalf("table:\n%s", r.stdout.String())
+	}
+}
+
 func TestWithTheEnvironmentAListIsATableOrTheAPIsJSON(t *testing.T) {
 	f := newFakeWisp(t, "1.0.0")
 	f.tokens["wisp_read_env"] = true

@@ -15,6 +15,7 @@ type containerRow struct {
 	Name             string `json:"name"`
 	Image            string `json:"image"`
 	State            string `json:"state"`
+	Error            string `json:"error"` // why a broken one's record cannot be read
 	UpdateAvailable  bool   `json:"updateAvailable"`
 	ScheduledRestart *struct {
 		Attempt int     `json:"attempt"`
@@ -46,6 +47,9 @@ func runContainersList(ctx context.Context, c *call) error {
 	t := newTable(c.env.Stdout, "NAME", "STATE", "IMAGE", "NOTES")
 	for _, r := range rows {
 		var notes []string
+		if r.Error != "" {
+			notes = append(notes, r.Error)
+		}
 		if r.UpdateAvailable {
 			notes = append(notes, "image update available")
 		}
@@ -55,7 +59,7 @@ func runContainersList(ctx context.Context, c *call) error {
 		if r.ScheduledRestart != nil {
 			notes = append(notes, fmt.Sprintf("restart %d at %s", r.ScheduledRestart.Attempt, epochText(r.ScheduledRestart.At)))
 		}
-		t.row(r.Name, r.State, r.Image, strings.Join(notes, ", "))
+		t.row(r.Name, r.State, orDash(&r.Image), strings.Join(notes, ", "))
 	}
 	return t.flush()
 }
