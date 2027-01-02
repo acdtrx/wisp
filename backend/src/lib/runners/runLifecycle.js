@@ -4,7 +4,7 @@
  *
  * Every run that is on has a handle here, which holds its pool address and
  * follows its end by a wait on its task (retried with a backoff when containerd
- * goes away). A restart of Wisp drops the handles and leaves the runs on; its
+ * goes away); only one whose record cannot be read has none (stopFollowing). A restart of Wisp drops the handles and leaves the runs on; its
  * start makes them again before the port opens (runnerBoot.js), so a run
  * started since is never taken for one a restart left.
  *
@@ -16,6 +16,7 @@
  */
 import { mkdir, open, stat } from 'node:fs/promises';
 
+import { isRecordUnreadable } from '../base/index.js';
 import { createAppError, errorBody } from '../appErrors.js';
 import { log } from '../log.js';
 import {
@@ -555,10 +556,26 @@ async function recordEnd(handle, { outcome, exitCode, endedAt = null, usage, err
       log().error({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] recording a run\'s end failed');
     }
   }
+  letGo(handle);
+}
+
+/** Drop the run's handle: its address is free, and what waited for its end goes on. */
+function letGo(handle) {
   handles.delete(keyOf(handle.runner, handle.run));
   if (handles.size === 0) stopAddressProbe();
   handle.markEnded();
   announceRunner(handle.runner);
+}
+
+/**
+ * Stop following a run whose record cannot be read, or is gone: nothing could be written
+ * of it. What containerd holds of it stays, its process on if it is, for its runner's
+ * delete to end (endUnfollowedRunsOf).
+ */
+async function stopFollowing(handle, err) {
+  await beginEnd(handle);
+  log().error({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] a run\'s record cannot be read or is gone: it is no longer followed');
+  letGo(handle);
 }
 
 /** Delete the run's folders that are not kept, and make what the kept ones hold readable; what fails is logged. */
@@ -672,9 +689,24 @@ function killHandle(handle) {
   }
 }
 
+/** How long a runner's delete waits for the runs it killed to end: well past the longest wait between two looks at a run. */
+const KILLED_END_WAIT_MS = 120_000;
+
+const stillOn = (runner, run) => createAppError('CONTAINERD_ERROR', `The run "${run}" of "${runner}" is still on after it was killed: delete the runner again`);
+
+/** Resolve once the killed run has ended; throw when its end has not begun within the wait. One that has begun comes to its end by itself. */
+async function killedRunEnded(handle) {
+  const waited = new AbortController();
+  await Promise.race([handle.ended, sleep(KILLED_END_WAIT_MS, waited.signal)]);
+  waited.abort();
+  if (!handle.ending) throw stillOn(handle.runner, handle.run);
+  await handle.ended;
+}
+
 /**
  * Kill every run of `runner` that is on, as its delete does, and resolve once
- * each has ended: those Wisp follows, then any containerd holds besides.
+ * each has ended: those Wisp follows, then any containerd holds besides. Throws
+ * when one is still on after its kill; it is followed as before.
  */
 export async function endRunsOf(runner) {
   const own = runHandlesOf(runner);
@@ -686,7 +718,7 @@ export async function endRunsOf(runner) {
       });
     }
   }
-  await Promise.all(own.map((h) => h.ended));
+  await Promise.all(own.map(killedRunEnded));
   await endUnfollowedRunsOf(runner);
 }
 
@@ -713,7 +745,7 @@ async function endUnfollowedRunsOf(runner) {
         log().warn({ err: err?.message || err, task: id, runner, run: labels[RUN_LABEL] }, '[runners] removing a run of a deleted runner failed');
       });
       if (await isTaskOn(id)) {
-        throw createAppError('CONTAINERD_ERROR', `The run "${labels[RUN_LABEL]}" of "${runner}" is still on after it was killed: delete the runner again`);
+        throw stillOn(runner, labels[RUN_LABEL]);
       }
     });
   }
@@ -803,13 +835,17 @@ async function settleCutStart(handle) {
   await recordEnd(handle, { outcome: askedOutcome(handle) ?? 'interrupted', exitCode: null, usage: null, error: null });
 }
 
-/** Settle a cut start; when containerd does not answer, ask again in the background, with a backoff. */
+/** Settle a cut start; when containerd does not answer, ask again in the background, with a backoff. One that has no record to settle is no longer followed. */
 async function settleOrAskAgain(handle, retryMs) {
   if (handle.detached) return;
   try {
     await settleCutStart(handle);
   } catch (err) {
     if (handle.detached) return;
+    if (isRecordUnreadable(err) || err?.code === 'RUNNER_RUN_NOT_FOUND') {
+      await stopFollowing(handle, err);
+      return;
+    }
     log().warn({ err: err?.message || err, runner: handle.runner, run: handle.run }, '[runners] telling how far a cut start got failed: asking again');
     sleep(retryMs, handle.abort.signal).then(() => settleOrAskAgain(handle, Math.min(retryMs * 2, WAIT_RETRY_MAX_MS)));
   }

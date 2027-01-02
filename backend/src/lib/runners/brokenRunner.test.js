@@ -284,6 +284,48 @@ test('a delete whose run is still on after its kill fails, and the runner is sti
   assert.equal(await deleteRunner('b'), 'done');
 });
 
+test('a delete does not wait without end for a run Wisp follows that its kill leaves on: it fails, and a second one finds the run again', async (t) => {
+  await create('b');
+  const run = await runIsOn('b');
+  writeFileSync(runJson('b', run), DAMAGED);
+  killFails = true;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const deleting = deleteRunner('b');
+  let status = null;
+  deleting.then((s) => { status = s; });
+  for (let i = 0; i < 50 && !status; i += 1) {
+    await new Promise(setImmediate);
+    t.mock.timers.tick(10_000);
+  }
+  assert.equal(status, 'error');
+  t.mock.timers.reset();
+  assert.ok(existsSync(runnerJson('b')));
+  killFails = false;
+  assert.equal(await deleteRunner('b'), 'done');
+  assert.deepEqual([tasks.size, isRunOn('b', run)], [0, false]);
+});
+
+test('a start that Wisp\'s restart cut is no longer followed once its record cannot be read, said once, and the runner\'s delete ends it', async () => {
+  const id = 'run-0b0000000001';
+  await create('b');
+  await addRun('b', 'calm-heron', {
+    state: 'starting', outcome: null, endedAt: null, network: { interface: 'br0', mac: '0b:00:00:00:00:01', ip: null, ip6: null },
+  });
+  containerdDown = true;
+  await takeUpRunsAtBoot();
+  assert.ok(isRunOn('b', 'calm-heron'));
+  writeFileSync(runJson('b', 'calm-heron'), DAMAGED);
+  addTask(id, { 'wisp.runner': 'b', 'wisp.run': 'calm-heron' });
+  containerdDown = false;
+  lines.length = 0;
+  await until('Wisp to let go of it', () => !isRunOn('b', 'calm-heron'));
+  assert.equal(tasks.get(id).status, 'RUNNING');
+  await new Promise((resolve) => setTimeout(resolve, 1200)); // past the next time it would be asked about
+  assert.equal(lines.filter((l) => l.includes('calm-heron')).length, 1);
+  assert.equal(await deleteRunner('b'), 'done');
+  assert.deepEqual([tasks.size, existsSync(path.join(runners, 'b'))], [0, false]);
+});
+
 test('a runner whose runs cannot be listed is broken the same way, and the others are as they are', async () => {
   await create('a');
   await create('b');
