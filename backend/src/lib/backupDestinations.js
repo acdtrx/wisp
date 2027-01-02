@@ -8,16 +8,21 @@
 import {
   getMountStatus, mountDisk, mountSMB, getDevices as getDiskDevices, refresh as refreshDiskSnapshot,
 } from './storage/index.js';
-import { createAppError, wrapAppError } from './appErrors.js';
+import { createAppError } from './appErrors.js';
 import { getSettings, getRawMounts } from './settings.js';
 
-/** What the reader of a failed mount does about it, by what was to be mounted. */
-function mountFailure(mount) {
-  const label = mount.label?.trim() || mount.mountPath;
-  if (mount.type !== 'disk') return `Share "${label}" could not be mounted: check it in Host → Host Mgmt, then try again`;
-  return getDiskDevices().some((d) => d.uuid === mount.uuid)
-    ? `Drive "${label}" could not be mounted: check it in Host → Host Mgmt, then try again`
-    : `Drive "${label}" is not connected: plug it in, then try again`;
+/**
+ * The refusal when `mount` could not be mounted: one sentence, what is wrong and then
+ * what to do. What the failure says goes between the two, in the cause, which the
+ * detail carries after the message; of a drive that is not connected it says nothing more.
+ */
+function mountRefusal(mount, failure) {
+  const name = `${mount.type === 'disk' ? 'Drive' : 'Share'} "${mount.label?.trim() || mount.mountPath}"`;
+  if (mount.type === 'disk' && !getDiskDevices().some((d) => d.uuid === mount.uuid)) {
+    return createAppError('BACKUP_MOUNT_FAILED', `${name} is not connected: plug it in and try again`);
+  }
+  const reason = (failure.raw ?? failure.message).replace(/[.\s]+$/, '');
+  return createAppError('BACKUP_MOUNT_FAILED', `${name} could not be mounted`, `${reason}; check it in Host → Host Mgmt and try again`);
 }
 
 /**
@@ -37,7 +42,7 @@ async function ensureMounted(mount) {
     }
   } catch (err) {
     if (await isMounted()) return;
-    throw wrapAppError('BACKUP_MOUNT_FAILED', mountFailure(mount), err);
+    throw mountRefusal(mount, err);
   }
 }
 

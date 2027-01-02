@@ -54,14 +54,21 @@ test('a drive that is not mounted is mounted for the backup, and one that is mou
   assert.equal(host.made.length, 1);
 });
 
-test('a drive that is away, or that does not mount, is refused by name, saying what to do', async () => {
-  host.fails = createAppError('DISK_MOUNT_UNAVAILABLE', 'Disk mount failed: no such filesystem');
+/** What a person reads when a backup to `id` is refused. */
+async function refusal(id) {
+  const err = await resolveBackupDestinations(['local', id]).then(() => assert.fail('not refused'), (e) => e);
+  const { error, detail } = errorBody(err);
+  assert.equal(error, 'BACKUP_MOUNT_FAILED');
+  return detail;
+}
+
+test('a drive that is away, or that does not mount, is refused by name: what is wrong, then what to do', async () => {
+  host.fails = createAppError('DISK_MOUNT_UNAVAILABLE', 'Disk mount failed: no disk with UUID AB-12', 'no disk with UUID AB-12');
   host.drives = [];
-  await assert.rejects(resolveBackupDestinations(['local', 'usb']), (err) => err.code === 'BACKUP_MOUNT_FAILED'
-    && /^Drive "USB backups" is not connected: plug it in/.test(errorBody(err).detail));
+  assert.equal(await refusal('usb'), 'Drive "USB backups" is not connected: plug it in and try again');
   host.drives = ['AB-12'];
-  await assert.rejects(resolveBackupDestinations(['usb']), (err) => err.code === 'BACKUP_MOUNT_FAILED'
-    && /^Drive "USB backups" could not be mounted: check it/.test(errorBody(err).detail));
+  host.fails = createAppError('DISK_MOUNT_UNAVAILABLE', 'Disk mount failed: wrong fs type.', 'wrong fs type.');
+  assert.equal(await refusal('usb'), 'Drive "USB backups" could not be mounted: wrong fs type; check it in Host → Host Mgmt and try again');
 });
 
 test('a share is mounted for its owner only, and refused by name when it does not mount', async () => {
@@ -70,8 +77,7 @@ test('a share is mounted for its owner only, and refused by name when it does no
   assert.deepEqual(host.made, [['//nas/backups', '/mnt/wisp/nas', { username: 'u', password: 'p', ownerOnly: true }]]);
   host.mounted.clear();
   host.fails = createAppError('SMB_UNAVAILABLE', 'Failed to mount //nas/backups', 'No route to host');
-  await assert.rejects(resolveBackupDestinations(['nas']), (err) => err.code === 'BACKUP_MOUNT_FAILED'
-    && /^Share "NAS" could not be mounted/.test(errorBody(err).detail));
+  assert.equal(await refusal('nas'), 'Share "NAS" could not be mounted: No route to host; check it in Host → Host Mgmt and try again');
 });
 
 test('a mount that another one beat to it is no failure: the destination is used', async () => {
