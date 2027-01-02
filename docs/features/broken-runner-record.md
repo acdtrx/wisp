@@ -62,6 +62,13 @@ In short:
 - The CLI: `wisp runners list` shows a broken runner as `containers list` shows a broken
   container.
 
+- Wisp stops following a run whose record cannot be read, whenever it finds that: at its
+  start, at the run's end, or while it settles a start its restart cut. Nothing waits for
+  such a run without end, so a delete of its runner always finishes or fails.
+- A delete that could not end a run's process leaves everything of that run in place,
+  in containerd too, so a second delete finds the run again and cannot remove the files
+  under a process that is still on.
+
 ## What is not part of this
 
 - A folder with no `runner.json` stays what it is: not a runner.

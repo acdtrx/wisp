@@ -52,7 +52,9 @@ routes behave is in [API-RUNNERS.md](API-RUNNERS.md).
   refused while one is broken, and names it.
 - **A run whose record cannot be read is in no list**, so its runner and the other runs
   are as they are. Its own routes answer the error of the read, and it leaves with its
-  runner, whose delete ends it when it is on.
+  runner, whose delete ends it when it is on. Wisp stops following such a run: a record
+  repaired by hand reads as it was written, and the run is taken up again at Wisp's next
+  start.
 
 ## Folders
 
