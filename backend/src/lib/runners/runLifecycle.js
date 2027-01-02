@@ -294,8 +294,14 @@ async function startUnderPoolMac(handle, opts) {
       const labels = await getOneOffTaskLabels(id);
       if (await isLeftoverOfEndedRun(id, labels)) {
         log().warn({ task: id, runner: labels[RUNNER_LABEL], run: labels[RUN_LABEL] }, '[runners] removing the leftover task of an ended run, to reuse its address');
-        await removeOneOffTask(id);
-        continue;
+        try {
+          await removeOneOffTask(id);
+          continue;
+        } catch (removeErr) {
+          log().warn({ err: removeErr?.message || removeErr, task: id }, '[runners] removing the leftover task failed: the next address is taken');
+          passedOver.add(mac);
+          continue;
+        }
       }
       log().warn({ task: id, runner: labels?.[RUNNER_LABEL], run: labels?.[RUN_LABEL] }, '[runners] a containerd container that is not an ended run\'s holds this pool address\'s id: the next address is taken');
       passedOver.add(mac);
@@ -690,8 +696,9 @@ const ADDRESS_RETRY_MS = 100;
 /**
  * End what containerd holds of `runner`'s runs once those Wisp follows have ended, found
  * by their labels: a run whose record could not be read when Wisp started is on, and has
- * no handle. Throws when one is still on after its kill; what else of it could not be
- * removed is left to the sweep of Wisp's next start.
+ * no handle. Throws when one is still on after its kill, all it has in containerd left
+ * for the next delete to find; what else could not be removed is left to the sweep of
+ * Wisp's next start.
  */
 async function endUnfollowedRunsOf(runner) {
   for (const { id, labels } of await listOneOffTasks()) {

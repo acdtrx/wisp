@@ -34,6 +34,8 @@ let publishGate = null;
 let containerdDown = false;
 /** When set, a removal waits for it once begun (`reached`): what it removes is still there. */
 let removeGate = null;
+/** When set, containerd refuses to delete a task: the removal leaves everything of it. */
+let removeFails = false;
 const usageReads = [];
 const strayNetns = new Set();
 
@@ -127,6 +129,7 @@ const containerManager = {
       removeGate.reached.resolve(id);
       await removeGate.open.promise;
     }
+    if (removeFails) throw new Error('the task cannot be deleted');
     removed.push(id);
     tasks.delete(id);
     strayNetns.delete(id);
@@ -198,6 +201,7 @@ beforeEach(async () => {
   publishGate = null;
   containerdDown = false;
   removeGate = null;
+  removeFails = false;
   runnerCount += 1;
   runner = {
     name: `r${runnerCount}`,
@@ -640,6 +644,17 @@ test('an address held by a run\'s container whose task runs is passed over, neve
   assert.equal(reused.network.mac, first.network.mac);
   exitTask(taskOf(reused).opts.id, 0);
   await until('ended', stateIs(third, 'ended'));
+
+  // A leftover that cannot be removed does not keep the next run from starting.
+  leaveTask(id, name, 'STOPPED', { exitStatus: 0 });
+  removeFails = true;
+  const fourth = await lifecycle.createRun(runner, {});
+  const beside = await until('running', stateIs(fourth, 'running'));
+  assert.notEqual(beside.network.mac, first.network.mac);
+  removeFails = false;
+  exitTask(taskOf(beside).opts.id, 0);
+  await until('ended', stateIs(fourth, 'ended'));
+  tasks.delete(id);
 });
 
 test('at Wisp\'s start: a starting run whose own task runs is followed as running, one whose task exited ends exited; one whose address holds another\'s container leaves it; an unreadable record skips only its run; leftovers are swept', async () => {

@@ -275,8 +275,11 @@ test('a delete whose run is still on after its kill fails, and the runner is sti
   breakRunner('b');
   addTask('run-0b0000000001', { 'wisp.runner': 'b', 'wisp.run': 'calm-heron' });
   killFails = true;
-  assert.equal(await deleteRunner('b'), 'error');
-  assert.equal((await listRunners())[0].state, 'broken');
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal(await deleteRunner('b'), 'error');
+    assert.equal((await listRunners())[0].state, 'broken');
+    assert.ok(existsSync(path.join(runners, 'b', 'runs')));
+  }
   killFails = false;
   assert.equal(await deleteRunner('b'), 'done');
 });

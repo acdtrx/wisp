@@ -271,14 +271,20 @@ async function removalStep(id, what, step) {
   }
 }
 
+/** What a removal throws for the step that failed it. */
+function removalError(id, err) {
+  return isWispError(err) ? err : containerError('CONTAINERD_ERROR', `Removing one-off task ${id} failed`, err?.message);
+}
+
+/** Whether the killed task `id` stopped, or went, within the wait. */
 async function settleKilledTask(id) {
   const deadline = Date.now() + KILL_SETTLE_MS;
   let sleepMs = 100;
   for (;;) {
     const task = await getTaskState(id);
-    if (!task || normalizeTaskStatus(task.status) === 'STOPPED') return;
+    if (!task || normalizeTaskStatus(task.status) === 'STOPPED') return true;
     const remaining = deadline - Date.now();
-    if (remaining <= 0) return;
+    if (remaining <= 0) return false;
     await new Promise((r) => setTimeout(r, Math.min(sleepMs, remaining)));
     sleepMs = Math.min(sleepMs * 2, 2000);
   }
@@ -288,27 +294,30 @@ async function settleKilledTask(id) {
  * Remove everything of the one-off task `id`: a task still on is killed
  * first; then the task, the containerd container, its snapshot, its CNI
  * attachment (the DHCP lease is released) and its netns. Idempotent: what is
- * gone already is skipped. Every step is tried; the first failure is thrown
- * once all have run.
+ * gone already is skipped. A task that could not be ended and deleted keeps all the
+ * rest, and that is thrown: containerd would delete the container under a process that
+ * is still on, and nothing could find that process again. From there every step is
+ * tried; the first failure is thrown once all have run.
  */
 export async function removeOneOffTask(id) {
   // The next task on this id is another run's: its first figure is a first one.
   forgetContainerStats(id);
-  const failures = [];
-  const keep = (err) => { if (err) failures.push(err); };
   const task = await getTaskState(id).catch(() => null /* unknown: the task delete below says whether one is there */);
   if (task && normalizeTaskStatus(task.status) !== 'STOPPED') {
-    keep(await removalStep(id, 'kill', () => signalOneOffTask(id, 'SIGKILL')));
-    await settleKilledTask(id).catch(() => { /* the delete below says whether it stopped */ });
+    const killError = await removalStep(id, 'kill', () => signalOneOffTask(id, 'SIGKILL'));
+    if (!(await settleKilledTask(id))) {
+      throw removalError(id, killError ?? containerError('CONTAINERD_ERROR', `One-off task ${id} is still on after it was killed`));
+    }
   }
-  keep(await removalStep(id, 'task delete', () => callUnary(getClient('tasks'), 'delete', { containerId: id })));
+  const taskError = await removalStep(id, 'task delete', () => callUnary(getClient('tasks'), 'delete', { containerId: id }));
+  if (taskError) throw removalError(id, taskError);
+
+  const failures = [];
+  const keep = (err) => { if (err) failures.push(err); };
   keep(await removalStep(id, 'container delete', () => callUnary(getClient('containers'), 'delete', { id })));
   keep(await removalStep(id, 'snapshot remove', () => callUnary(
     getClient('snapshots'), 'remove', { snapshotter: SNAPSHOTTER, key: id }, { deadlineMs: SNAPSHOT_REMOVE_DEADLINE_MS },
   )));
   keep(await removalStep(id, 'network teardown', () => teardownNetwork(id)));
-  if (failures.length > 0) {
-    const first = failures[0];
-    throw isWispError(first) ? first : containerError('CONTAINERD_ERROR', `Removing one-off task ${id} failed`, first?.message);
-  }
+  if (failures.length > 0) throw removalError(id, failures[0]);
 }
