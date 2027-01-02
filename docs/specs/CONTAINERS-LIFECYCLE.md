@@ -103,7 +103,8 @@ stop](#stop-kill-and-restart).
 - **The manager's own work takes it too**, through a function it is given when it is
   configured, since it cannot import the glue. A policy restart waits its turn again,
   autostart passes the container over, and the address check looks again a minute later.
-  For that moment a user's command is the one refused.
+  The closing of an ended run waits for the lock. For that moment a user's command is the
+  one refused.
 - What follows a rename, a delete or a Local DNS change outside the record (the section,
   the last backup attempt, the `.local` name) is in `lib/workloadFollowUps.js`. It is
   best-effort: a failure there is logged and does not fail the command.
@@ -113,14 +114,15 @@ stop](#stop-kill-and-restart).
 In this order, before the port opens:
 
 1. The configured host mounts are mounted, since a container's mounts may be on them.
-2. A paused container is resumed: its backup was cut short.
-3. Each container with `autostart` that is not running is started. A failure is logged and
+2. The run of a container whose process ended while Wisp was down is closed.
+3. A paused container is resumed: its backup was cut short.
+4. Each container with `autostart` that is not running is started. A failure is logged and
    does not stop the others.
-4. The `.local` names of the running containers are published.
+5. The `.local` names of the running containers are published.
 
 A container keeps running while Wisp restarts.
 
-**When containerd does not answer at the start**, the port opens without steps 2 and 3,
+**When containerd does not answer at the start**, the port opens without steps 2 to 4,
 and they run once, when containerd first answers. They do not run at a later reconnect,
 so a container stopped by hand stays stopped when containerd restarts. Nothing that was
 begun since Wisp started is undone by them.

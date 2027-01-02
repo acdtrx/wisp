@@ -34,9 +34,11 @@ beyond its type, and what the schema does not show.
   image digest. The newest runs are kept and older ones go when a new run is allocated.
 - The current run is the one whose sidecar has no end time. It is read from disk each
   time, so a container mid-run looks the same after a backend restart.
-- Whoever ends a task writes the end time and the exit code together. A task that exits by
-  itself is finalized on its exit event, under the container's operation lock, and only
-  while it is still the container's newest task.
+- Whoever ends a task writes the end time and the exit code together; the end time is the
+  moment the process ended. The run of a task that exits by itself is closed under the
+  container's operation lock, as soon as it is free, and only while no newer task runs.
+  One that ended while Wisp was down is closed when Wisp starts; when the host was
+  restarted meanwhile, its end is that start and its exit code is unknown.
 - The log stream delivers every line of a run once, in order: the history, then the tail
   from the byte where the history ended. A line reaches the client when it is complete,
   once it has grown past 64 KiB, or, for a last line without a newline, when the run ends.
