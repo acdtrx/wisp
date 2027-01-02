@@ -1,7 +1,8 @@
 /*
- * The mDNS bus reopen after a system bus failure, with dbus-next faked
- * (node --test --experimental-test-module-mocks) and the clock mocked: each
- * fake bus is healthy, or fails as soon as it is made, as the test says.
+ * The mDNS bus reopen after a system bus failure, and the retry of a registration
+ * avahi did not answer, with dbus-next faked (node --test
+ * --experimental-test-module-mocks) and the clock mocked: each fake bus is healthy,
+ * or fails as soon as it is made, as the test says.
  */
 import { EventEmitter } from 'node:events';
 import { mock, test } from 'node:test';
@@ -19,6 +20,10 @@ class FakeBus extends EventEmitter {
     this._connection = new EventEmitter();
     /** Whether EntryGroupNew answers on this bus (false: it hangs, as on a dead bus). */
     this.answersGroups = fake.answersGroups;
+    /** What avahi refuses an EntryGroupNew with on this bus, or null. */
+    this.refusal = null;
+    /** When each EntryGroupNew was asked for, in s. */
+    this.groupsAsked = [];
     /** group path -> the calls made on it */
     this.groups = new Map();
     fake.buses.push({ bus: this, at: Date.now() });
@@ -31,13 +36,18 @@ class FakeBus extends EventEmitter {
     const iface = new EventEmitter();
     if (name === 'org.freedesktop.Avahi' && path === '/') {
       iface.GetHostNameFqdn = async () => 'mi-nest.local';
-      iface.EntryGroupNew = () => (this.answersGroups
-        ? Promise.resolve(`/Client1/EntryGroup${++groupSeq}`)
-        : new Promise(() => { /* a dead bus never answers */ }));
+      iface.EntryGroupNew = () => {
+        this.groupsAsked.push(Date.now() / 1000);
+        if (this.refusal) return Promise.reject(this.refusal);
+        return this.answersGroups
+          ? Promise.resolve(`/Client1/EntryGroup${++groupSeq}`)
+          : new Promise(() => { /* a dead bus never answers */ });
+      };
     } else if (name === 'org.freedesktop.Avahi') {
       const calls = [];
       this.groups.set(path, calls);
       iface.AddAddress = async (...args) => { calls.push(['AddAddress', args[3], args[4]]); };
+      iface.AddService = async (...args) => { calls.push(['AddService', args[3], args[7]]); };
       iface.Commit = async () => { calls.push(['Commit']); };
       iface.Free = async () => { calls.push(['Free']); };
     }
@@ -59,7 +69,9 @@ mock.module(new URL('./forwarder.js', import.meta.url).href, {
 });
 mock.timers.enable({ apis: ['setTimeout', 'Date'] });
 
-const { configure, connect, disconnect, registerAddress } = await import('./avahi.js');
+const {
+  configure, connect, disconnect, registerAddress, deregisterAddress, registerService,
+} = await import('./avahi.js');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 
 /** Let promises settle between fake clock steps. */
@@ -162,5 +174,74 @@ test('a register in flight when the bus fails is published by the reopen, and no
   await advance(10);
   assert.equal(await inFlight, null);
   assert.equal(published().length, 1, 'still published after the stale register failed');
+  await disconnect();
+});
+
+/** A connected module whose avahi hangs: its bus, and what the journal got. */
+async function connectToHungAvahi() {
+  fake.healthy = true;
+  fake.answersGroups = false;
+  fake.buses.length = 0;
+  const journal = [];
+  const line = (level) => (fields, text) => journal.push({ level, of: fields.key ?? fields.serviceKey, text });
+  configure({ logger: { debug() {}, info: line('info'), warn: line('warn'), error: line('error') } });
+  await connect();
+  await settle();
+  journal.length = 0;
+  fake.answersGroups = true;
+  return { bus: fake.buses[0].bus, journal };
+}
+
+test('an address and a service avahi did not answer in time are tried again every half minute until they hold', async () => {
+  const { bus, journal } = await connectToHungAvahi();
+  const address = registerAddress('c', 'c', '10.0.0.5/24', null);
+  const service = registerService('s', 'my-wisp', '_wisp._tcp', 8080, {}, 'host.local');
+  await settle();
+  await advance(5);
+  assert.deepEqual([await address, await service], [null, false]);
+  await advance(100);
+  assert.ok(bus.groupsAsked.length >= 4, `${bus.groupsAsked.length} calls`);
+  assert.deepEqual(journal.map(({ level, of }) => [level, of]), [['warn', 'c'], ['warn', 's']], 'a line when each first fails, none per attempt');
+
+  bus.answersGroups = true;
+  await advance(35);
+  const calls = [...bus.groups.values()];
+  assert.deepEqual(calls, [
+    [['AddAddress', 'c.local', '10.0.0.5'], ['Commit']],
+    [['AddService', 'my-wisp', 8080], ['Commit']],
+  ]);
+  assert.deepEqual(journal.slice(2).map(({ level, of }) => [level, of]), [['info', 'c'], ['info', 's']], 'a line when each holds');
+
+  const asked = bus.groupsAsked.length;
+  await advance(120);
+  assert.equal(bus.groupsAsked.length, asked, 'no retry once they hold');
+  await disconnect();
+});
+
+test('a withdrawn name is not tried again, nor any after the disconnect', async () => {
+  const { bus } = await connectToHungAvahi();
+  registerAddress('gone', 'gone', '10.0.0.5/24', null);
+  await settle();
+  await advance(5);
+  await deregisterAddress('gone');
+  await advance(120);
+  assert.equal(bus.groupsAsked.length, 1);
+
+  registerAddress('c', 'c', '10.0.0.6/24', null);
+  await settle();
+  await advance(5);
+  await disconnect();
+  await advance(120);
+  assert.equal(bus.groupsAsked.length, 2);
+  assert.equal(fake.buses.length, 1);
+});
+
+test('a registration avahi refused is left as it is', async () => {
+  const { bus, journal } = await connectToHungAvahi();
+  bus.refusal = new Error('Too many objects');
+  assert.equal(await registerAddress('c', 'c', '10.0.0.5/24', null), null);
+  await advance(120);
+  assert.equal(bus.groupsAsked.length, 1);
+  assert.deepEqual(journal.map(({ level, of }) => [level, of]), [['warn', 'c']]);
   await disconnect();
 });

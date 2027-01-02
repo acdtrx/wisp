@@ -11,7 +11,8 @@
  * All avahi calls are best-effort: a failure never breaks a VM or container
  * operation. Every call is bounded (`bounded`): a hung avahi-daemon answers
  * nothing, and an unbounded call would stall the workload's mDNS chain, and
- * every later operation queued behind it, for good.
+ * every later operation queued behind it, for good. A registration that ran
+ * into the bound is tried again (retryTimedOut).
  */
 import dbus from 'dbus-next';
 
@@ -69,11 +70,13 @@ const state = {
   bus: null,
   server: null,
   /**
-   * key -> { group: GroupHandle | null, host, ip4, ip6, fqdn }
+   * key -> { group: GroupHandle | null, timedOut, fill, logCtx, host, ip4, ip6, fqdn }
    * GroupHandle = { iface: EntryGroup proxy iface, path: its object path }
+   * `fill` and `logCtx` are commitGroup's; `timedOut`: unpublished because a call
+   * ran into its bound, so retryTimedOut tries it again.
    */
   entries: new Map(),
-  /** serviceKey -> { group: GroupHandle | null, instanceName, type, port, txt, host } */
+  /** serviceKey -> { group, timedOut, fill, logCtx, instanceName, type, port, txt, host } */
   services: new Map(),
   /**
    * group path -> { handle, fill, logCtx, groupState, republishing, republishAgain }
@@ -147,8 +150,10 @@ async function ensureBus() {
 function forgetAvahiState() {
   state.server = null;
   state.groups.clear();
-  for (const entry of state.entries.values()) entry.group = null;
-  for (const svc of state.services.values()) svc.group = null;
+  for (const wanted of [...state.entries.values(), ...state.services.values()]) {
+    wanted.group = null;
+    wanted.timedOut = false; // reregisterAll is what tries it again
+  }
   for (const record of state.browses.values()) resetBrowseRecord(record);
   state.pendingBrowseSignals.clear();
 }
@@ -251,16 +256,20 @@ async function installAvahiWatch() {
   }
 }
 
-async function ensureServer() {
+async function openServer() {
   if (state.server) return state.server;
+  const bus = await ensureBus();
+  const obj = await bounded(bus.getProxyObject(AVAHI_BUS_NAME, AVAHI_SERVER_PATH), 'server introspection');
+  state.server = obj.getInterface(AVAHI_SERVER_IFACE);
+  return state.server;
+}
+
+/** openServer for the callers that do without avahi: null when it is not reachable. */
+async function ensureServer() {
   try {
-    const bus = await ensureBus();
-    const obj = await bounded(bus.getProxyObject(AVAHI_BUS_NAME, AVAHI_SERVER_PATH), 'server introspection');
-    state.server = obj.getInterface(AVAHI_SERVER_IFACE);
-    return state.server;
+    return await openServer();
   } catch (err) {
     state.logger?.warn?.({ err: err?.message || err }, '[mdns] avahi server not reachable; its callers do nothing until it is');
-    state.server = null;
     return null;
   }
 }
@@ -287,10 +296,9 @@ async function refreshHostFqdn() {
   }
 }
 
-/** @returns {Promise<GroupHandle|null>} null when avahi is unavailable */
+/** @returns {Promise<GroupHandle>} */
 async function createGroup() {
-  const server = await ensureServer();
-  if (!server) return null;
+  const server = await openServer();
   const pending = server.EntryGroupNew();
   let path;
   try {
@@ -342,6 +350,82 @@ async function commitGroup(handle, fill, logCtx) {
   } catch (err) {
     await freeGroup(handle); // never published; the caller records the failure
     throw err;
+  }
+}
+
+/**
+ * Publish `record`, the wanted address or service under `key` in `wanted`
+ * (state.entries or state.services). Resolves whether it is published.
+ *
+ * The record is in its map from the start, without a group until its commit
+ * lands: a bus that fails meanwhile leaves it there for the reopen's
+ * reregisterAll, which replaces it. A publish whose record was replaced or
+ * removed before it landed frees its own group.
+ */
+async function publish(wanted, key, record) {
+  try {
+    const group = await createGroup();
+    await commitGroup(group, record.fill, record.logCtx);
+    if (wanted.get(key) !== record) {
+      await freeGroup(group);
+      return false;
+    }
+    record.group = group;
+    if (record.timedOut) state.logger?.info?.(record.logCtx, '[mdns] registration that timed out is published');
+    record.timedOut = false;
+    return true;
+  } catch (err) {
+    if (wanted.get(key) !== record) return false;
+    // With no bus, its reopen registers everything again.
+    if (err.code === 'AVAHI_TIMEOUT' && state.bus) {
+      if (!record.timedOut) noteTimedOut(record, err);
+      return false;
+    }
+    // Refused, or avahi is away: NameOwnerChanged registers it again.
+    record.timedOut = false;
+    state.logger?.warn?.({ ...record.logCtx, err: err?.message || err }, '[mdns] registration failed');
+    return false;
+  }
+}
+
+/** How often the registrations that ran into the call bound are tried again. */
+const RETRY_TIMED_OUT_MS = 30_000;
+let retryTimer = null;
+
+function noteTimedOut(record, err) {
+  record.timedOut = true;
+  state.logger?.warn?.(
+    { ...record.logCtx, err: err.message },
+    `[mdns] registration timed out; trying it again every ${RETRY_TIMED_OUT_MS / 1000} s`,
+  );
+  scheduleRetry();
+}
+
+function scheduleRetry() {
+  if (retryTimer || !state.open) return;
+  retryTimer = setTimeout(async () => {
+    await retryTimedOut();
+    retryTimer = null;
+    if (timedOutRegistrations().length > 0) scheduleRetry();
+  }, RETRY_TIMED_OUT_MS);
+  retryTimer.unref?.();
+}
+
+function timedOutRegistrations() {
+  return [state.entries, state.services].flatMap((wanted) => (
+    [...wanted].filter(([, record]) => record.timedOut).map(([key, record]) => ({ wanted, key, record }))
+  ));
+}
+
+/**
+ * One pass over them. It ends at the first that times out again: avahi still
+ * answers nothing, and each further call would only queue up at it.
+ */
+async function retryTimedOut() {
+  for (const { wanted, key, record } of timedOutRegistrations()) {
+    if (wanted.get(key) !== record || !record.timedOut) continue; // withdrawn or replaced meanwhile
+    await publish(wanted, key, record);
+    if (record.timedOut) return;
   }
 }
 
@@ -398,10 +482,13 @@ async function republishGroup(record) {
     // A timed-out Commit leaves a filled group whose Commit is still queued at
     // the daemon: it publishes once avahi resumes, so keep it. A failed Reset or
     // fill left the group empty and uncommitted: drop it, and mark its owner
-    // unpublished (group: null) so the next register recreates it.
+    // unpublished (group: null) so the next register recreates it, or the retry
+    // when it was the call bound.
     if (committing) return;
     for (const owner of [...state.entries.values(), ...state.services.values()]) {
-      if (owner.group === handle) owner.group = null;
+      if (owner.group !== handle) continue;
+      owner.group = null;
+      if (err.code === 'AVAHI_TIMEOUT') noteTimedOut(owner, err);
     }
     await freeGroup(handle);
   } finally {
@@ -482,6 +569,8 @@ export async function connect({ hostInterface = null } = {}) {
 export async function disconnect() {
   state.open = false;
   clearReopen();
+  clearTimeout(retryTimer);
+  retryTimer = null;
   await stopForwarder();
   for (const entry of state.entries.values()) await freeGroup(entry.group);
   state.entries.clear();
@@ -523,23 +612,15 @@ export async function registerAddress(key, preferredName, ip4OrCidr, ip6OrCidr) 
       && current.ip4 === ip4 && current.ip6 === ip6) {
     return current.fqdn;
   }
-  // The wanted entry is in the map from the start, without a group until its
-  // commit lands: a bus that fails meanwhile leaves it there for the reopen's
-  // reregisterAll, which replaces it. A register whose entry was replaced or
-  // removed before it landed frees its own group.
   const fqdn = `${host}.local`;
-  const record = { group: null, host, ip4, ip6, fqdn };
-  state.entries.set(key, record);
-  if (current) await freeGroup(current.group);
-
-  try {
-    const group = await createGroup();
-    if (!group) return null; // avahi unavailable: the entry waits for NameOwnerChanged
+  const record = {
+    group: null, timedOut: false, host, ip4, ip6, fqdn,
+    logCtx: { key, fqdn, ip4, ip6 },
     // One entry group carries both families: dual-stack resolvers query A and
     // AAAA together, and an unanswered family stalls them for its full local
     // timeout (~5s on macOS). Avahi has no negative-response support, so the
     // only cure is answering both queries with real records.
-    await commitGroup(group, async (iface) => {
+    fill: async (iface) => {
       for (const address of [ip4, ip6]) {
         if (!address) continue;
         await bounded(iface.AddAddress(
@@ -550,17 +631,11 @@ export async function registerAddress(key, preferredName, ip4OrCidr, ip6OrCidr) 
           address,
         ), 'AddAddress');
       }
-    }, { key, fqdn });
-    if (state.entries.get(key) !== record) {
-      await freeGroup(group);
-      return null;
-    }
-    record.group = group;
-    return fqdn;
-  } catch (err) {
-    state.logger?.warn?.({ err: err?.message || err, host, ip4, ip6 }, '[mdns] registerAddress failed');
-    return null;
-  }
+    },
+  };
+  state.entries.set(key, record);
+  if (current) await freeGroup(current.group);
+  return await publish(state.entries, key, record) ? fqdn : null;
 }
 
 export async function deregisterAddress(key) {
@@ -601,16 +676,10 @@ export async function registerService(serviceKey, instanceName, type, port, txt,
 
   const txtPairs = txtMapToAvahi(txt);
   const current = state.services.get(serviceKey);
-  // In the map from the start, as registerAddress's entry: a failed bus leaves
-  // it for the reopen's reregisterAll.
-  const record = { group: null, instanceName, type, port, txt, host };
-  state.services.set(serviceKey, record);
-  if (current) await freeGroup(current.group);
-
-  try {
-    const group = await createGroup();
-    if (!group) return false; // avahi unavailable: the service waits for NameOwnerChanged
-    await commitGroup(group, (iface) => bounded(iface.AddService(
+  const record = {
+    group: null, timedOut: false, instanceName, type, port, txt, host,
+    logCtx: { serviceKey, instanceName, type, port },
+    fill: (iface) => bounded(iface.AddService(
       AVAHI_IF_UNSPEC,
       AVAHI_PROTO_UNSPEC,
       AVAHI_FLAG_DEFAULT,
@@ -620,17 +689,11 @@ export async function registerService(serviceKey, instanceName, type, port, txt,
       host,        // SRV target host (must be a name avahi or another stack publishes)
       port,
       txtPairs,
-    ), 'AddService'), { serviceKey, instanceName, type });
-    if (state.services.get(serviceKey) !== record) {
-      await freeGroup(group);
-      return false;
-    }
-    record.group = group;
-    return true;
-  } catch (err) {
-    state.logger?.warn?.({ err: err?.message || err, instanceName, type, port }, '[mdns] registerService failed');
-    return false;
-  }
+    ), 'AddService'),
+  };
+  state.services.set(serviceKey, record);
+  if (current) await freeGroup(current.group);
+  return publish(state.services, serviceKey, record);
 }
 
 export async function deregisterService(serviceKey) {
