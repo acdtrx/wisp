@@ -40,6 +40,7 @@
 - **A VM started again right after its guest shut down no longer fails the stop** — Wisp looked for the VM in its list of states, which could miss the moment it was off, and the stop then ended after 5 minutes with `VM_STOP_TIMEOUT`.
 - **A stopped container has no pid** — one whose process had ended by itself, as between two restarts of a crash loop, was answered as `stopped` with the pid of the process that was gone, and `wisp containers show` printed it. A pid is now that of a running or paused process, or `null`.
 - **An app's refusal of its config shows no secret** — what the app printed went to the page, the CLI, agents and the journal as it was, a password or a key in it too. Every secret value Wisp holds for that container, of the config being saved and of the one it replaces, is now `<secret>` there; one under 6 characters is left, since it is as likely a word.
+- **A backup to an adopted drive mounts it, or is refused** — with the drive not mounted the backup started and then failed on its folder, or could land on the host's own disk. A drive is now treated as a share is: the backup, the nightly run's and a restore's included, mounts it, and when it cannot, the drive being away included, answers `BACKUP_MOUNT_FAILED` at once, naming the drive and what to do.
 
 ## 2026-12-25
 

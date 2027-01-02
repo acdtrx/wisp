@@ -1,12 +1,40 @@
 /**
  * Backup destinations for the one backup orchestration (lib/workloadBackup.js):
  * turns client-facing destination ids (`'local'` or the configured
- * `backupMountId`) into absolute roots, auto-mounting an unmounted SMB share
- * on the way, and runs one backup per destination as a job's progress.
+ * `backupMountId`) into absolute roots, mounting an SMB share or an adopted
+ * drive that is not mounted on the way, and runs one backup per destination as
+ * a job's progress.
  */
-import { getMountStatus, mountSMB } from './storage/index.js';
-import { createAppError } from './appErrors.js';
+import {
+  getMountStatus, mountDisk, mountSMB, getDevices as getDiskDevices, refresh as refreshDiskSnapshot,
+} from './storage/index.js';
+import { createAppError, wrapAppError } from './appErrors.js';
 import { getSettings, getRawMounts } from './settings.js';
+
+/** What the reader of a failed mount does about it, by what was to be mounted. */
+function mountFailure(mount) {
+  const label = mount.label?.trim() || mount.mountPath;
+  if (mount.type !== 'disk') return `Share "${label}" could not be mounted: check it in Host → Host Mgmt, then try again`;
+  return getDiskDevices().some((d) => d.uuid === mount.uuid)
+    ? `Drive "${label}" could not be mounted: check it in Host → Host Mgmt, then try again`
+    : `Drive "${label}" is not connected: plug it in, then try again`;
+}
+
+/** Mount the backup mount unless it is mounted; BACKUP_MOUNT_FAILED when it cannot be. */
+async function ensureMounted(mount) {
+  const { mounted } = await getMountStatus(mount.mountPath);
+  if (mounted) return;
+  try {
+    if (mount.type === 'disk') {
+      await mountDisk(mount.uuid, mount.mountPath, { fsType: mount.fsType, readOnly: mount.readOnly });
+      refreshDiskSnapshot();
+    } else {
+      await mountSMB(mount.share, mount.mountPath, { username: mount.username, password: mount.password, ownerOnly: true });
+    }
+  } catch (err) {
+    throw wrapAppError('BACKUP_MOUNT_FAILED', mountFailure(mount), err);
+  }
+}
 
 /**
  * Resolve destination ids to backup roots, from the settings as they are now.
@@ -14,7 +42,7 @@ import { getSettings, getRawMounts } from './settings.js';
  * @param {string[] | undefined} destinationIds - `'local'` and/or the configured backupMountId; none means `['local']`
  * @returns {Promise<Array<{ id: string, path: string, label: string }>>}
  * @throws BACKUP_DEST_UNKNOWN (422) - id is neither 'local' nor the configured backup mount
- * @throws BACKUP_MOUNT_FAILED (503) - SMB share could not be mounted
+ * @throws BACKUP_MOUNT_FAILED (503) - the share or the drive is not mounted and could not be
  * @throws BACKUP_DEST_NONE (422) - nothing resolved to a usable root
  */
 export async function resolveBackupDestinations(destinationIds) {
@@ -36,20 +64,7 @@ export async function resolveBackupDestinations(destinationIds) {
       }
       const mountPath = dest.mountPath;
       if (!mountPath) continue;
-      if (dest.type === 'smb') {
-        const { mounted } = await getMountStatus(mountPath);
-        if (!mounted) {
-          try {
-            await mountSMB(dest.share, mountPath, { username: dest.username, password: dest.password, ownerOnly: true });
-          } catch (mountErr) {
-            throw createAppError(
-              'BACKUP_MOUNT_FAILED',
-              'Network mount failed',
-              mountErr.message || 'Could not mount network share. Mount it from Host Mgmt first.',
-            );
-          }
-        }
-      }
+      await ensureMounted(dest);
       destinations.push({
         id,
         path: mountPath,
