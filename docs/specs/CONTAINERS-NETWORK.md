@@ -9,6 +9,8 @@ setup puts on the host for it is in [DEPLOYMENT.md](DEPLOYMENT.md).
   and an address from the LAN's DHCP server. It is reached at that address from the LAN
   and from the host. No port is published or mapped, and the image's exposed ports are
   information only.
+- A new container's MAC is drawn at random among those no other container has. A MAC set
+  by hand is the operator's to keep apart from the others.
 - A new container joins the default bridge: `WISP_DEFAULT_BRIDGE`, else the one that holds
   the default route. For a VLAN, point it at a VLAN bridge; whether the host reaches it
   there depends on the host having an address on that VLAN.

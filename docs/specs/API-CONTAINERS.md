@@ -46,8 +46,7 @@ the events stream are [API.md](API.md)'s. This file holds what those do not show
 - **A secret is never in an answer.** What stands in its place:
   [CONTAINERS-CONFIG.md](CONTAINERS-CONFIG.md#secrets), and for an app's config
   [CUSTOM-APPS.md](CUSTOM-APPS.md).
-- In a detail, `pid` is `null` without a task and `uptime` is `null` unless the container
-  runs; neither is a 0. `mdnsHostname` is there while Wisp publishes the name.
+- In a detail, `pid` and `uptime` are `null` unless the container runs; neither is a 0. `mdnsHostname` is there while Wisp publishes the name.
 - The list carries what the sidebar and the Backups page show. A container's section is
   not in it: that is `GET /api/sections`.
 - **`GET …/mounts/usage`** measures each mount when asked, which can take seconds.

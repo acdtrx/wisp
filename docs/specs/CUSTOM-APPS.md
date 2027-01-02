@@ -18,9 +18,9 @@ the container's env, mounts, files and devices from it. The apps are in
   layer uses it as any caller does.
 - The image is the user's to change. So are the settings no app derives: limits, network,
   services, start-up.
-- When `metadata.app` names no app Wisp has, the mount routes work as on a plain
-  container, but a `PATCH` of `envPatch` or `mounts` is still `APP_CONFIG_ONLY`, until the
-  container is ejected.
+- When `metadata.app` names no app Wisp has, the container is a plain one to every route:
+  its env and its mounts are edited as any container's. Its stored app config is shown to
+  no caller, since nothing here knows which of its values are secret.
 
 ## Eject
 
@@ -87,8 +87,9 @@ What a save does while the container is on:
   sets nothing.
 - **A config the app refuses is rolled back**: the record, the files, the renamed mounts
   and the restart flag are as they were before the save, which fails with
-  `APP_RELOAD_FAILED` and the app's own message. The app went on with its old config, so
-  the disk matches what runs.
+  `APP_RELOAD_FAILED` and the app's own message, with every secret value Wisp holds for
+  the container masked in it. The app went on with its old config, so the disk matches
+  what runs.
 - A reload command that could not run at all says nothing about the config: the save is
   kept and `pendingRestart` is set.
 - **The data of a mount the save drops is deleted only once the save stands.** A refused

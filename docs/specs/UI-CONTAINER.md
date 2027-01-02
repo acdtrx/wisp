@@ -75,6 +75,9 @@ One run at a time, followed as lines arrive.
   and its exit code. The dot beside it is green for a run that is on, red for one that
   ended with an error, grey otherwise. While the newest run is picked, the tab goes on to
   the next one when it starts.
+- A run ends when its process does, with that moment as its end, whatever Wisp was doing
+  to the container then. A run whose process ended while Wisp was down is closed when Wisp
+  starts.
 - A filter, **Clear**, **Mark** (a line of your own, to find a moment again), **Download**
   (the run's whole log) and **Auto-scroll**, which stops when you scroll up. Clear and
   Mark touch only what is on screen.

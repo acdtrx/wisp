@@ -165,6 +165,12 @@ is has not been looked into.
 
 ## Backups
 
+**A nightly backup run that its destination ended shows nowhere on the page.** A share or
+a drive that cannot be mounted ends the run with one log line and no attempt recorded, so
+the Backups tab stays as it was; the user wants it shown, which needs the last run's
+outcome kept (when it ran, and what ended it) beside the attempts in
+`config/backup-status.json`.
+
 **Restore in place can't repair a container whose `container.json` is missing or
 corrupt.** A missing one is skipped by the list the restore looks it up in, a corrupt one
 fails that list whole, and the safety backup reads the same file, so only a restore as new
@@ -249,9 +255,6 @@ Read from the code while the docs were checked against it, and reproduced by no 
 
 **A backup to an adopted drive that is not mounted is not refused up front.** Where the
 mount point is writable the backup could land on the host's own disk.
-
-**A restore in place can leave two containers with one MAC.** The archived record brings
-its MAC back, which another container may have taken since.
 
 **An unknown app's page offers saves the server refuses.** The page shows the Environment
 group, and `editContainerConfig` refuses `envPatch` and `mounts` for any `metadata.app`.

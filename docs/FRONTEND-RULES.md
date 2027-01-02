@@ -38,7 +38,7 @@ The tokens and their value in each theme are in `frontend/src/index.css`: the li
 | `accent-bright` | The far end of the accent's gradient; never text or a fill of its own |
 | `status-running`, `status-warning`, `status-stopped`, `status-transition` | Running and success; paused, warnings and a needed restart; stopped, errors and danger; a state on its way to another |
 | `status-running-soft`, `status-warning-soft`, `status-stopped-soft` | Their background washes |
-| `text-primary`, `text-secondary`, `text-muted` | Text; muted is the contrast floor |
+| `text-primary`, `text-secondary`, `text-muted` | Text, muted the faintest |
 | `console`, `console-text` | The terminal and the VM's screen, dark in both themes |
 
 - Use a `*-soft` token for every background wash. A tinted border is the solid token with
