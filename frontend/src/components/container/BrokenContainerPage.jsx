@@ -14,8 +14,9 @@ import DeleteContainerDialog from './DeleteContainerDialog.jsx';
 /**
  * The page of a broken container (docs/specs/UI-CONTAINER.md, The page): that Wisp cannot
  * read its record, the `reason`, what can be done, and Delete, the one action it has.
+ * `onDeleting`: the delete dialog's.
  */
-export default function BrokenContainerPage({ name, reason }) {
+export default function BrokenContainerPage({ name, reason, onDeleting }) {
   const [deleting, setDeleting] = useState(false);
   const deleteRunning = useContainerStore((s) => s.actions[name] === 'delete');
   const actionError = useContainerStore((s) => s.errors[name] ?? null);
@@ -56,7 +57,7 @@ export default function BrokenContainerPage({ name, reason }) {
           </div>
         </div>
 
-        {deleting && <DeleteContainerDialog name={name} onClose={() => setDeleting(false)} />}
+        {deleting && <DeleteContainerDialog name={name} onClose={() => setDeleting(false)} onDeleting={onDeleting} />}
       </div>
     </WorkloadBusyContext>
   );

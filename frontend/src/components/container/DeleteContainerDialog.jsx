@@ -7,16 +7,19 @@ import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 /**
  * The confirm of a container's delete, with the choice to keep its files. It closes at
  * once; the delete's failure is the container's action error, and its success leaves the
- * page for the host overview.
+ * page for the host overview. `onDeleting(true)` says the delete is asked for,
+ * `onDeleting(false)` that it failed.
  */
-export default function DeleteContainerDialog({ name, onClose }) {
+export default function DeleteContainerDialog({ name, onClose, onDeleting }) {
   const deleteContainer = useContainerStore((s) => s.deleteContainer);
   const navigate = useNavigate();
   const [deleteFiles, setDeleteFiles] = useState(true);
 
   const handleDelete = async () => {
     onClose();
+    onDeleting?.(true);
     if (await deleteContainer(name, deleteFiles)) navigate('/host/overview');
+    else onDeleting?.(false);
   };
 
   return (

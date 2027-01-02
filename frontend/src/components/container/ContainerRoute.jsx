@@ -1,4 +1,4 @@
-import { useEffect, lazy, Suspense } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 
@@ -6,7 +6,7 @@ import { useContainer, useContainerStore } from '../../store/containerStore.js';
 import { useVmStore } from '../../store/vmStore.js';
 import { useEscapeLeavesWorkload } from '../../hooks/useEscapeLeavesWorkload.js';
 import { useFollowRename } from '../../hooks/useFollowRename.js';
-import { isBroken } from '../../utils/brokenContainer.js';
+import { brokenShown, isBroken } from '../../utils/brokenContainer.js';
 import BrokenContainerPage from './BrokenContainerPage.jsx';
 
 const ContainerOverviewPanel = lazy(() => import('./ContainerOverviewPanel.jsx'));
@@ -23,7 +23,14 @@ export default function ContainerRoute() {
    * which a broken one has not. */
   const { record, item } = useContainer(decodedName);
   const gone = record.status === 'gone';
-  const broken = isBroken(item);
+  /* The broken row last shown, and the container a delete confirmed on its page is leaving. */
+  const [lastBroken, setLastBroken] = useState(null);
+  const [leaving, setLeaving] = useState(null);
+  if (isBroken(item) && item !== lastBroken) setLastBroken(item);
+  const brokenRow = brokenShown({
+    item, last: lastBroken?.name === decodedName ? lastBroken : null, status: record.status, leaving: leaving === decodedName,
+  });
+  const broken = brokenRow != null;
   useEffect(() => {
     if (!decodedName || gone) return;
     deselectVM();
@@ -45,7 +52,14 @@ export default function ContainerRoute() {
       {/* Keyed by the container: what the page holds (its actions' errors, an open
           dialog) is this container's. */}
       {broken
-        ? <BrokenContainerPage key={decodedName} name={decodedName} reason={item.error} />
+        ? (
+          <BrokenContainerPage
+            key={decodedName}
+            name={decodedName}
+            reason={brokenRow.error}
+            onDeleting={(deleting) => setLeaving(deleting ? decodedName : null)}
+          />
+        )
         : <ContainerOverviewPanel key={decodedName} name={decodedName} />}
     </Suspense>
   );

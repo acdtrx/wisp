@@ -6,6 +6,19 @@ import { shortImage } from './formatters.js';
 
 export const isBroken = (container) => container?.state === 'broken';
 
+/**
+ * The broken container whose page is shown, or null for the container's own page. One
+ * that leaves the list stays on screen until the page knows it is gone; deleted from this
+ * page (`leaving`), until the delete leads away.
+ *
+ * @param {{ item: object | null, last: object | null, status: string, leaving: boolean }} page —
+ *   `item`: its row now; `last`: the broken row last shown; `status`: its config record's
+ */
+export function brokenShown({ item, last, status, leaving }) {
+  if (item) return isBroken(item) ? item : null;
+  return leaving || status !== 'gone' ? last : null;
+}
+
 /** The line under a container's name in the left panel. */
 export const containerLine = (container) => (isBroken(container) ? 'Record unreadable' : shortImage(container.image));
 
