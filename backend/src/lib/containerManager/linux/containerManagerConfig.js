@@ -3,7 +3,8 @@
  * Changes are written to container.json; running containers need a restart for most changes.
  */
 import { containerError } from './containerManagerConnection.js';
-import { getTaskState, isTaskOn } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { isTaskOn } from './containerTask.js';
 import { normalizeContainerMac } from './containerManagerNetwork.js';
 import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { registerAllContainerServices } from './containerManagerServices.js';

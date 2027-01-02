@@ -38,6 +38,7 @@
 - **A container of an app this Wisp does not have is edited as a plain one** — its page offers its environment and storage, and a save of the environment was refused with `APP_CONFIG_ONLY`, "eject first", where the page has no eject. Its stored app config, secrets included, was also answered as it is; it is now in no answer, and the files that app kept secret stay write-only.
 - **The running green and the "shutting down" teal can be read in the light theme** — as text and as icons, the green was under the 4.5:1 contrast Wisp asks for in the left panel and on its own badge, and the teal under it everywhere. Both are a shade darker; the dark theme is as it was.
 - **A VM started again right after its guest shut down no longer fails the stop** — Wisp looked for the VM in its list of states, which could miss the moment it was off, and the stop then ended after 5 minutes with `VM_STOP_TIMEOUT`.
+- **A stopped container has no pid** — one whose process had ended by itself, as between two restarts of a crash loop, was answered as `stopped` with the pid of the process that was gone, and `wisp containers show` printed it. A pid is now that of a running or paused process, or `null`.
 
 ## 2026-12-25
 

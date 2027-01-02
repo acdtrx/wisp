@@ -18,7 +18,8 @@ import { SNAPSHOTTER, SNAPSHOT_REMOVE_DEADLINE_MS, prepareSnapshot } from './con
 import {
   setupNetwork, teardownNetwork, resolveContainerResolvConf, primaryIPv4FromCni,
 } from './containerManagerNetwork.js';
-import { getTaskState, normalizeTaskStatus } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { normalizeTaskStatus } from './containerTask.js';
 import { forgetContainerStats, getContainerStats } from './containerManagerStats.js';
 import { RUNTIME_NAME } from './containerManagerCreate.js';
 import { getContainerNetnsPath, getContainersPath } from './containerPaths.js';

@@ -24,7 +24,6 @@ mock.module(url('./containerManagerConnection.js'), {
 mock.module(url('./containerManagerLifecycle.js'), {
   exports: {
     getTaskState: async () => containerd.task,
-    containerTaskStatusToUi: (task) => (task ? task.status.toLowerCase() : 'stopped'),
   },
 });
 mock.module(url('./procUptime.js'), { exports: { processUptimeMsFromProc: async () => containerd.procUptime } });
@@ -37,10 +36,13 @@ beforeEach(() => {
   mock.timers.reset();
 });
 
-test('a container without a task has no figures and no pid: null, never zero', async () => {
-  assert.deepEqual(await getContainerStats('c'), {
-    state: 'stopped', cpuPercent: null, memoryUsageMiB: null, uptime: null, pid: null,
-  });
+test('a container without a task, or whose process has ended, has no figures and no pid: null, never zero', async () => {
+  for (const task of [null, { status: 'STOPPED', pid: 4242 }]) {
+    containerd.task = task;
+    assert.deepEqual(await getContainerStats('c'), {
+      state: 'stopped', cpuPercent: null, memoryUsageMiB: null, uptime: null, pid: null,
+    });
+  }
   assert.equal(containerd.metricsCalls, 0);
 });
 

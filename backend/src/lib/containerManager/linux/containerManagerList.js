@@ -19,7 +19,8 @@ import {
   NAMESPACE,
 } from './containerManagerConnection.js';
 import { getContainersPath } from './containerPaths.js';
-import { getTaskState, containerTaskStatusToUi } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { containerTaskStatusToUi, taskPid } from './containerTask.js';
 import { processUptimeMsFromProc } from './procUptime.js';
 import { pendingRestartInForce } from './containerManagerPendingRestart.js';
 import { getRegisteredHostname } from '../../mdns/index.js';
@@ -129,7 +130,6 @@ async function fetchContainerListFromDisk() {
 
     const task = await getTaskState(name);
     const state = task ? containerTaskStatusToUi(task) : 'stopped';
-    const pid = task ? Number(task.pid) || 0 : 0;
 
     results.push({
       name,
@@ -141,7 +141,7 @@ async function fetchContainerListFromDisk() {
       autoBackup: config.autoBackup === true,
       updateAvailable: deriveUpdateAvailable(config, state, libraryDigests),
       scheduledRestart: getScheduledRestart(name),
-      pendingRestart: await pendingRestartInForce(config, pid),
+      pendingRestart: await pendingRestartInForce(config, taskPid(task)),
     });
   }
 
@@ -410,10 +410,10 @@ export async function getContainerConfig(name) {
 
   const task = await getTaskState(name);
   const state = task ? containerTaskStatusToUi(task) : 'stopped';
-  const pid = Number(task?.pid) || null;
+  const pid = taskPid(task);
 
   // Null, never zero, for what the container does not have: an uptime unless it
-  // runs, a pid without a task.
+  // runs, a pid without a process.
   let uptime = null;
   if (state === 'running') {
     uptime = pid ? await processUptimeMsFromProc(pid) : null;

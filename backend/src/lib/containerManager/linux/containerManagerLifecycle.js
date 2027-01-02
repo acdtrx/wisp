@@ -7,43 +7,10 @@ import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { findCurrentRunId, finalizeRun } from './containerManagerLogs.js';
 import { noteIntentionalStop, getScheduledRestart } from './containerManagerRestartState.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
+import { normalizeTaskStatus } from './containerTask.js';
 
 const SIGTERM = 15;
 const SIGKILL = 9;
-
-/** containerd.types.task.Status names */
-const TASK_STATUS_NAMES = ['UNKNOWN', 'CREATED', 'RUNNING', 'STOPPED', 'PAUSED', 'PAUSING'];
-
-const CANON_TO_UI = {
-  UNKNOWN: 'unknown',
-  CREATED: 'created',
-  RUNNING: 'running',
-  STOPPED: 'stopped',
-  PAUSED: 'paused',
-  PAUSING: 'pausing',
-};
-
-/**
- * A task status as Wisp compares it: the enum's name, which gRPC answers carry
- * (the proto loader decodes enums as strings); anything else, or none, is UNKNOWN.
- */
-export function normalizeTaskStatus(status) {
-  return TASK_STATUS_NAMES.includes(status) ? status : 'UNKNOWN';
-}
-
-/** Whether a task (getTaskState's answer) is on: running or paused. */
-export function isTaskOn(task) {
-  return !!task && (task.status === 'RUNNING' || task.status === 'PAUSED');
-}
-
-/**
- * UI / API state string for a container task (list row, detail, stats SSE).
- */
-export function containerTaskStatusToUi(task) {
-  if (!task) return 'stopped';
-  const canon = normalizeTaskStatus(task.status);
-  return CANON_TO_UI[canon] || 'unknown';
-}
 
 /**
  * Get the task state for a container. Returns null if no task exists.

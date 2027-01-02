@@ -12,7 +12,8 @@ import {
 } from './containerManagerImages.js';
 import { pullImage } from './containerManagerPull.js';
 import { isLocalImageRef } from './containerImageRef.js';
-import { getTaskState, isTaskOn } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { isTaskOn } from './containerTask.js';
 import { refreshContainerListCache, findContainersUsingImage } from './containerManagerList.js';
 import { readContainerConfig } from './containerManagerConfigIo.js';
 

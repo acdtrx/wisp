@@ -10,7 +10,8 @@ import {
 } from './containerManagerConnection.js';
 import { getContainerDir, getContainerFilesDir, getContainerNetnsPath } from './containerPaths.js';
 import { releaseNetworkLease, removeContainerNetns } from './containerManagerNetwork.js';
-import { getTaskState, isTaskOn, waitForStop } from './containerManagerLifecycle.js';
+import { getTaskState, waitForStop } from './containerManagerLifecycle.js';
+import { isTaskOn } from './containerTask.js';
 import { noteIntentionalStop } from './containerManagerRestartState.js';
 import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { readContainerConfig, notifyContainerConfigWrite } from './containerManagerConfigIo.js';

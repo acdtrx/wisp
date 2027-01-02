@@ -2,7 +2,8 @@
  * Row-scoped container bind mount CRUD (add / update / remove one mount).
  */
 import { containerError } from './containerManagerConnection.js';
-import { getTaskState, isTaskOn } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { isTaskOn } from './containerTask.js';
 import { validateMountSegmentName, validateSubPath } from './containerMountNames.js';
 import {
   validateAndNormalizeMounts,

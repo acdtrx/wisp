@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { normalizeTaskStatus, isTaskOn } from './containerManagerLifecycle.js';
+import { normalizeTaskStatus, isTaskOn } from './containerTask.js';
 
 test('a status is its enum name; anything else, or none, is UNKNOWN', () => {
   for (const name of ['UNKNOWN', 'CREATED', 'RUNNING', 'STOPPED', 'PAUSED', 'PAUSING']) assert.equal(normalizeTaskStatus(name), name);

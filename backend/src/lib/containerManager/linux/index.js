@@ -52,8 +52,8 @@ export {
   stopContainer,
   killContainer,
   getTaskState,
-  isTaskOn,
 } from './containerManagerLifecycle.js';
+export { isTaskOn } from './containerTask.js';
 
 export { startContainer, restartContainer } from './containerManagerStart.js';
 

@@ -13,9 +13,8 @@ import { createNewRun } from './containerManagerLogs.js';
 import {
   setupNetwork, teardownNetwork, mergeNetworkLeaseIntoConfig, resolveContainerResolvConf,
 } from './containerManagerNetwork.js';
-import {
-  getTaskState, isTaskOn, cleanupTask, resumeContainer, stopContainer,
-} from './containerManagerLifecycle.js';
+import { getTaskState, cleanupTask, resumeContainer, stopContainer } from './containerManagerLifecycle.js';
+import { isTaskOn } from './containerTask.js';
 import { deregisterServicesForContainer } from '../../mdns/index.js';
 import { registerAllContainerServices } from './containerManagerServices.js';
 import { assertBindSourcesReady, resolveBindSources } from './containerManagerMounts.js';

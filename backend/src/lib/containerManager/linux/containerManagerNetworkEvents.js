@@ -21,6 +21,7 @@ import {
 import { subscribeContainerListChange, listContainers } from './containerManagerList.js';
 import { readContainerConfig, writeContainerConfig } from './containerManagerConfigIo.js';
 import { getTaskState } from './containerManagerLifecycle.js';
+import { taskPid } from './containerTask.js';
 import { tryAcquireOperationLock } from './containerOperationGuard.js';
 import { ipv4CidrFromProcFibTrie, ipv6GlobalCidrFromProcIfInet6 } from '../../networking/index.js';
 import { createEmitter } from '../../base/index.js';
@@ -82,10 +83,10 @@ async function probeAndEmit(name, state) {
   if (!config) return;
 
   // A failed task lookup probes without the pid this tick.
-  const pid = await probeRead(name, 'task', async () => Number((await getTaskState(name))?.pid) || 0, 0);
+  const pid = await probeRead(name, 'task', async () => taskPid(await getTaskState(name)), null);
 
-  const liveIp = pid > 0 ? await probeRead(name, 'IPv4 address', () => ipv4CidrFromProcFibTrie(pid), null) : null;
-  const liveIp6 = pid > 0 ? await probeRead(name, 'IPv6 address', () => ipv6GlobalCidrFromProcIfInet6(pid, 'eth0'), null) : null;
+  const liveIp = pid ? await probeRead(name, 'IPv4 address', () => ipv4CidrFromProcFibTrie(pid), null) : null;
+  const liveIp6 = pid ? await probeRead(name, 'IPv6 address', () => ipv6GlobalCidrFromProcIfInet6(pid, 'eth0'), null) : null;
 
   // Persist live addresses to container.json if they diverge. This keeps other
   // consumers of getContainerConfig consistent after a DHCP renewal or SLAAC

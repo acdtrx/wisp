@@ -83,7 +83,7 @@ export async function setContainerPendingRestart(name, value) {
 
 /**
  * The restart-required rule: the flag still in force — `{ since }` or null.
- * `pid` is the task's init process (0 when there is no task). A flag the
+ * `pid` is the container's main process (null when none runs). A flag the
  * task started after is no longer in force; a stopped container, or one whose
  * start time /proc can't tell, keeps its flag. Writes nothing: reads apply it,
  * and the start drops the stored flag (`startExistingContainer`).

@@ -51,7 +51,6 @@ mock.module(url('./containerManagerList.js'), {
 });
 mock.module(url('./containerManagerLifecycle.js'), {
   exports: {
-    isTaskOn: () => false,
     waitForStop: async () => true,
     cleanupTask: async () => null,
     getTaskState: async (name) => {

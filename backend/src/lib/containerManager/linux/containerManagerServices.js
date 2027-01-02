@@ -5,7 +5,8 @@
  * by `lib/containerMdnsReconciler.js` glue when `localDns` is true).
  */
 import { containerError } from './containerManagerConnection.js';
-import { getTaskState, isTaskOn } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { isTaskOn } from './containerTask.js';
 import {
   registerService, deregisterService, deregisterServicesForContainer, sanitizeHostname,
   isValidServiceType, isValidServicePort,

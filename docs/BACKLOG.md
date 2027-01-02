@@ -155,10 +155,6 @@ error lines to the UI and MCP, where an app that prints a token would show it.
 containerManager on that CLI, with host port publishing and Bonjour names in place of
 LAN addresses, would make the Containers tab work on a Mac.
 
-**A container that crash-loops reads stopped with a pid.** Between two attempts of its
-restart policy a container was read as `state: stopped` with a `pid`, and whose pid it
-is has not been looked into.
-
 ## Backups
 
 **A nightly backup run that its destination ended shows nowhere on the page.** A share or

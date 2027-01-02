@@ -5,7 +5,8 @@
 import {
   containerState, getClient, callUnary, unpackAny,
 } from './containerManagerConnection.js';
-import { getTaskState, containerTaskStatusToUi } from './containerManagerLifecycle.js';
+import { getTaskState } from './containerManagerLifecycle.js';
+import { containerTaskStatusToUi, taskPid } from './containerTask.js';
 import { processUptimeMsFromProc } from './procUptime.js';
 
 /* The last CPU sample of each task, with its process: a sample of another process (a
@@ -19,13 +20,14 @@ export function forgetContainerStats(name) {
 
 /**
  * A container's state and figures. The figures are sampled only while it runs: in any
- * other state they are null, never zeros, and `pid` is null when it has no task. The CPU
- * figure is since the last sample: null on the first one of its process.
+ * other state they are null, never zeros, and `pid` is null when no process runs
+ * (taskPid). The CPU figure is since the last sample: null on the first one of its
+ * process.
  */
 export async function getContainerStats(name) {
   const task = await getTaskState(name);
   const state = containerTaskStatusToUi(task);
-  const pid = Number(task?.pid) || null;
+  const pid = taskPid(task);
 
   if (state !== 'running') {
     prevStats.delete(name);

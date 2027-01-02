@@ -43,7 +43,6 @@ mock.module(url('./containerManagerLifecycle.js'), {
       const status = containerd.tasks.get(name);
       return status ? { status, pid: 1 } : null;
     },
-    containerTaskStatusToUi: (task) => task.status.toLowerCase(),
   },
 });
 mock.module(url('./procUptime.js'), { exports: { processUptimeMsFromProc: async () => null } });
@@ -128,10 +127,14 @@ test('a directory without container.json is not a container; a malformed one fai
   await assert.rejects(listContainers());
 });
 
-test('a container that is not running has no uptime, and no pid without a task: null, never zero', async () => {
+test('a container that is not running has no uptime, and no pid without a process: null, never zero', async () => {
   create('c');
   const stopped = await getContainerConfig('c');
   assert.deepEqual([stopped.state, stopped.pid, stopped.uptime], ['stopped', null, null]);
+  // A task that exited stays in containerd, its pid with it, until the next start.
+  containerd.tasks.set('c', 'STOPPED');
+  const exited = await getContainerConfig('c');
+  assert.deepEqual([exited.state, exited.pid, exited.uptime], ['stopped', null, null]);
   containerd.tasks.set('c', 'PAUSED');
   const paused = await getContainerConfig('c');
   assert.deepEqual([paused.state, paused.pid, paused.uptime], ['paused', 1, null]);
