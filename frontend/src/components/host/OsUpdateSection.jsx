@@ -141,7 +141,7 @@ export default function OsUpdateSection({ onRequestRestart }) {
                 )}
               </div>
               {rebootReasons.length > 0 && (
-                <div className="mt-0.5 wrap-break-word text-status-warning/90">
+                <div className="mt-0.5 wrap-break-word text-status-warning">
                   {rebootReasons.slice(0, 6).join(', ')}
                   {rebootReasons.length > 6 && ` +${rebootReasons.length - 6} more`}
                 </div>

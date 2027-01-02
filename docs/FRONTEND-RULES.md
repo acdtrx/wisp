@@ -45,7 +45,8 @@ The tokens and their value in each theme are in `frontend/src/index.css`: the li
   opacity (`border-status-stopped/30`).
 - Keep every text and status token at 4.5:1 on each of the four surfaces, each status
   token at 4.5:1 on its own wash too, and `accent` at 3:1 on cards. Compute the ratio
-  before changing a surface or a text token.
+  before changing a surface or a text token. Set no text with opacity
+  (`text-text-muted/70`): the faintest text is `text-muted`.
 - In the dark theme a running workload glows: its tile on Home, its icon in the left
   panel and in its page's header. Give that glow to nothing else, so it always means
   running. The Wisp glyph has one of its own, in the accent, in the top bar and on the

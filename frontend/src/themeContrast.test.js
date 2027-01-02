@@ -1,11 +1,12 @@
 /*
  * The contrast rule of docs/FRONTEND-RULES.md (Look), on the colours index.css declares:
  * every text and status token on each surface, each status token on its own wash, and
- * what a row shows while it is the accent's wash, which a dragged one is set on.
+ * what a row shows while it is the accent's wash, which a dragged one is set on. No text
+ * is set with opacity, which would put it under the ratio computed here.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
 
@@ -55,3 +56,12 @@ for (const [theme, colors] of Object.entries(THEMES)) {
     assert.deepEqual(low, []);
   });
 }
+
+test('no text is set with opacity', () => {
+  const src = new URL('.', import.meta.url);
+  const faded = new RegExp(`\\btext-(?:${TEXT.join('|')})/\\d+`, 'g');
+  const found = readdirSync(src, { recursive: true })
+    .filter((file) => /\.jsx?$/.test(file) && !file.endsWith('.test.js'))
+    .flatMap((file) => (readFileSync(new URL(file, src), 'utf8').match(faded) ?? []).map((cls) => `${file}: ${cls}`));
+  assert.deepEqual(found, []);
+});

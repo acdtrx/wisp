@@ -252,7 +252,7 @@ function CreateSectionGhost({ onCreateAndAssign }) {
     >
       <FolderPlus size={16} aria-hidden />
       <span className="font-medium">{dragOver ? 'Drop to create section' : 'Create section'}</span>
-      <span className="text-[10px] text-text-muted/80">Drag a workload here</span>
+      <span className="text-[10px] text-text-muted">Drag a workload here</span>
     </div>
   );
 }
