@@ -29,6 +29,19 @@ func runRecordJSON(outcome string, exitCode string) string {
 "usage":{"cpuSeconds":0.01,"memoryPeakBytes":1048576,"oomKills":0},"logSizeBytes":3}`
 }
 
+func TestABrokenRunnerIsListedWithItsReason(t *testing.T) {
+	f, r := readWisp(t)
+	f.routes["GET /api/runners"] = func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"name":"damaged","type":"runner","state":"broken","error":"not valid JSON: line 3 column 5"},` +
+			`{"name":"bench","type":"runner","image":"localhost/bench:12","iconId":null,"runsOn":2,"lastRun":null}]`))
+	}
+	r.do("runners", "list").wantCode(0)
+	out := r.stdout.String()
+	if line(out, "damaged", "broken", "—", "not valid JSON: line 3 column 5") == "" || line(out, "bench", "localhost/bench:12", "2", "none") == "" {
+		t.Fatalf("table:\n%s", out)
+	}
+}
+
 func TestRunnersCreateSendsOneJobAndPrintsTheRunner(t *testing.T) {
 	a, r := newAgentWisp(t)
 	a.startsJob("POST /api/runners", "Create hello")

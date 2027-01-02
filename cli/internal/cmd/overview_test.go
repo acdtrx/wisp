@@ -14,7 +14,8 @@ const overviewBody = `{"wispVersion":"1.0.0","serverName":"Lab","host":{"hostnam
 "vms":[{"name":"ubuntu","state":"running","vcpus":4,"memoryMiB":4096,"profile":"linux","ip":"192.168.1.10","guestHostname":"ubuntu-guest"},
 {"name":"old","state":"shutoff","vcpus":2,"memoryMiB":2048,"profile":null,"ip":null,"guestHostname":null}],
 "runners":[{"name":"bench","image":"localhost/bench:12","runsOn":[{"name":"brave-otter","label":"nightly","state":"running","startedAt":"2026-12-21T10:00:00.000Z","ip":"192.168.1.87","mdnsHostname":"bench-brave-otter.local"}]},
-{"name":"idle","image":"docker.io/library/busybox:1.37","runsOn":[]}]}`
+{"name":"idle","image":"docker.io/library/busybox:1.37","runsOn":[]},
+{"name":"cut","state":"broken","error":"The record of runner \"cut\" cannot be read"}]}`
 
 // line is the line of out that holds every one of want, or "".
 func line(out string, want ...string) string {
@@ -47,6 +48,7 @@ func TestOverviewPrintsTheHostThenEveryWorkloadWithItsAddress(t *testing.T) {
 		{"bench", "1 on", "localhost/bench:12"},
 		{"brave-otter", "running", "192.168.1.87", "bench-brave-otter.local", "nightly"},
 		{"idle", "0 on", "busybox:1.37"},
+		{"cut", "broken", "—", "cannot be read"},
 	} {
 		if line(out, want...) == "" {
 			t.Errorf("no line holds %q", want)

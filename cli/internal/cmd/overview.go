@@ -46,6 +46,8 @@ type overview struct {
 	} `json:"vms"`
 	Runners []struct {
 		Name   string `json:"name"`
+		State  string `json:"state"` // a broken one's alone, with Error
+		Error  string `json:"error"` // why its record cannot be read
 		Image  string `json:"image"`
 		RunsOn []struct {
 			Name         string  `json:"name"`
@@ -135,8 +137,12 @@ func runOverview(ctx context.Context, c *call) error {
 		return nil
 	}
 	// A runner, then each of its runs that are on, with the address it answers at.
-	t := newTable(w, "  NAME", "STATE", "ADDRESS", "MDNS", "IMAGE / STARTED", "LABEL")
+	t := newTable(w, "  NAME", "STATE", "ADDRESS", "MDNS", "IMAGE / STARTED", "LABEL / NOTES")
 	for _, r := range o.Runners {
+		if r.Error != "" {
+			t.row("  "+r.Name, r.State, "—", "—", "—", r.Error)
+			continue
+		}
 		t.row("  "+r.Name, fmt.Sprintf("%d on", len(r.RunsOn)), "", "", r.Image, "")
 		for _, run := range r.RunsOn {
 			t.row("    "+run.Name, run.State, orDash(run.IP), orDash(run.MDNSHostname), timeText(run.StartedAt), orDash(run.Label))

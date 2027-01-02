@@ -63,6 +63,8 @@ func runRunnersList(ctx context.Context, c *call) error {
 	}
 	var rows []struct {
 		Name    string   `json:"name"`
+		State   string   `json:"state"` // a broken one's alone, with Error
+		Error   string   `json:"error"` // why its record cannot be read
 		Image   string   `json:"image"`
 		RunsOn  int      `json:"runsOn"`
 		LastRun *lastRun `json:"lastRun"`
@@ -79,13 +81,17 @@ func runRunnersList(ctx context.Context, c *call) error {
 		fmt.Fprintln(c.env.Stdout, "No runners.")
 		return nil
 	}
-	t := newTable(c.env.Stdout, "NAME", "IMAGE", "ON", "LAST RUN")
+	t := newTable(c.env.Stdout, "NAME", "IMAGE", "ON", "LAST RUN", "NOTES")
 	for _, r := range rows {
+		if r.Error != "" {
+			t.row(r.Name, "—", r.State, "—", r.Error)
+			continue
+		}
 		last := "none"
 		if r.LastRun != nil {
 			last = r.LastRun.Name + " " + r.LastRun.howItEnded() + ", started " + timeText(r.LastRun.StartedAt)
 		}
-		t.row(r.Name, r.Image, strconv.Itoa(r.RunsOn), last)
+		t.row(r.Name, r.Image, strconv.Itoa(r.RunsOn), last, "")
 	}
 	return t.flush()
 }
